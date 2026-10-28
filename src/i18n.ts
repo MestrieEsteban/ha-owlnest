@@ -821,6 +821,11 @@ const STRINGS = {
     // Config tab — Clustering
     cfgCluster:          'Dots',
     cfgClusterThreshold: 'Group nearby dots',
+    cfgStartView: 'Start view',
+    cfgStartLast: 'Last position on this device',
+    helpStartView: 'The view the card opens on, on every device. Without one, each device starts where it was left.',
+    cfgStartLocked: 'Start with the camera locked',
+    helpStartLocked: 'The camera does not move until you unlock it. Handy on a small screen or a slow tablet.',
 
     // Config tab — Language
     cfgLang:         'Language',
@@ -2107,6 +2112,11 @@ const STRINGS = {
 
     cfgCluster:          'Pastilles',
     cfgClusterThreshold: 'Regrouper les pastilles proches',
+    cfgStartView: 'Vue au démarrage',
+    cfgStartLast: 'Dernière position de l’appareil',
+    helpStartView: 'La vue sur laquelle la carte s’ouvre, sur tous les appareils. Sans vue, chaque appareil repart d’où il était.',
+    cfgStartLocked: 'Démarrer caméra verrouillée',
+    helpStartLocked: 'La caméra ne bouge plus tant que tu ne la déverrouilles pas. Pratique sur un petit écran ou une tablette lente.',
 
     cfgLang:         'Langue',
     langEn:          'English',

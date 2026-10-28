@@ -2995,6 +2995,7 @@ export class Ha3dFloorplan extends HTMLElement {
             ...s,
             ...(s.rendering ? { rendering: { ...(cur.rendering ?? {}), ...s.rendering } } : {}),
             ...(s.orbit ? { orbit: { ...(cur.orbit ?? {}), ...s.orbit } } : {}),
+            ...(s.start ? { start: { ...(cur.start ?? {}), ...s.start } } : {}),
           },
         };
         if (s.language) {
@@ -5306,8 +5307,26 @@ export class Ha3dFloorplan extends HTMLElement {
       this._fitOrbitLimits();
       this._applyCutaway();
 
-      const saved = this._loadView();
-      if (saved && this._viewFits(saved)) {
+      // Une vue de départ choisie passe devant la dernière position de
+      // l'appareil : un écran mural repart toujours du même cadrage.
+      const startId = ec.start?.view;
+      const startView = startId ? normalizeViews(ec.camera_views ?? []).find((v) => v.id === startId) : undefined;
+      const saved = startView ? null : this._loadView();
+      if (startView) {
+        this.camera!.position.fromArray(startView.position);
+        this.controls!.target.fromArray(startView.target);
+        this._viewMgr?.setActiveView(startView.id ?? null);
+        // Une vue prise à un autre étage : on y passe une fois la maison montée.
+        if (plan?.floors?.length) {
+          const pose = { pos: this.camera!.position.clone(), target: this.controls!.target.clone() };
+          requestAnimationFrame(() => {
+            const k = this._floorOfY(pose.target.y);
+            if (k === this._floorIndex()) return;
+            this._setFloor(k);
+            this._camAnimTo = pose;
+          });
+        }
+      } else if (saved && this._viewFits(saved)) {
         this.camera!.position.fromArray(saved.pos);
         this.controls!.target.fromArray(saved.target);
         this._toggleLock(saved.locked);
@@ -5315,6 +5334,7 @@ export class Ha3dFloorplan extends HTMLElement {
         this._frameModel();
         this._ui?.refreshDock();
       }
+      if (ec.start?.locked) this._toggleLock(true);
 
       this._fitFog();
 

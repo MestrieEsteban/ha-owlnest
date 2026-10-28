@@ -319,6 +319,13 @@ In the Camera tab you can **rename** a view (✎), **reorder** it (↑ / ↓), h
 
 A view can be marked as **hidden**: it won't appear in the navigation bar but remains available for rules (e.g. "fly to the kitchen when motion is detected").
 
+### Start view and lock
+
+In **Settings → Camera and dots**:
+
+- **Start view**: the view the card opens on, on every device. Without one, each device starts where it was left.
+- **Start with the camera locked**: the camera does not move until you unlock it with the lock button. Handy on a small screen or a slow tablet.
+
 
 ---
 

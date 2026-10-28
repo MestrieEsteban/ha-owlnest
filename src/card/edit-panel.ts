@@ -2449,6 +2449,16 @@ export class EditPanel {
       (v) => (v <= 0 ? t('cutawayOff') : `${Math.round(v)} px`),
       (v) => this.onSceneSettingsChange?.({ cluster_threshold: v }));
 
+    // Au chargement : un écran mural repart toujours du même cadrage.
+    const start = settings.start ?? {};
+    const startViews = (this.getViews?.() ?? []).filter((v) => v.id);
+    selectField(t('cfgStartView'), t('helpStartView'),
+      [['', t('cfgStartLast')], ...startViews.map((v): [string, string] => [v.id!, v.label])],
+      startViews.some((v) => v.id === start.view) ? start.view! : '',
+      (v) => this.onSceneSettingsChange?.({ start: { view: v || undefined } }));
+    switchField(t('cfgStartLocked'), t('helpStartLocked'), !!start.locked,
+      (v) => this.onSceneSettingsChange?.({ start: { locked: v || undefined } }));
+
     // ══════════════════════════════════════════════════════════════════════
     // 5) PERFORMANCE — quality preset
     // ══════════════════════════════════════════════════════════════════════

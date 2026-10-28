@@ -319,6 +319,13 @@ Dans l'onglet Camera vous pouvez **renommer** une vue (✎), la **réordonner** 
 
 Une vue peut être marquée comme **cachée** : elle n'apparaît pas dans la barre de navigation mais reste utilisable par les règles (ex: « voler vers la cuisine quand un mouvement est détecté »).
 
+### Vue de départ et verrouillage
+
+Dans **Réglages → Caméra et pastilles** :
+
+- **Vue au démarrage** : la vue sur laquelle la carte s'ouvre, sur tous les appareils. Sans vue, chaque appareil repart d'où il était.
+- **Démarrer caméra verrouillée** : la caméra ne bouge plus tant que vous ne la déverrouillez pas avec le cadenas. Pratique sur un petit écran ou une tablette lente.
+
 
 ---
 

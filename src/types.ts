@@ -249,6 +249,8 @@ export interface SceneSettings {
     max_polar_angle?: number;
   };
   rendering?: RenderingConfig;
+  /** Au chargement : une vue enregistrée (son id) à la place de la dernière position, et la caméra verrouillée. */
+  start?: { view?: string; locked?: boolean };
   /** Thème, disposition et modules de la carte : voir ui/theme.ts. */
   ui?: Partial<import('./ui/theme').UiPrefs>;
 }
@@ -654,6 +656,8 @@ export interface CardConfig {
     max_distance?: number;
     max_polar_angle?: number;
   };
+  /** Au chargement : une vue enregistrée (son id) à la place de la dernière position, et la caméra verrouillée. */
+  start?: { view?: string; locked?: boolean };
   lights?: {
     distance?: number;
     decay?: number;

@@ -265,6 +265,7 @@ export function sceneToEffectiveConfig(scene: OwlnestScene, base: CardConfig): C
     rendering: s?.rendering ? { ...base.rendering, ...s.rendering } : base.rendering,
     ...(s?.cluster_threshold !== undefined && { cluster_threshold: s.cluster_threshold }),
     ...(s?.orbit              !== undefined && { orbit:             s.orbit }),
+    ...(s?.start              !== undefined && { start:             { ...base.start, ...s.start } }),
     anchors: scene.anchors.map((a) => ({
       entity: a.entity,
       position: a.position,
