@@ -42047,8 +42047,16 @@ const gE = "rules-engine-v2", i2 = "main", ma = class ma extends HTMLElement {
       if (!((i = o.doc.items) != null && i.length)) continue;
       const a = qf(e, t, o.index);
       a && OM(o.doc, a, () => {
-        var r;
-        e === this._modelRoot && (e.updateMatrixWorld(!0), (r = this._batch) == null || r.unmerge(), this._lowWalls.attachItems(this._activeDoc() ?? t, this._activeGroup ?? e), this._mergeStatic(), this._syncLampAnchors(e, t), this._requestShadowUpdate(), this._requestRender());
+        var r, l, c;
+        if (e === this._modelRoot) {
+          if (e.updateMatrixWorld(!0), (r = this._batch) == null || r.unmerge(), this._lowWalls.attachItems(this._activeDoc() ?? t, this._activeGroup ?? e), (c = (l = this._scene) == null ? void 0 : l.effects) != null && c.length)
+            try {
+              this._mountEffects();
+            } catch (d) {
+              console.error("[Owlnest] effects setup failed:", d);
+            }
+          this._mergeStatic(), this._syncLampAnchors(e, t), this._requestShadowUpdate(), this._requestRender();
+        }
       });
     }
   }

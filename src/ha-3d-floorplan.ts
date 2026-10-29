@@ -591,6 +591,11 @@ export class Ha3dFloorplan extends HTMLElement {
         // refait pour qu'ils en profitent, sinon chacun coûte ses propres appels.
         this._batch?.unmerge();
         this._lowWalls.attachItems(this._activeDoc() ?? plan, this._activeGroup ?? root);
+        // Les effets posés sur un meuble ne le trouvaient pas au montage, fait
+        // avant son arrivée : on les remonte, avant que la fusion ne l'avale.
+        if (this._scene?.effects?.length) {
+          try { this._mountEffects(); } catch (err) { console.error('[Owlnest] effects setup failed:', err); }
+        }
         this._mergeStatic();
         this._syncLampAnchors(root, plan);
         this._requestShadowUpdate();
