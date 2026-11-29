@@ -16,3 +16,10 @@ Octobre 2026 : neuf PR de Roberto (cacharritos), écrites sur la 1.5.4, intégr�
 - Les fenêtres des effets et des lumières flottent au milieu, dans l'ancien style ; la v2 met tout dans le panneau de droite.
 - La fenêtre des lumières répète l'intensité et le style déjà présents dans la fiche de l'appareil.
 - Les PR visant `hotfix-1.5.4` (et #14, #15, qui ne sont pas des ancêtres de #16) ne se fermeront pas seules en poussant `main`.
+
+## Deuxième vague (novembre 2026, PR #25 à #28)
+
+- **#27** (glisser la barre des vues à la souris) : intégrée telle quelle.
+- **#26** (lampes accrochées et budget) : intégrée, mais une lampe hors budget garde `owlnestReal = false`. La PR la laissait sans marque, donc elle redevenait visible en s'allumant et recompilait les shaders (gel sur tablette, et le profil bas à 0 lampe n'avait plus de sens). À la place, `_rerankLights` redonne les places du budget quand une lampe s'allume : le nombre de lumières visibles ne bouge pas.
+- **#28** (pastilles en sprites) : pas intégrée. Dans la démo, les icônes disparaissent (elles sont lues sur `ha-icon`, absent hors HA), les lampes allumées perdent leur teinte, et elle ajoute un réglage d'apparence plus un réglage par pastille.
+- **#25** (optimiseur de modèle) : pas intégrée. Près de 6 000 lignes, un second bundle, des dépendances natives (`sharp`), du Python, un catalogue A/B/C d'options. L'idée qui colle au cap (import sans effort) : une optimisation sans perte faite toute seule à l'import, sans écran de réglages.
