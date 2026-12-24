@@ -384,6 +384,32 @@ input.ow-pick { width: 92px; cursor: text; }
 .ow-idle-line svg { color: var(--ink); flex: none; }
 @media (prefers-reduced-motion: reduce) { .ow-idle, .ow-idle.ow-on, .ow-idle-face { transition: none; } }
 
+/* Les ambiances */
+.ow-moods { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 10px 12px 12px; max-width: 860px; }
+.ow-moods-row { position: relative; display: flex; align-items: center; gap: 7px; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 2px 12px; }
+.ow-moods-row::-webkit-scrollbar { display: none; }
+.ow-moods-row small { flex: none; padding-left: 8px; font-size: 11.5px; color: var(--ow-muted); }
+.ow-mood { flex: none; display: inline-flex; align-items: center; gap: 9px; min-height: 42px; padding: 5px 15px 5px 6px; border: 1.5px solid var(--ow-line); border-radius: 999px; background: transparent; color: var(--ow-text); font: 600 13px ${FONT}; white-space: nowrap; cursor: pointer; }
+.ow-mood svg { margin-left: 6px; color: var(--ow-muted); }
+.ow-mood i { width: 29px; height: 29px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); }
+.ow-mood:hover { background: var(--ow-chrome2); }
+.ow-mood.ow-on { border-color: var(--ow-acc); background: var(--ow-chrome2); }
+.ow-moods-foot { display: flex; align-items: center; gap: 8px 16px; min-height: 40px; }
+.ow-moods-foot [hidden] { display: none; }
+.ow-moods-level { display: flex; align-items: center; gap: 9px; color: var(--ow-muted); }
+.ow-moods-level input { width: 130px; accent-color: var(--ow-acc); }
+.ow-moods-note { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.35; color: var(--ow-muted); }
+.ow-moods-tools { display: flex; align-items: center; gap: 8px; }
+.ow-moods-tools .ow-btn { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.ow-moods-name { width: 190px !important; min-height: 38px; }
+@container (max-width: 640px) {
+  .ow-moods-foot { flex-wrap: wrap; }
+  .ow-moods-level { order: 1; flex: 1; }
+  .ow-moods-level input { flex: 1; width: auto; min-width: 60px; }
+  .ow-moods-tools { order: 2; margin-left: auto; }
+  .ow-moods-note { order: 0; flex-basis: 100%; }
+}
+
 /* À voir */
 .ow-alert { display: inline-flex; align-items: center; gap: 6px; margin: -7px -12px -7px 0; padding: 7px 12px; min-height: 34px; border: 0; border-radius: 0 13px 13px 0; background: transparent; color: var(--ow-text); font: 600 12px ${FONT}; cursor: pointer; }
 .ow-alert svg { color: var(--ink); }

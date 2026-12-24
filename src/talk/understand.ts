@@ -9,6 +9,7 @@
  */
 import { normalizeName, roomIn, roomTypeOf } from '../plan/rooms';
 import type { LayerId } from '../layers/measures';
+import type { MoodId } from '../moods/recipes';
 
 export interface TalkRoom { key: string; name: string; /** `null` : une pièce de Home Assistant qui n'est pas dessinée. */ floor: number | null; also?: string[] }
 export interface TalkThing { entity: string; name: string; also?: string[]; room: string | null; floor: number | null; cls?: string; on?: boolean }
@@ -19,13 +20,13 @@ export interface TalkHome { rooms: TalkRoom[]; floors: TalkFloor[]; things: Talk
 export type Act = 'on' | 'off' | 'open' | 'close' | 'up' | 'down' | 'set' | 'lock' | 'unlock' | 'play' | 'pause' | 'mute' | 'start' | 'dock';
 export type Kind = 'light' | 'cover' | 'garage' | 'plug' | 'climate' | 'tv' | 'music' | 'fan' | 'vacuum' | 'lock' | 'door' | 'window';
 export type About = 'heat' | 'damp' | 'air' | 'power' | 'lights' | 'open' | 'who' | 'weather' | 'state' | 'battery' | 'news';
-export type See = 'room' | 'floor' | 'home' | 'visit' | 'replay' | 'autos' | LayerId;
+export type See = 'room' | 'floor' | 'home' | 'visit' | 'replay' | 'autos' | 'moods' | LayerId;
 export interface Place { rooms: string[]; floors: number[]; all: boolean }
 export interface Color { rgb?: [number, number, number]; kelvin?: number }
 
 export interface DoOrder { type: 'do'; act: Act; kind: Kind | null; entities: string[]; place: Place; value?: number; color?: Color }
 export interface AskOrder { type: 'ask'; about: About; kind: Kind | null; entities: string[]; place: Place }
-export interface SeeOrder { type: 'see'; what: See; place: Place; /** Une autre journée : combien de jours en arrière, et à partir de quelle heure. */ back?: number; hour?: number }
+export interface SeeOrder { type: 'see'; what: See; place: Place; /** Une autre journée : combien de jours en arrière, et à partir de quelle heure. */ back?: number; hour?: number; mood?: MoodId }
 export type Order = DoOrder | AskOrder | SeeOrder | { type: 'run'; entity: string } | { type: 'undo' };
 export interface Which { order: DoOrder; by: 'room' | 'thing'; options: { id: string; label: string }[] }
 export interface Understood { orders: Order[]; /** Une phrase claire à qui il manque un mot : on propose de choisir. */ which?: Which }
@@ -339,6 +340,8 @@ function clause(s: string, home: TalkHome, memory: Memory | null, asked: boolean
     p.eatAll(say('fais|faire|make|guide|a pied|on foot|around|through'));
     return p.left.length || which ? null : { orders: [{ type: 'see', what: 'visit', place }] };
   }
+  const mood = asks ? null : moodOf(first, home);
+  if (mood) return mood;
   if (show && !asks) {
     const layer = LAYERS.find(([, re]) => p.eat(re) !== null)?.[0] ?? LAYER_OF[ABOUT.find(([a, re]) => LAYER_OF[a] && p.eat(re) !== null)?.[0] ?? 'who'];
     const { place, which, whole } = placesIn(p, home);
@@ -354,6 +357,22 @@ function clause(s: string, home: TalkHome, memory: Memory | null, asked: boolean
   if (asks || (!starts && ABOUT.some(([, re]) => p.has(re)) && !p.has(ACTS[ACTS.length - 1][1]))) return question(p, home, asks);
 
   return command(p, but, home, memory);
+}
+
+const MOOD = say('ambiances?|atmospheres?|moods?|mode|lumieres?|eclairages?|lights?|lighting');
+const MOOD_NAMES: [MoodId, RegExp][] = [
+  ['cozy', say('cosy|cozy|cocooning|chaleureuses?|tamisees?|douces?|warm|soft')], ['cinema', say('cinema|cine|films?|movies?')], ['read', say('lecture|lire|reading')],
+  ['focus', say('travail|concentration|focus|work')], ['sunset', say('coucher de soleil|sunset')], ['aurora', say('aurores? boreales?|aurore|aurora|northern lights')],
+  ['party', say('fete|party|disco')], ['night', say('veilleuse|night ?light|nuit|night')], ['christmas', say('noel|christmas|xmas')], ['halloween', say('halloween')],
+];
+/** « Une ambiance cosy dans le salon » : on la montre dans la maison, on n'allume rien. */
+function moodOf(s: string, home: TalkHome): Understood | null {
+  const p = new Bite(s), named = MOOD_NAMES.find(([, re]) => p.eat(re) !== null)?.[0], said = p.eat(MOOD) !== null;
+  if (!said && !(named && !p.left.length)) return null;
+  if (!named && !/\b(?:ambiance|atmosphere|mood)s?\b/.test(s)) return null;
+  const { place, which } = placesIn(p, home);
+  p.eatAll(say('mets|mettre|fais|faire|essai\\w*|essay\\w*|montre\\w*|set|make|try|show|open|ouvre|voir|see'));
+  return p.left.length || which ? null : { orders: [{ type: 'see', what: 'moods', place, ...(named ? { mood: named } : {}) }] };
 }
 
 function replayOf(p: Bite, home: TalkHome): Understood | null {

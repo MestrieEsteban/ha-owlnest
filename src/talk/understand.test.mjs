@@ -29,7 +29,7 @@ function read(r) {
     const place = o.place ? [...o.place.rooms, ...o.place.floors.map((f) => `#${f}`), ...(o.place.all ? ['*'] : [])].join(' ') : '';
     if (o.type === 'run') return `run ${o.entity}`;
     if (o.type === 'undo') return 'undo';
-    if (o.type === 'see') return `see ${o.what}${place ? ` ${place}` : ''}${o.back ? ` -${o.back}` : ''}${o.hour === undefined ? '' : ` ${o.hour}h`}`;
+    if (o.type === 'see') return `see ${o.what}${place ? ` ${place}` : ''}${o.back ? ` -${o.back}` : ''}${o.hour === undefined ? '' : ` ${o.hour}h`}${o.mood ? ` ${o.mood}` : ''}`;
     if (o.type === 'ask') return `ask ${o.about}${place ? ` ${place}` : ''}${o.entities.length ? ` ${o.entities.map((e) => e.split('.')[1]).join(' ')}` : ''}`;
     return `${o.act}${o.value === undefined ? '' : ` ${o.value}`}${o.color ? ` ${o.color.kelvin ?? o.color.rgb.join('/')}` : ''} ${o.entities.map((e) => e.split('.')[1]).join(' ')}`;
   };
@@ -114,6 +114,8 @@ test('regarder', () => table([
   ['fais-moi visiter', 'see visit'], ['visite la chambre', 'see visit 2:a'], ['montre la chaleur', 'see heat'], ['montre-moi la température', 'see heat'], ['affiche les mouvements', 'see people'], ['montre la consommation', 'see power'],
   ['qu’est-ce qui s’est passé hier soir ?', 'see replay -1 18h'], ['rejoue la journée', 'see replay'], ['revois cette nuit', 'see replay 23h'], ['what happened yesterday?', 'see replay -1'], ['que s’est-il passé à 15 h ?', 'see replay 15h'],
   ['montre les automatisations', 'see autos'],
+  ['une ambiance cinéma dans le salon', 'see moods 0:s cinema'], ['mets une lumière douce dans la chambre', 'see moods 2:a cozy'], ['ambiances', 'see moods'], ['ambiance de Noël', 'see moods christmas'], ['aurore boréale', 'see moods aurora'],
+  ['a cosy mood in the bedroom', 'see moods 2:a cozy'], ['movie lights in the living room', 'see moods 0:s cinema'], ['allume une ambiance cosy dans la cave à vin', null],
 ]));
 
 test('ce qui n’est pas compris mot pour mot part chez l’assistant : rien ne s’éteint par erreur', () => table([

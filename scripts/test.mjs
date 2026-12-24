@@ -60,6 +60,7 @@ const ENTRIES = [
   'src/talk/answers.ts',
   'src/talk/assist.ts',
   'src/glance/glance.ts',
+  'src/moods/recipes.ts',
   'src/light-fields.ts',
   'src/light-emissive.ts',
   'src/light-mesh.ts',

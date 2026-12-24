@@ -76,6 +76,8 @@ import { RoomMarks } from './card/room-marks';
 import { LEVEL_INK, noticesOf, shown, type Notice } from './glance/glance';
 import { GlancePanel } from './glance/panel';
 import { Idle, type IdleFacts } from './idle/idle';
+import { Moods } from './moods/moods';
+import { abilities, type Lamp as MoodLamp, type MoodId } from './moods/recipes';
 import { planOf } from './talk/act';
 import { sunAt } from './replay/sun';
 import { LAYERS, cssAt, feeds, isOutside, layerOf, valuesNow, type LayerId, type Source } from './layers/measures';
@@ -478,6 +480,7 @@ export class Ha3dFloorplan extends HTMLElement {
     publishHass(hass);
     // On revoit une journée : le direct attend, il reprendra où il en est.
     if (this._replay) { this._replay.live = hass; return; }
+    if (this._moods) { this._moods.update(hass); return; }
     this._take(hass);
   }
 
@@ -790,6 +793,7 @@ export class Ha3dFloorplan extends HTMLElement {
       ...(this._plan && hasWalls(this._plan)
         ? [{ id: 'visit', icon: 'walk', ink: '#34d399', title: 'exploreVisit', text: 'exploreVisitHint', run: () => this._openVisit() } as ExploreItem] : []),
       { id: 'replay', icon: 'history', ink: '#38bdf8', title: 'exploreReplay', text: 'exploreReplayHint', run: () => this._openReplay() },
+      ...(this._moodLamps(null).length ? [{ id: 'moods', icon: 'bulb', ink: '#f472b6', title: 'exploreMoods', text: 'exploreMoodsHint', run: () => this._openMoods() } as ExploreItem] : []),
       { id: 'autos', icon: 'link', ink: '#fbbf24', title: 'exploreAutos', text: 'exploreAutosHint', run: () => this._openAutos() },
       ...(this._plan && hasWalls(this._plan)
         ? [{ id: 'layers', icon: 'layers', ink: '#c084fc', title: 'exploreLayers', text: 'exploreLayersHint', run: () => void this._openLayers() } as ExploreItem] : []),
@@ -804,6 +808,7 @@ export class Ha3dFloorplan extends HTMLElement {
     this._closeLayers();
     this._closeTalk();
     this._closeGlance();
+    this._closeMoods();
   }
 
   // ── Parler à sa maison (voir talk/talk.ts) ──────────────────────────────
@@ -925,6 +930,69 @@ export class Ha3dFloorplan extends HTMLElement {
 
   private _pulseAll(ids: string[]) { for (const id of ids.slice(0, 40)) { const name = this._findPin(id); if (name) this._pulsePin(name, 2600); } }
 
+  // ── Essayer une ambiance (voir moods/moods.ts) ──────────────────────────
+
+  private _moods: Moods | null = null;
+
+  /** Les lampes posées dans la maison, avec leur place : dans la pièce demandée, ou dans toute la maison. */
+  private _moodLamps(room: string | null): MoodLamp[] {
+    const plan = this._plan, states = (this._moods?.live ?? this._hass)?.states ?? {}, origin = plan ? this._planOrigin(plan) : { x: 0, y: 0 };
+    const drawn = plan ? this._floors().map((v) => planRooms(v.doc)) : [], spots: { a: AnchorEntry; k: number }[] = [], done = new Set<string>();
+    this.anchors.forEach((a) => {
+      const s = states[a.entityId];
+      if (a.domain !== 'light' || !s || s.state === 'unavailable' || done.has(a.entityId)) return;
+      const k = this._floorOfY(a.worldPos.y), r = roomOfPoint(drawn[k] ?? [], origin, a.worldPos.x, a.worldPos.z);
+      if (room && `${k}:${r?.id}` !== room) return;
+      done.add(a.entityId);
+      spots.push({ a, k });
+    });
+    // Le long du plus grand côté : un dégradé se voit mieux ainsi.
+    const xs = spots.map((s) => s.a.worldPos.x), zs = spots.map((s) => s.a.worldPos.z), wide = Math.max(...xs) - Math.min(...xs) >= Math.max(...zs) - Math.min(...zs), line = wide ? xs : zs, from = Math.min(...line), long = Math.max(...line) - from || 1;
+    const levels = plan ? this._floors() : [], tall = this._modelSpan > 100 ? 100 : 1;
+    return spots.map(({ a, k }, i) => ({ entity: a.entityId, high: a.worldPos.y - this._groundY - (levels[k]?.elevation ?? 0) > 1.7 * tall, at: (line[i] - from) / long, ...abilities(states[a.entityId]?.attributes) }));
+  }
+
+  private _openMoods(first: { room?: string | null; mood?: MoodId } = {}) {
+    const root = this.overlayContainer, live = this._hass, { camera, controls } = this;
+    if (!root || !live || !camera || !controls || !this._env || !this.modelLoaded) return;
+    this._leaveModes();
+    this._ui?.setMode(true);
+    this._skyBack = this._env.remember();
+    this._talkFrom = { pos: camera.position.clone(), target: controls.target.clone(), floor: this._floorIndex(), moved: false };
+    this._moods = new Moods({
+      root,
+      rooms: () => {
+        const k0 = this._floorIndex();
+        return this._floors().flatMap((v, k) => planRooms(v.doc).map((r) => ({ key: `${k}:${r.id}`, name: r.name, far: k === k0 ? 0 : 1 }))).filter((r) => this._moodLamps(r.key).length).sort((a, b) => a.far - b.far);
+      },
+      lamps: (room) => this._moodLamps(room),
+      show: (seen) => {
+        const real = this._moods?.live ?? live;
+        this._take(seen ? { ...real, states: { ...real.states, ...seen }, callService: (_d, _s, data) => { const id = [data?.entity_id].flat()[0] as string | undefined; if (!id || !this._moods?.tap(id)) this._showToast(t('moodsPreview')); } } : real);
+        this._requestRender();
+      },
+      dusk: (on) => { if (on) this._env?.applySunLight(-14, 300); else this._env?.applySunLight(38, 200); this._requestShadowUpdate(); this._requestRender(); },
+      look: (room) => { if (room) this._lookAt([], [room]); else { this._ui?.setActiveRoom(null); this._frameModel(true); } },
+      toast: (message, warn) => this._showToast(message, warn),
+      raise: (px) => this._raiseView(px),
+      close: () => this._closeMoods(),
+    }, live, { room: first.room ?? (this._ui?.activeRoomId ? `${this._floorIndex()}:${this._ui.activeRoomId}` : null), mood: first.mood });
+  }
+
+  private _closeMoods() {
+    const moods = this._moods;
+    if (!moods) return;
+    this._moods = null;
+    moods.dispose();
+    this._skyBack?.();
+    this._skyBack = null;
+    this._leaveLook();
+    if (!this.modelLoaded) { this._hass = moods.live; return; }
+    this._take(moods.live);
+    this._updateSky();
+    this._requestShadowUpdate();
+  }
+
   // ── À voir (voir glance/glance.ts) ──────────────────────────────────────
 
   private _glance: GlancePanel | null = null;
@@ -936,7 +1004,7 @@ export class Ha3dFloorplan extends HTMLElement {
   /** Relit la maison, toutes les quelques secondes au plus : Home Assistant parle plusieurs fois par seconde. */
   private _updateNotices() {
     const hass = this._hass;
-    if (!hass || !this.modelLoaded || this._editMode || this._replay || this._noticesTimer || this._isDemo) return;
+    if (!hass || !this.modelLoaded || this._editMode || this._replay || this._moods || this._noticesTimer || this._isDemo) return;
     const wait = this._noticesAt + 4000 - Date.now();
     if (wait > 0) { this._noticesTimer = setTimeout(() => { this._noticesTimer = null; this._updateNotices(); }, wait); return; }
     this._noticesAt = Date.now();
@@ -990,7 +1058,7 @@ export class Ha3dFloorplan extends HTMLElement {
       after: () => this._ui?.prefs.idle.after ?? 0,
       patience: () => {
         if (!this.modelLoaded || this._paused || this._editMode || this._planEditor || this._construction || this._compiling) return Infinity;
-        return this._visit || this._replay || this._autos || this._layers || this._talk || this._glance ? 4 : 1;
+        return this._visit || this._replay || this._autos || this._layers || this._talk || this._glance || this._moods ? 4 : 1;
       },
       facts: () => this._idleFacts(),
       begin: (turn) => this._beginIdle(turn),
@@ -1093,6 +1161,7 @@ export class Ha3dFloorplan extends HTMLElement {
       case 'visit': if (room) { this._setFloor(Number(room.split(':')[0])); this._ui?.setActiveRoom(id); } this._openVisit(); return false;
       case 'replay': this._openReplay(o.back ?? 0, o.hour); return false;
       case 'autos': this._openAutos(); return false;
+      case 'moods': this._openMoods({ room: room ?? null, mood: o.mood }); return false;
       default: void this._openLayers(o.what); return false;
     }
   }
@@ -6870,7 +6939,7 @@ export class Ha3dFloorplan extends HTMLElement {
     let pulsing = false;
     const nowMs = performance.now();
     // Une maison vue en petit (téléphone, vue de loin) : les pastilles rétrécissent avec elle, au lieu de la couvrir.
-    const small = THREE.MathUtils.clamp((h * this._modelSpan) / (2 * Math.tan((fov * Math.PI) / 360) * refDist) / 430, 0.62, 1);
+    const small = THREE.MathUtils.clamp((h * this._modelSpan) / (2 * Math.tan((fov * Math.PI) / 360) * refDist) / 430, 0.62, 1) * (this._moods ? 0.7 : 1);
 
     this._pinSprites.forEach((sprite, name) => {
       const entry = this.anchors.get(name);
@@ -6878,7 +6947,8 @@ export class Ha3dFloorplan extends HTMLElement {
       offsetTowardCamera(entry.worldPos, cam, margin, sprite.position);
       const otherFloor = multiFloor && this._floorOfY(entry.worldPos.y) !== activeFloor;
       const concealed = sprite.userData.concealed === true;
-      const elsewhere = !!this._visit && !this._visit.shows(name, entry.worldPos.x, entry.worldPos.z);
+      // Pour une ambiance, il n'y a que les lampes : le reste cacherait la lumière.
+      const elsewhere = this._visit ? !this._visit.shows(name, entry.worldPos.x, entry.worldPos.z) : !!this._moods && entry.domain !== 'light';
       if (entry.hidden || concealed || otherFloor || elsewhere) {
         sprite.visible = false;
         behind.add(name);

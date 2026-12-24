@@ -155,6 +155,7 @@ export function examples(home: TalkHome, layers: LayerId[], turn = 0): string[] 
   if (layers.includes('open')) out.push(t('talkTryOpen'));
   if (pick) out.push(t('talkTryShow').replace('{x}', theRoom(pick.name)));
   out.push(t('talkTryReplay'));
+  if (pick && home.things.some((x) => domain(x.entity) === 'light' && x.room === pick.key)) out.push(t('talkTryMood').replace('{x}', theRoom(pick.name)));
   const from = (turn * 2) % out.length;
   return [...first, ...out.slice(from), ...out.slice(0, from)].slice(0, 4);
 }
