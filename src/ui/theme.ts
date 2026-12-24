@@ -388,6 +388,7 @@ input.ow-pick { width: 92px; cursor: text; }
 .ow-moods { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 10px 12px 12px; max-width: 860px; }
 .ow-moods-row { position: relative; display: flex; align-items: center; gap: 7px; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 2px 12px; }
 .ow-moods-row::-webkit-scrollbar { display: none; }
+.ow-moods-yours { display: contents; }
 .ow-moods-row small { flex: none; padding-left: 8px; font-size: 11.5px; color: var(--ow-muted); }
 .ow-mood { flex: none; display: inline-flex; align-items: center; gap: 9px; min-height: 42px; padding: 5px 15px 5px 6px; border: 1.5px solid var(--ow-line); border-radius: 999px; background: transparent; color: var(--ow-text); font: 600 13px ${FONT}; white-space: nowrap; cursor: pointer; }
 .ow-mood svg { margin-left: 6px; color: var(--ow-muted); }

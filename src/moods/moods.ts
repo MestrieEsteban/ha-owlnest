@@ -33,6 +33,11 @@ export class Moods {
   private readonly bar = document.createElement('div');
   private readonly places = document.createElement('div');
   private readonly moods = document.createElement('div');
+  private readonly scenes = document.createElement('span');
+  /** Les scènes affichées, pour ne refaire la liste que si elle change. */
+  private known = '';
+  /** L'identifiant de la scène qu'on vient d'enregistrer, le temps qu'elle arrive. */
+  private fresh = '';
   private readonly note = document.createElement('small');
   private readonly slider = document.createElement('input');
   private readonly level = document.createElement('label');
@@ -70,6 +75,7 @@ export class Moods {
   /** Le direct a changé pendant qu'on regarde autre chose. */
   update(hass: Hass) {
     this.live = hass;
+    this.paintScenes();
     if (this.seen) this.host.show(this.seen); else this.host.show(null);
   }
 
@@ -152,11 +158,13 @@ export class Moods {
   private async save(name: string) {
     this.saving = false;
     const uid = String(Date.now());
+    this.fresh = uid;
     try {
       await this.live.callApi!('POST', `config/scene/config/${uid}`, asScene(name, this.glows));
       this.host.toast(t('moodsSaved'));
     } catch (e) {
       console.warn('[Owlnest] scene', e);
+      this.fresh = '';
       this.host.toast(t('moodsSaveFailed'), true);
     }
     this.paintTools();
@@ -191,6 +199,25 @@ export class Moods {
     this.tools.replaceChildren(...(!choice ? [] : this.before
       ? [this.button(t('moodsUndo'), 'ow-btn ow-ghost', () => this.undo(), 'undo')]
       : [...(choice.kind === 'mood' && this.admin ? [this.button(t('moodsSave'), 'ow-btn ow-ghost', () => { this.saving = true; this.paintTools(); })] : []), this.button(t('moodsApply'), 'ow-btn ow-primary', () => this.apply())]));
+  }
+
+  /** Les scènes de Home Assistant qui touchent des lampes : la liste suit celles qu'on ajoute. */
+  private paintScenes() {
+    const list = Object.entries(this.live.states).filter(([id, s]) => id.startsWith('scene.') && s.state !== 'unavailable' && (!Array.isArray(s.attributes?.entity_id) || (s.attributes!.entity_id as string[]).some((e) => e.startsWith('light.')))).slice(0, 16);
+    const known = list.map(([id, s]) => `${id} ${s.attributes?.friendly_name}`).join('|');
+    if (known === this.known) return;
+    this.known = known;
+    const h = document.createElement('small');
+    h.textContent = t('moodsYours');
+    this.scenes.replaceChildren(...(list.length ? [h] : []), ...list.map(([id, s]) => {
+      const b = this.button(String(s.attributes?.friendly_name ?? id), 'ow-mood', () => this.pick({ kind: 'scene', entity: id }), 'sparkle');
+      b.dataset.pick = id;
+      b.classList.toggle('ow-on', this.choice?.kind === 'scene' && this.choice.entity === id);
+      return b;
+    }));
+    // Celle qu'on vient d'enregistrer : la voilà, choisie.
+    const mine = this.fresh && list.find(([, s]) => String(s.attributes?.id) === this.fresh);
+    if (mine) { this.fresh = ''; this.pick({ kind: 'scene', entity: mine[0] }); }
   }
 
   private build(rooms: MoodRoom[]): HTMLElement {
@@ -229,17 +256,9 @@ export class Moods {
       b.prepend(i);
       this.moods.append(b);
     }
-    const scenes = Object.entries(this.live.states).filter(([id, s]) => id.startsWith('scene.') && s.state !== 'unavailable' && (!Array.isArray(s.attributes?.entity_id) || (s.attributes!.entity_id as string[]).some((e) => e.startsWith('light.')))).slice(0, 16);
-    if (scenes.length) {
-      const h = document.createElement('small');
-      h.textContent = t('moodsYours');
-      this.moods.append(h);
-      for (const [id, s] of scenes) {
-        const b = this.button(String(s.attributes?.friendly_name ?? id), 'ow-mood', () => this.pick({ kind: 'scene', entity: id }), 'sparkle');
-        b.dataset.pick = id;
-        this.moods.append(b);
-      }
-    }
+    this.scenes.className = 'ow-moods-yours';
+    this.moods.append(this.scenes);
+    this.paintScenes();
 
     this.slider.type = 'range';
     this.slider.min = '20';
