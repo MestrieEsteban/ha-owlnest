@@ -9,11 +9,13 @@ from homeassistant.core import HomeAssistant
 from .drafts import OwlnestDrafts
 from .frontend import async_register_card
 from .models import async_setup_models
+from .orders import OwlnestOrders
 from .storage import OwlnestStorage
 from .websocket import async_setup_websocket
 
 DOMAIN = "owlnest"
 DRAFTS = "owlnest_drafts"
+ORDERS = "owlnest_orders"
 _LOGGER = logging.getLogger(__name__)
 
 try:
@@ -34,7 +36,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Kept from one reload to the next: open cards are still listening to it.
     drafts = hass.data.setdefault(DRAFTS, OwlnestDrafts())
-    async_setup_websocket(hass, storage, drafts)
+    # The last order given to the shutters that never say where they are.
+    orders = hass.data.get(ORDERS)
+    if orders is None:
+        orders = hass.data[ORDERS] = OwlnestOrders(hass)
+        await orders.async_load()
+    entry.async_on_unload(orders.listen())
+    async_setup_websocket(hass, storage, drafts, orders)
 
     # Claude, ChatGPT and the others can propose a home, once the owner connects them.
     if async_register_assistant_tools is not None:

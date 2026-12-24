@@ -17,10 +17,11 @@ from homeassistant.components.websocket_api import (
 from homeassistant.core import HomeAssistant, callback
 
 from .drafts import OwlnestDrafts
+from .orders import OwlnestOrders
 from .storage import OwlnestStorage
 
 
-def async_setup_websocket(hass: HomeAssistant, storage: OwlnestStorage, drafts: OwlnestDrafts) -> None:
+def async_setup_websocket(hass: HomeAssistant, storage: OwlnestStorage, drafts: OwlnestDrafts, orders: OwlnestOrders) -> None:
     """Register all Owlnest WebSocket commands."""
 
     def _get_storage() -> OwlnestStorage | None:
@@ -89,6 +90,12 @@ def async_setup_websocket(hass: HomeAssistant, storage: OwlnestStorage, drafts: 
         connection.send_result(msg["id"])
         connection.subscriptions[msg["id"]] = drafts.connect(lambda event: connection.send_event(msg["id"], event))
 
+    @websocket_command({vol.Required("type"): "owlnest/orders"})
+    @callback
+    def handle_orders(hass: HomeAssistant, connection: ActiveConnection, msg: dict) -> None:
+        connection.send_result(msg["id"])
+        connection.subscriptions[msg["id"]] = orders.connect(lambda event: connection.send_event(msg["id"], event))
+
     @require_admin
     @websocket_command({vol.Required("type"): "owlnest/draft_report", vol.Required("draft_id"): str, vol.Required("report"): dict})
     @callback
@@ -105,7 +112,7 @@ def async_setup_websocket(hass: HomeAssistant, storage: OwlnestStorage, drafts: 
 
     for handler in (
         handle_list_scenes, handle_load_scene, handle_save_scene, handle_delete_scene,
-        handle_subscribe, handle_draft_report, handle_draft_done,
+        handle_subscribe, handle_orders, handle_draft_report, handle_draft_done,
     ):
         try:
             async_register_command(hass, handler)
