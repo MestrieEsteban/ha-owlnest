@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Owlnest demo</title>
-  <meta name="description" content="Try Owlnest, the live 3D floorplan for Home Assistant, right in your browser." />
+  <meta name="description" content="Visit a live 3D home for Home Assistant, then draw yours from one sentence, right in your browser." />
   <link rel="icon" type="image/svg+xml" data-logo />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css" />
   <style>
@@ -37,6 +37,8 @@
     button:hover, select:hover { background: rgba(255, 255, 255, 0.12); }
     .cta { background: var(--accent); border-color: transparent; color: #fff; text-decoration: none; border-radius: 8px; padding: 6px 12px; font-weight: 600; }
     .cta:hover { filter: brightness(1.1); }
+    .quiet { color: var(--muted); text-decoration: none; }
+    .quiet:hover { color: var(--text); }
 
     main { flex: 1; min-height: 0; position: relative; }
     ha-3d-floorplan { display: block; width: 100%; }
@@ -49,7 +51,7 @@
 
     @media (max-width: 720px) {
       header { padding: 8px 12px; gap: 8px; }
-      .brand small { display: none; }
+      .brand small, .quiet { display: none; }
     }
   </style>
 </head>
@@ -65,7 +67,8 @@
         <option value="en">EN</option>
         <option value="fr">FR</option>
       </select>
-      <a class="cta" href="https://github.com/MestrieEsteban/ha-owlnest#installation" data-i18n="install">Install it</a>
+      <a class="quiet" href="https://github.com/MestrieEsteban/ha-owlnest#installation" data-i18n="install">Install it</a>
+      <button class="cta" id="draw" type="button" data-i18n="draw">Draw my home</button>
     </div>
   </header>
   <main id="stage">

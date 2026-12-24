@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
  * En dev, sert `/owlnest_frontend/…` depuis le dossier de l'intégration, comme
  * Home Assistant le fait en production : maison de démo, meubles du catalogue.
  */
-function integrationFiles() {
+export function integrationFiles() {
   const root = join(dirname(fileURLToPath(import.meta.url)), 'custom_components', 'owlnest', 'frontend');
   const types = { '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.txt': 'text/plain' };
   return {

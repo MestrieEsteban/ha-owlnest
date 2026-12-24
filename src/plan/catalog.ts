@@ -56,9 +56,9 @@ export const hasThumb = (c: CatalogItem) => !c.id.startsWith('q_') && !c.id.star
  * Où sont servis les meubles. En production, par l'intégration, sur le même
  * serveur que Home Assistant. En dev, la carte est chargée depuis Vite (voir
  * DEVELOPMENT.md) : les meubles aussi, sinon il faudrait recopier le dossier
- * dans HA à chaque essai.
+ * dans HA à chaque essai. La démo en ligne a les siens à côté d'elle.
  */
-export const FURNITURE_URL = import.meta.env?.DEV
+export const FURNITURE_URL: string = import.meta.env?.VITE_FURNITURE_URL ? import.meta.env.VITE_FURNITURE_URL : import.meta.env?.DEV
   // Pas de `new URL(chemin, import.meta.url)` : Vite le prend pour un fichier
   // à empaqueter et réécrit l'adresse. On part de l'origine du module.
   ? `${new URL(import.meta.url).origin}/owlnest_frontend/furniture/`

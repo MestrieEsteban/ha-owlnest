@@ -1,0 +1,235 @@
+/**
+ * home.ts — la maison de la démo en ligne.
+ *
+ * Personne ne l'a dessinée : c'est la carte qui l'a faite, d'après la phrase
+ * ci-dessous et les pièces du Home Assistant simulé, exactement comme elle
+ * dessinera celle du visiteur. Les appareils sont ensuite posés sur les
+ * meubles qui leur ressemblent (la télé sur la télé), et la porte d'entrée
+ * suit son capteur.
+ */
+
+import * as THREE from 'three';
+import type { HassState, OwlnestScene } from '../src/types';
+import { setLang, t } from '../src/i18n';
+import { readWords } from '../src/plan/describe';
+import { arrangeAnyway } from '../src/plan/arrange';
+import { readBrief } from '../src/plan/brief-read';
+import { planFromBrief, roomsBeside } from '../src/plan/brief';
+import { furnishHouse, itemsIn } from '../src/plan/furnish';
+import { adoptNames, placeLights, type KnownHome } from '../src/plan/known-home';
+import { spreadPoints } from '../src/plan/auto-place';
+import { ROOM_TYPES, roomTypeOf, type RoomType } from '../src/plan/rooms';
+import { catalogItem } from '../src/plan/catalog';
+import { floorDoc, floorViews, withFloorDoc } from '../src/plan/floors';
+import { faces, openingPoint, wallEnds } from '../src/plan/graph';
+import { add, mul, norm, perp, pointInPolygon, sub, type Pt } from '../src/plan/geometry';
+import { leafName } from '../src/plan/build';
+import { buildHouse } from '../src/plan/house';
+import type { PlanDoc } from '../src/plan/types';
+
+export type DemoLang = 'fr' | 'en';
+
+/** La phrase d'où vient cette maison ; la visite la montre. */
+export const SENTENCE: Record<DemoLang, string> = {
+  en: '120 m² single-storey house, 3 bedrooms, office, open kitchen, terrace',
+  fr: 'Maison de plain-pied de 120 m², 3 chambres, bureau, cuisine ouverte, terrasse',
+};
+
+type RoomKey = 'living' | 'kitchen' | 'entrance' | 'corridor' | 'bedroom1' | 'bedroom2' | 'bedroom3' | 'office' | 'bathroom' | 'toilet' | 'terrace';
+
+/** Les pièces de ce Home Assistant. Des noms simples : la maison du visiteur prend ceux de ses pièces. */
+const ROOMS: Record<RoomKey, [en: string, fr: string]> = {
+  living: ['Living room', 'Salon'],
+  kitchen: ['Kitchen', 'Cuisine'],
+  entrance: ['Entrance', 'Entrée'],
+  corridor: ['Hallway', 'Couloir'],
+  bedroom1: ['Bedroom 1', 'Chambre 1'],
+  bedroom2: ['Bedroom 2', 'Chambre 2'],
+  bedroom3: ['Bedroom 3', 'Chambre 3'],
+  office: ['Office', 'Bureau'],
+  bathroom: ['Bathroom', 'Salle de bain'],
+  toilet: ['Toilet', 'WC'],
+  terrace: ['Terrace', 'Terrasse'],
+};
+
+const WARM = [255, 176, 96], WHITE = [255, 232, 205], ROSE = [255, 120, 180], SKY = [120, 170, 255];
+
+/** Ses lampes : pièce, nom, allumée en arrivant, couleur et intensité. */
+const LIGHTS: Record<string, [room: RoomKey, en: string, fr: string, on: boolean, rgb: number[], brightness: number]> = {
+  'light.living_ceiling': ['living', 'Living room ceiling light', 'Plafonnier du salon', false, WHITE, 200],
+  'light.living_floor_lamp': ['living', 'Floor lamp', 'Lampadaire', true, WARM, 210],
+  'light.kitchen': ['kitchen', 'Kitchen ceiling light', 'Plafonnier de la cuisine', true, WHITE, 230],
+  'light.entrance': ['entrance', 'Entrance ceiling light', 'Plafonnier de l’entrée', false, WHITE, 210],
+  'light.bedside': ['bedroom1', 'Bedside lamp', 'Lampe de chevet', false, WARM, 190],
+  'light.bedside_2': ['bedroom2', 'Pink bedside lamp', 'Lampe de chevet rose', true, ROSE, 170],
+  'light.bedroom_3': ['bedroom3', 'Blue ceiling light', 'Plafonnier bleu', false, SKY, 190],
+  'light.desk': ['office', 'Desk lamp', 'Lampe de bureau', true, WHITE, 190],
+  'light.bathroom': ['bathroom', 'Bathroom ceiling light', 'Plafonnier de la salle de bain', false, WHITE, 220],
+  'light.terrace': ['terrace', 'Terrace wall light', 'Applique de la terrasse', true, WARM, 170],
+};
+
+/** Le reste de la maison. */
+const DEVICES: Record<string, [room: RoomKey, en: string, fr: string, icon: string, state: string, attributes: Record<string, unknown>]> = {
+  'media_player.tv': ['living', 'Television', 'Télévision', 'mdi:television', 'playing', { media_title: 'Big Buck Bunny', volume_level: 0.3 }],
+  'sensor.living_temperature': ['living', 'Living room temperature', 'Température du salon', 'mdi:thermometer', '21.4', { unit_of_measurement: '°C', device_class: 'temperature', state_class: 'measurement' }],
+  'switch.coffee_machine': ['kitchen', 'Coffee machine', 'Cafetière', 'mdi:coffee-maker', 'off', {}],
+  'sensor.bedroom_temperature': ['bedroom1', 'Bedroom temperature', 'Température de la chambre', 'mdi:thermometer', '19.2', { unit_of_measurement: '°C', device_class: 'temperature', state_class: 'measurement' }],
+  'climate.bedroom': ['bedroom1', 'Bedroom heating', 'Chauffage de la chambre', 'mdi:radiator', 'heat', { hvac_modes: ['off', 'heat'], hvac_action: 'heating', current_temperature: 19.2, temperature: 20.5, min_temp: 7, max_temp: 30 }],
+  'binary_sensor.front_door': ['entrance', 'Front door', 'Porte d’entrée', 'mdi:door', 'off', { device_class: 'door' }],
+};
+
+const TEXT = {
+  en: { weather: 'Weather', entrance: 'Entrance', rule: 'Front door opened', toast: 'The front door just opened' },
+  fr: { weather: 'Météo', entrance: 'Entrée', rule: 'Porte d’entrée ouverte', toast: 'La porte d’entrée vient de s’ouvrir' },
+};
+
+const pickName = (names: readonly string[], lang: DemoLang) => names[lang === 'fr' ? 1 : 0];
+
+/**
+ * Position du soleil pour une heure de la journée.
+ *
+ * Un modèle volontairement simple (lever 6 h, coucher 20 h, 55° au zénith) :
+ * la démo doit montrer le jour, le couchant et la nuit, pas faire de
+ * l'astronomie.
+ */
+export function sunAt(hour: number): { elevation: number; azimuth: number } {
+  const day = (hour - 6) / 14; // 0 au lever, 1 au coucher
+  // La nuit, le soleil descend jusqu'à -25° en trois heures puis y reste.
+  const hoursFromHorizon = hour < 6 ? 6 - hour : hour - 20;
+  const elevation = day >= 0 && day <= 1
+    ? 55 * Math.sin(Math.PI * day)
+    : -25 * Math.min(1, hoursFromHorizon / 3);
+  const azimuth = 90 + day * 180;
+  return { elevation: Math.round(elevation * 10) / 10, azimuth: Math.round(azimuth) };
+}
+
+export const START_HOUR = 18.6;
+
+const state = (s: string, attributes: Record<string, unknown>) => ({ state: s, attributes }) as unknown as HassState;
+
+/**
+ * La maison d'un lien arrive sans appareils. On lui en prête : une lampe par
+ * pièce, celles du soir allumées, pour qu'elle vive elle aussi.
+ */
+export function lendLights(home: PlanDoc, lang: DemoLang): { plan: PlanDoc; states: Record<string, HassState> } {
+  const states: Record<string, HassState> = {};
+  let plan = home, n = 0;
+  for (const v of floorViews(home)) {
+    const lit = new Set<string>();
+    for (const r of v.doc.rooms) {
+      const lamp = itemsIn(v.doc, r.id).filter((it) => catalogItem(it.model)?.light && !lit.has(it.id)).sort((a, b) => Number(!!catalogItem(a.model)?.ceiling) - Number(!!catalogItem(b.model)?.ceiling))[0];
+      if (lamp) lit.add(lamp.id);
+      if (!lamp || n >= 14) continue;
+      const entity = `light.home_${++n}`, on = !/^(bathroom|toilet|corridor|storage|garage)$/.test(roomTypeOf(r.name) ?? '');
+      states[entity] = state(on ? 'on' : 'off', {
+        friendly_name: lang === 'fr' ? `Lampe · ${r.name}` : `Lamp · ${r.name}`, supported_color_modes: ['rgb'], color_mode: on ? 'rgb' : null,
+        ...(on ? { brightness: 200, rgb_color: WARM } : {}), _demo_rgb: WARM, _demo_brightness: 200,
+      });
+      const doc = floorDoc(plan, v.index);
+      plan = withFloorDoc(plan, v.index, { ...doc, items: doc.items!.map((it) => (it.id === lamp.id ? { ...it, entity } : it)) });
+    }
+  }
+  return { plan, states };
+}
+
+/** Les états de toute la maison, à l'arrivée. */
+export function demoStates(lang: DemoLang): Record<string, HassState> {
+  const out: Record<string, HassState> = {
+    'sun.sun': state('above_horizon', { friendly_name: 'Sun', ...sunAt(START_HOUR) }),
+    'weather.home': state('partlycloudy', { friendly_name: TEXT[lang].weather, temperature: 21, temperature_unit: '°C' }),
+  };
+  for (const [id, [, en, fr, on, rgb, brightness]] of Object.entries(LIGHTS)) {
+    out[id] = state(on ? 'on' : 'off', {
+      friendly_name: pickName([en, fr], lang), supported_color_modes: ['rgb'], color_mode: on ? 'rgb' : null,
+      ...(on ? { brightness, rgb_color: rgb } : {}),
+      // Couleur et intensité retrouvées au rallumage, comme une vraie lampe.
+      _demo_rgb: rgb, _demo_brightness: brightness,
+    });
+  }
+  for (const [id, [, en, fr, icon, s, attributes]] of Object.entries(DEVICES)) out[id] = state(s, { friendly_name: pickName([en, fr], lang), icon, ...attributes });
+  return out;
+}
+
+/** Les registres de Home Assistant : ses pièces, et ce qui s'y trouve. */
+export function demoRegistries(lang: DemoLang) {
+  const areas = Object.fromEntries(Object.entries(ROOMS).map(([id, names]) => [id, { area_id: id, name: pickName(names, lang), floor_id: 'ground' }]));
+  const entities = Object.fromEntries([...Object.entries(LIGHTS), ...Object.entries(DEVICES)].map(([id, [room]]) => [id, { entity_id: id, area_id: room }]));
+  return { areas, entities, devices: {}, floors: { ground: { floor_id: 'ground', name: lang === 'fr' ? 'Rez-de-chaussée' : 'Ground floor', level: 0 } } };
+}
+
+const nameOf = (k: RoomType | 'landing' | 'basement' | 'floor') => t(k === 'landing' ? 'planRoomLanding' : k === 'basement' ? 'floorBasement' : k === 'floor' ? 'floorUpper' : ROOM_TYPES[k].label);
+
+/** Le plan que la carte tire de la phrase, meublé, avec les lampes de ce Home Assistant. */
+export function demoPlan(lang: DemoLang): PlanDoc {
+  setLang(lang);
+  const known: KnownHome = {
+    areas: Object.entries(ROOMS).map(([id, names]) => ({ id, name: pickName(names, lang) })),
+    lights: Object.entries(LIGHTS).map(([entity, [room, en, fr]]) => ({ entity, name: pickName([en, fr], lang), area: room })),
+  };
+  const { plan, wanted } = planFromBrief(readBrief(arrangeAnyway(readWords(SENTENCE[lang]).wish, nameOf).brief), { aspect: 1 });
+  return placeLights(furnishHouse(adoptNames(plan, known.areas), wanted), known).plan;
+}
+
+/** La scène complète, telle que la carte l'enregistrerait. */
+export function demoScene(lang: DemoLang, shared?: PlanDoc | null): OwlnestScene {
+  const base = {
+    version: 1, scene_id: 'main', model_url: '', cards: [],
+    settings: { sun_entity: 'sun.sun', weather_entity: 'weather.home', rendering: { garden: 'some' } },
+  };
+  // La maison d'un lien : la voici seule, sans les appareils de la nôtre.
+  if (shared) return { ...base, plan: shared, anchors: [], camera_views: [], rules: [], parts: [] } as unknown as OwlnestScene;
+
+  const plan = demoPlan(lang), text = TEXT[lang];
+  // Le centre du plan est celui de la scène 3D : on le fixe, pour y poser les appareils.
+  const box = buildHouse(plan, 0).groundBox!.getCenter(new THREE.Vector3());
+  const xs = plan.nodes.map((n) => n.x), ys = plan.nodes.map((n) => n.y);
+  plan.origin = { x: Math.round((Math.min(...xs) + Math.max(...xs)) * 5) / 10, y: Math.round((Math.min(...ys) + Math.max(...ys)) * 5) / 10 };
+  const at = (p: Pt, height: number): [number, number, number] => [p.x - plan.origin!.x, height - box.y, p.y - plan.origin!.y];
+
+  const all = faces(plan);
+  const room = (k: RoomKey) => {
+    const r = plan.rooms.find((q) => q.name === pickName(ROOMS[k], lang))!;
+    return { id: r.id, poly: all.filter((f) => pointInPolygon(r.seed, f.poly)).sort((a, b) => a.area - b.area)[0].poly };
+  };
+  const item = (k: RoomKey, model: RegExp) => itemsIn(plan, room(k).id).find((it) => model.test(it.model));
+  /** Un coin libre de la pièce : le n-ième d'une répartition régulière. */
+  const spot = (k: RoomKey, n: number, of: number) => spreadPoints(room(k).poly, of, 0.45)[n];
+
+  const door = plan.openings.find((o) => { const w = plan.walls.find((q) => q.id === o.wall)!, s = roomsBeside(plan, w, all); return o.kind === 'door' && o.style === 'entry' && (!s.front || !s.back); })!;
+  const step = openingPoint(plan, door)!, hall = plan.rooms.find((r) => r.id === room('entrance').id)!.seed;
+  // Droit vers l'intérieur : la caméra attend dehors, face à la porte.
+  const wall = plan.walls.find((w) => w.id === door.wall)!, [a, b] = wallEnds(plan, wall), n = norm(perp(sub(b, a)));
+  const inward = mul(n, Math.sign(n.x * (hall.x - step.x) + n.y * (hall.y - step.y)) || 1);
+  const places: Record<string, [number, number, number]> = {
+    'media_player.tv': at(item('living', /television/i) ?? spot('living', 0, 5), 1.15),
+    'sensor.living_temperature': at(spot('living', 4, 5), 1.5),
+    'switch.coffee_machine': at(item('kitchen', /coffee/i) ?? spot('kitchen', 0, 4), 1.3),
+    'sensor.bedroom_temperature': at(spot('bedroom1', 0, 4), 1.5),
+    'climate.bedroom': at(spot('bedroom1', 3, 4), 0.9),
+    'binary_sensor.front_door': at(step, 2.45),
+  };
+  return {
+    ...base, plan,
+    anchors: Object.entries(places).map(([entity, position]) => {
+      const [, en, fr, icon] = DEVICES[entity];
+      // Dans la démo, un appui sur le capteur fait comme si la porte s'ouvrait.
+      return { id: `demo_${entity.split('.')[1]}`, entity, kind: 'entity', label: pickName([en, fr], lang), icon, position, ...(entity.startsWith('binary') ? { tapAction: 'toggle' } : {}) };
+    }),
+    // La carte retrouve la géométrie du vantail d'après le plan.
+    parts: [{ id: 'demo_front_door', label: pickName(ROOMS.entrance, lang), node: leafName(door.id, 0), mesh: '', triangle: 0, motion: 'swing', entity: 'binary_sensor.front_door', angle: 95, duration: 1.2, openColor: '#ff7043' }],
+    camera_views: [{
+      id: 'entrance', label: text.entrance, icon: '',
+      position: at({ x: step.x - inward.x * 5.2 - inward.y * 2.2, y: step.y - inward.y * 5.2 + inward.x * 2.2 }, 4.4), target: at(add(step, mul(inward, 0.9)), 0.9),
+    }],
+    rules: [{
+      id: 'demo_rule_door', label: text.rule, enabled: true,
+      triggers: [{ type: 'entity_state', entity_id: 'binary_sensor.front_door', to: 'on' }],
+      actions: [
+        { type: 'go_to_view', view_id: 'entrance' },
+        { type: 'call_service', domain: 'light', service: 'turn_on', service_data: { entity_id: 'light.entrance' } },
+        { type: 'highlight_anchor', anchor: 'binary_sensor.front_door', color: '#ff5252', duration: 6 },
+        { type: 'toast', message: text.toast },
+      ],
+    }],
+  } as unknown as OwlnestScene;
+}

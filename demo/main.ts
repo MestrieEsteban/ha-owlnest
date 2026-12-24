@@ -4,14 +4,17 @@
  * Monte la vraie carte Owlnest, celle qu'installe HACS, sur un Home Assistant
  * simulé (fake-hass.ts). Les quelques éléments du frontend HA que la carte
  * utilise (`ha-icon`, `ha-card`) sont remplacés par des équivalents minimaux.
+ *
+ * Le visiteur peut dessiner sa maison ici même et repartir avec son lien ;
+ * une adresse qui en porte un (`#home=…`, voir plan/share.ts) la montre.
  */
 
-import demoModelUrl from '../custom_components/owlnest/frontend/demo.glb?url';
 import logoUrl from '../assets/logo.svg?url';
+import { homeInText, homeLink } from '../src/plan/share';
 import { FakeHass, type DemoLang } from './fake-hass';
-import { scenario } from './scenario';
-import { sunAt } from './demo-scene';
-import { Tour, type TourEvent } from './tour';
+import { scenario, TOUCH, YOURS } from './scenario';
+import { sunAt } from './home';
+import { Tour } from './tour';
 
 document.querySelectorAll<HTMLImageElement | HTMLLinkElement>('[data-logo]').forEach((el) => {
   if (el instanceof HTMLImageElement) el.src = logoUrl; else el.href = logoUrl;
@@ -45,12 +48,18 @@ const TEXT: Record<DemoLang, Record<string, string>> = {
   en: {
     tagline: 'live demo',
     install: 'Install it',
+    draw: 'Draw my home',
     moreInfo: 'In Home Assistant, this opens the details of',
+    copy: 'The link to your home, to copy:',
+    badLink: 'This link is incomplete: here is our demo home instead.',
   },
   fr: {
     tagline: 'démo en direct',
-    install: "L'installer",
+    install: 'L’installer',
+    draw: 'Dessiner ma maison',
     moreInfo: 'Dans Home Assistant, ceci ouvre la fiche de',
+    copy: 'Le lien de votre maison, à copier :',
+    badLink: 'Ce lien est incomplet : voici notre maison de démo à la place.',
   },
 };
 
@@ -69,41 +78,66 @@ document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
 
 // ── Carte ────────────────────────────────────────────────────────────────
 
+// « Partager ma maison », dans la carte, donne l'adresse de cette page-ci.
+(window as { __OWLNEST_DEMO_PAGE?: string }).__OWLNEST_DEMO_PAGE = location.href;
+
 await import('../src/ha-3d-floorplan');
 
 // Chaque visite repart de la vue d'ensemble : la carte mémorise sinon le
-// dernier point de vue (et la dernière scène) dans le navigateur.
+// dernier point de vue (et la dernière scène) dans le navigateur. Et ses
+// propres bulles d'accueil laissent la place à la visite de cette page.
 try {
   for (const key of Object.keys(localStorage)) {
-    if (key.startsWith('ha-3d-floorplan:') || key === 'owlnest_scene_id') localStorage.removeItem(key);
+    if (key.startsWith('ha-3d-floorplan:') || key.startsWith('owlnest_floor_') || key === 'owlnest_scene_id') localStorage.removeItem(key);
   }
+  localStorage.setItem('owlnest_tour_seen', '1');
+  localStorage.setItem('owlnest_tour_editor_seen', '1');
 } catch { /* stockage indisponible : rien à nettoyer */ }
 
-const fake = new FakeHass(lang, new URL(demoModelUrl, location.href).href);
+const shared = homeInText(location.hash);
+const fake = new FakeHass(lang, shared);
 const stage = document.getElementById('stage')!;
-const card = document.createElement('ha-3d-floorplan') as HTMLElement & {
+
+/** Ce que la page touche dans la carte, au-delà de son contrat public. */
+type CardInternals = HTMLElement & {
   setConfig(c: Record<string, unknown>): void;
   hass: unknown;
+  modelLoaded?: boolean;
+  anchors: Map<string, { entityId?: string }>;
+  pinAnchorEl?: (entityId: string) => HTMLElement | null;
+  openPlanEditor(): void;
+  _planEditor: { asking: boolean; openMagic(): void; close(): void } | null;
+  _syncPlanPartsAfterLoad: boolean;
+  _requestRender(): void;
+  _frameModel(animate?: boolean): void;
+  _flyToRoom(id: string | null): void;
+  _exitEditMode(): void;
+  _editMode: boolean;
 };
+const card = document.createElement('ha-3d-floorplan') as CardInternals;
 card.setConfig({ type: 'custom:ha-3d-floorplan', scene_id: 'main', height: 'fill' });
+// La scène ne dit que quelle porte suit quel capteur : la carte retrouve les vantaux sur le plan.
+card._syncPlanPartsAfterLoad = true;
 card.hass = fake.hass;
 stage.prepend(card);
 fake.onChange((h) => { card.hass = h; });
 
-// Un appui long ouvre normalement la fiche de l'entité dans HA.
 const toast = document.getElementById('toast')!;
 let toastTimer = 0;
+function say(text: string, ms = 2500) {
+  toast.textContent = text;
+  toast.style.opacity = '1';
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => { toast.style.opacity = '0'; }, ms);
+}
+
+// Un appui long ouvre normalement la fiche de l'entité dans HA.
 card.addEventListener('hass-more-info', (e) => {
   const id = (e as CustomEvent<{ entityId?: string }>).detail?.entityId;
   if (!id) return;
   const name = (fake.hass.states[id]?.attributes as { friendly_name?: string } | undefined)?.friendly_name ?? id;
-  toast.textContent = `${TEXT[lang].moreInfo} « ${name} ».`;
-  toast.style.opacity = '1';
-  clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => { toast.style.opacity = '0'; }, 2500);
+  say(`${TEXT[lang].moreInfo} « ${name} ».`);
 });
-
-// ── Langue ───────────────────────────────────────────────────────────────
 
 const langSelect = document.getElementById('lang') as HTMLSelectElement;
 langSelect.value = lang;
@@ -113,80 +147,94 @@ langSelect.addEventListener('change', () => {
   location.href = url.toString();
 });
 
-// ── Guide ────────────────────────────────────────────────────────────────
+// ── Dessiner sa maison ───────────────────────────────────────────────────
+
+/** Les murs disent si la maison enregistrée est celle d'avant. */
+const wallsOf = () => JSON.stringify(fake.plan?.walls ?? []);
+let watching = 0;
+/** Le visiteur s'est lancé sans attendre l'accueil : la visite ne doit plus l'interrompre. */
+let began = false;
+
+/** Ouvre « Crée ta maison », et suit ce que le visiteur en fait. */
+function create() {
+  began = true;
+  clearInterval(watching);
+  tour.hide();
+  leaveEditors();
+  const before = wallsOf();
+  card.openPlanEditor();
+  card._planEditor?.openMagic();
+  watching = window.setInterval(() => {
+    if (card._planEditor?.asking) return;
+    clearInterval(watching);
+    if (!card._planEditor) { tour.open(YOURS); return; }
+    // Refermée sans rien garder : la visite reprend où elle en était.
+    if (wallsOf() === before) { card._planEditor.close(); tour.open(YOURS); return; }
+    tour.open(TOUCH);
+    watching = window.setInterval(() => {
+      if (card._planEditor) return;
+      clearInterval(watching);
+      tour.notify('closed');
+    }, 200);
+  }, 200);
+}
+
+function leaveEditors() {
+  card._planEditor?.close();
+  if (card._editMode) card._exitEditMode();
+}
+
+async function copyLink(): Promise<boolean> {
+  if (!fake.plan) return false;
+  const link = homeLink(fake.plan, location.href);
+  try { await navigator.clipboard.writeText(link); return true; } catch { /* refusé par le navigateur : on le montre */ }
+  window.prompt(TEXT[lang].copy, link);
+  return false;
+}
+
+document.getElementById('draw')!.addEventListener('click', create);
+
+// ── Visite ───────────────────────────────────────────────────────────────
 
 const INSTALL_URL = 'https://github.com/MestrieEsteban/ha-owlnest#installation';
-type CardInternals = {
-  anchors: Map<string, { entityId?: string }>;
-  pinAnchorEl?: (entityId: string) => HTMLElement | null;
-  _requestRender?: () => void;
-};
 
 /**
  * L'ancre d'une entité, telle que la carte l'affiche.
  *
  * La carte ne redessine que quand quelque chose change : on lui demande une
  * image, sinon l'ancre garde la position calculée avant que la carte ait pris
- * sa taille, et le guide s'y accroche.
+ * sa taille, et la visite s'y accroche.
  */
 const anchorOf = (entityId: string) => {
-  const c = card as unknown as CardInternals;
-  c._requestRender?.();
-  return c.pinAnchorEl?.(entityId) ?? null;
+  card._requestRender();
+  return card.pinAnchorEl?.(entityId) ?? null;
 };
-const buttonOf = (match: (b: HTMLButtonElement) => boolean) => Array.from(card.querySelectorAll('button')).find(match);
 
-/** Les onglets de l'éditeur, reconnus à leur icône. */
-const TABS = { anchors: '⊕', parts: '🚪', rules: '⚡', camera: '◎', weather: '☁' } as const;
-const tabOf = (icon: string) => buttonOf((b) => b.textContent?.trim() === icon);
-
-const ctx = {
-  goView: (id: string) => {
-    (card as unknown as { _executeAction?: (a: unknown) => void })._executeAction?.({ type: 'go_to_view', view_id: id });
-  },
-  setHour: (hour: number) => {
+const tour = new Tour(stage, lang, scenario({
+  overview: () => { if (card.modelLoaded) card._flyToRoom(null); },
+  setHour: (hour) => {
     const sun = sunAt(hour);
     fake.set('sun.sun', sun.elevation > 0 ? 'above_horizon' : 'below_horizon', sun);
   },
-  setState: (entityId: string, on: boolean) => fake.setOn(entityId, on),
-  // L'éditeur est ouvert quand ses onglets sont là ; le crayon l'ouvre, « Terminé » le ferme.
-  setEditor: (open: boolean) => {
-    const isOpen = !!tabOf(TABS.anchors);
-    if (open === isOpen) return;
-    const toggle = open
-      ? buttonOf((b) => b.textContent?.includes('✏') ?? false)
-      : buttonOf((b) => /^(Terminé|Done)$/.test(b.textContent?.trim() ?? ''));
-    toggle?.click();
-  },
-};
-
-const tour = new Tour(stage, lang, scenario(ctx), {
-  lamp: () => anchorOf('light.chevet'),
-  sensor: () => anchorOf('sensor.temperature_salon'),
-  door: () => anchorOf('binary_sensor.porte_entree'),
-  views: () => buttonOf((b) => b.textContent?.trim() === fake.firstViewLabel)?.parentElement,
-  pencil: () => buttonOf((b) => b.textContent?.includes('✏') ?? false),
-  tabAnchors: () => tabOf(TABS.anchors),
-  tabParts: () => tabOf(TABS.parts),
-  tabRules: () => tabOf(TABS.rules),
-  tabWeather: () => tabOf(TABS.weather),
+  setWeather: (state) => fake.set('weather.home', state),
+  setState: (entityId, on) => { if (fake.hass.states[entityId]) fake.setOn(entityId, on); },
+  home: leaveEditors,
+  create,
+  copyLink,
+}, !!shared), {
+  lamp: () => anchorOf('light.bedside'),
+  door: () => anchorOf('binary_sensor.front_door'),
+  rooms: () => card.querySelector('.ow-rooms-track'),
+  planDone: () => card.querySelector('.owp-done'),
 }, { install: INSTALL_URL, logo: logoUrl });
 
 // Ce que fait le visiteur, tel que le voit la maison simulée.
 fake.onService((domain, _service, ids) => {
   if (domain === 'light') tour.notify('light');
-  if (ids.includes('binary_sensor.porte_entree')) tour.notify('door');
+  if (ids.includes('binary_sensor.front_door')) tour.notify('door');
 });
-
-// Et dans la carte : la barre des vues, le crayon, puis les onglets.
 card.addEventListener('click', (e) => {
-  const button = (e.target as HTMLElement).closest('button');
-  const text = button?.textContent?.trim() ?? '';
-  if (fake.viewLabels.includes(text)) tour.notify('view');
-  if (text.includes('✏')) tour.notify('edit');
-  for (const [id, icon] of Object.entries(TABS)) {
-    if (text === icon) tour.notify(`tab:${id}` as TourEvent);
-  }
+  if ((e.target as HTMLElement).closest<HTMLElement>('[data-room]')?.dataset.room) tour.notify('room');
 }, true);
 
 // Un glissé d'au moins 40 px sur la maison compte comme « tourner autour ».
@@ -203,10 +251,16 @@ card.addEventListener('wheel', () => tour.notify('orbit'), { passive: true });
 
 // La visite pilote la caméra : elle attend que la maison soit chargée.
 const startWhenLoaded = () => {
-  if ((card as unknown as { modelLoaded?: boolean }).modelLoaded) setTimeout(() => tour.start(), 400);
-  else setTimeout(startWhenLoaded, 200);
+  if (!card.modelLoaded) { setTimeout(startWhenLoaded, 200); return; }
+  setTimeout(() => {
+    if (shared === undefined) say(TEXT[lang].badLink, 6000);
+    if (!began) tour.start();
+  }, 400);
 };
 startWhenLoaded();
+
+// Un autre lien collé dans la barre d'adresse : le navigateur ne recharge pas tout seul.
+window.addEventListener('hashchange', () => location.reload());
 
 // Accès depuis la console du navigateur, pour régler la démo.
 (globalThis as { __demo?: unknown }).__demo = { card, fake, tour };

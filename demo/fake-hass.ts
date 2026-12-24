@@ -12,9 +12,10 @@
  */
 
 import type { Hass, HassState, OwlnestScene } from '../src/types';
-import { demoScene, demoStates, type DemoLang } from './demo-scene';
+import type { PlanDoc } from '../src/plan/types';
+import { demoRegistries, demoScene, demoStates, lendLights, type DemoLang } from './home';
 
-export type { DemoLang } from './demo-scene';
+export type { DemoLang } from './home';
 
 type Listener = (hass: Hass) => void;
 type ServiceListener = (domain: string, service: string, entityIds: string[]) => void;
@@ -24,24 +25,29 @@ export class FakeHass {
   private scene: OwlnestScene;
   private listeners: Listener[] = [];
   private serviceListeners: ServiceListener[] = [];
+  private saveListeners: ((scene: OwlnestScene) => void)[] = [];
+  private registries: ReturnType<typeof demoRegistries>;
   private current!: Hass;
   lang: DemoLang;
 
-  constructor(lang: DemoLang, modelUrl: string) {
+  /** `shared` : la maison d'un lien, montrée à la place de la nôtre. */
+  constructor(lang: DemoLang, shared?: PlanDoc | null) {
     this.lang = lang;
-    this.states = demoStates(lang);
-    this.scene = demoScene(lang, modelUrl);
+    const lent = shared ? lendLights(shared, lang) : null;
+    this.states = { ...demoStates(lang), ...lent?.states };
+    this.registries = demoRegistries(lang);
+    this.scene = demoScene(lang, lent?.plan);
     this.publish();
   }
 
-  /** Nom de la première vue caméra, pour repérer la barre des vues. */
-  get firstViewLabel(): string {
-    return this.scene.camera_views[0]?.label ?? '';
+  /** Le logement tel qu'il est enregistré : celui de la démo, ou celui que le visiteur vient de dessiner. */
+  get plan(): PlanDoc | undefined {
+    return this.scene.plan;
   }
 
-  /** Noms des vues caméra, pour reconnaître un appui dans la barre des vues. */
-  get viewLabels(): string[] {
-    return this.scene.camera_views.map((v) => v.label);
+  /** Prévient quand la carte enregistre. */
+  onSave(fn: (scene: OwlnestScene) => void) {
+    this.saveListeners.push(fn);
   }
 
   get hass(): Hass {
@@ -72,16 +78,11 @@ export class FakeHass {
     this.publish();
   }
 
-
-
-
   /** Allume ou éteint une entité ; une lampe retrouve sa couleur en se rallumant. */
   setOn(entityId: string, on: boolean) {
     if (entityId.startsWith('light.')) this.lightService(entityId, on ? 'turn_on' : 'turn_off', {});
     else this.set(entityId, on ? 'on' : 'off');
   }
-
-
 
   private publish() {
     const self = this;
@@ -90,10 +91,7 @@ export class FakeHass {
       language: this.lang,
       locale: { language: this.lang },
       user: { name: 'Demo', is_admin: true },
-      areas: {},
-      devices: {},
-      entities: {},
-      floors: {},
+      ...this.registries,
       callService(domain: string, service: string, data: Record<string, unknown>) {
         self.callService(domain, service, data);
       },
@@ -171,6 +169,7 @@ export class FakeHass {
       case 'owlnest/save_scene':
         // Les modifications faites dans l'éditeur vivent le temps de la visite.
         this.scene = structuredClone(msg.data as OwlnestScene);
+        for (const fn of this.saveListeners) fn(this.scene);
         return { success: true };
       case 'owlnest/list_scenes':
         return { scenes: ['main'] };

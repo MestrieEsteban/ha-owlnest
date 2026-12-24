@@ -9,17 +9,30 @@
  *  - pose l'encart à côté de ce qu'elle montre ;
  *  - attend le geste demandé (`doneOn`), puis explique ce qui vient de se
  *    passer (`success`). Elle ne saute jamais d'elle-même : on avance avec
- *    « Suivant », on revient avec « Précédent ».
+ *    « Suivant », on revient avec « Précédent » ;
+ *  - ou propose des boutons à elle (`choices` pour essayer, `actions` pour
+ *    décider), quand la suite n'est pas la même pour tout le monde.
  */
 
 export type DemoLang = 'fr' | 'en';
 export type Text = Record<DemoLang, string>;
 
-export type TourEvent =
-  | 'light' | 'orbit' | 'door' | 'view'
-  | 'edit' | 'tab:anchors' | 'tab:parts' | 'tab:rules' | 'tab:weather';
+export type TourEvent = 'light' | 'orbit' | 'door' | 'room' | 'closed';
+
+/** Un bouton de l'étape. `run` peut refuser (`false`) : il ne montre alors pas `done`. */
+export interface TourAction {
+  label: Text;
+  run?: () => unknown;
+  /** Ce que la visite fait elle-même : avancer, se fermer, mener à l'installation. */
+  act?: 'next' | 'quit' | 'install';
+  primary?: boolean;
+  /** Ce que dit le bouton une fois la chose faite. */
+  done?: Text;
+}
 
 export interface TourStep {
+  /** Pour y aller directement (`open`). */
+  id?: string;
   title?: Text;
   text: Text;
   /** Ce qui s'affiche une fois le geste fait : ce qu'il a déclenché. */
@@ -27,32 +40,36 @@ export interface TourStep {
   /** Cible : un sélecteur CSS, ou le nom d'une cible fournie par la page. */
   focus?: string;
   /**
-   * Où poser l'encart : à gauche de la cible (onglets de l'éditeur, sur le
-   * bord droit), ou dans son coin quand il cacherait ce qu'il faut regarder.
+   * Dans un coin plutôt qu'à côté de sa cible, quand il cacherait ce qu'il
+   * faut regarder : à gauche, ou à droite quand la gauche sert.
    */
-  side?: 'left' | 'corner';
+  side?: 'corner' | 'right';
   /** Geste attendu. Sans lui, l'étape se lit et on passe. */
   doneOn?: TourEvent;
   /** Accueil et conclusion, au centre de l'écran. */
   center?: boolean;
+  /** À essayer sur place, sans quitter l'étape. */
+  choices?: { icon: string; label: Text; run: () => void }[];
+  /** À la place de « Suivant ». */
+  actions?: TourAction[];
+  /** L'étape où mène le geste attendu, sans attendre « Suivant ». */
+  jump?: string;
   /** Prépare la scène en entrant dans l'étape. */
   enter?: () => void;
 }
 
 const UI: Record<DemoLang, Record<string, string>> = {
   en: {
-    next: 'Next', back: 'Back', quit: 'Quit the tour', start: 'Start the tour', alone: 'Explore on my own',
-    install: 'Install Owlnest', again: 'Tour', replay: 'Replay the tour', step: 'Step', of: 'of', waiting: 'Your turn',
+    next: 'Next', back: 'Back', quit: 'Quit the tour', alone: 'Explore on my own', again: 'Tour', step: 'Step', of: 'of', waiting: 'Your turn', later: 'Later',
   },
   fr: {
-    next: 'Suivant', back: 'Précédent', quit: 'Quitter la visite', start: 'Commencer la visite', alone: 'Explorer seul',
-    install: 'Installer Owlnest', again: 'Visite', replay: 'Revoir la visite', step: 'Étape', of: 'sur', waiting: 'À vous',
+    next: 'Suivant', back: 'Précédent', quit: 'Quitter la visite', alone: 'Explorer seul', again: 'Visite', step: 'Étape', of: 'sur', waiting: 'À vous', later: 'Plus tard',
   },
 };
 
 const STYLE = `
   #tour {
-    position: absolute; left: 16px; bottom: 16px; z-index: 1000; width: min(370px, calc(100vw - 32px));
+    position: absolute; left: 16px; bottom: 16px; z-index: 9100; width: min(370px, calc(100vw - 32px)); /* devant l'éditeur, qui prend toute la page (9000) */
     background: rgba(13, 17, 23, 0.95); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 14px;
     padding: 14px 16px 12px; box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5); backdrop-filter: blur(6px);
     transition: opacity 0.2s;
@@ -80,6 +97,11 @@ const STYLE = `
   #tour .done .mdi { color: #4ade80; font-size: 18px; line-height: 1.2; }
   #tour .task p, #tour .done p { margin: 0; }
   #tour .row { display: flex; align-items: center; gap: 8px; }
+  #tour .choices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
+  #tour .choices button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border-radius: 10px; font-size: 12px; }
+  #tour .choices .mdi { font-size: 22px; line-height: 1.1; color: #a5a0ff; }
+  #tour .choices .on { border-color: var(--accent); background: rgba(108, 99, 255, 0.2); }
+  #tour i { color: #cbd5e1; }
   #tour.center .row { justify-content: center; flex-wrap: wrap; }
   #tour .grow { flex: 1; }
   #tour .link { background: none; border: none; color: var(--muted); padding: 5px 4px; font-size: 13px; }
@@ -143,10 +165,22 @@ export class Tour {
     this.go(0);
   }
 
+  /** Va droit à une étape. */
+  open(id: string) {
+    this.go(Math.max(0, this.steps.findIndex((s) => s.id === id)));
+  }
+
+  /** S'efface sans rien proposer : le visiteur est occupé ailleurs. */
+  hide() {
+    this.close();
+    this.again.hidden = true;
+  }
+
   /** Signale un geste du visiteur : valide l'étape en cours s'il l'attendait. */
   notify(event: TourEvent) {
     const step = this.steps[this.index];
     if (this.box.classList.contains('hidden') || this.done || step?.doneOn !== event) return;
+    if (step.jump) { this.open(step.jump); return; }
     this.done = true;
     this.render();
   }
@@ -158,6 +192,12 @@ export class Tour {
     this.again.hidden = true;
     step.enter?.();
     this.render();
+  }
+
+  private act(act?: string) {
+    if (act === 'next') this.index < this.steps.length - 1 ? this.go(this.index + 1) : this.close();
+    else if (act === 'back') this.go(this.index - 1);
+    else if (act === 'quit') this.close();
   }
 
   private close() {
@@ -172,58 +212,65 @@ export class Tour {
     const step = this.steps[this.index];
     const ui = UI[this.lang];
     const L = this.lang;
-    const last = this.steps.length - 1;
+    // L'accueil, la conclusion et ce qui suit la création ne comptent pas dans la progression.
+    const counted = this.steps.filter((q) => !q.center && !q.jump);
     this.box.classList.toggle('center', !!step.center);
     this.backdrop.classList.toggle('hidden', !step.center);
 
+    const actions = (step.actions ?? []).map((a, i) => (a.act === 'install'
+      ? `<a class="${a.primary ? 'primary' : 'secondary'}" href="${this.links.install}">${a.label[L]}</a>`
+      : `<button type="button" class="${a.primary ? 'primary' : 'secondary'}" data-action="${i}">${a.label[L]}</button>`)).join('');
     if (step.center) {
       this.box.innerHTML = `
         <img class="logo" src="${this.links.logo}" alt="" />
         <h2>${step.title?.[L] ?? ''}</h2>
         <p>${step.text[L]}</p>
-        <div class="row">
-          ${this.index === 0
-            ? `<button type="button" class="primary" data-act="next">${ui.start}</button>
-               <button type="button" class="link" data-act="quit">${ui.alone}</button>`
-            : `<a class="primary" href="${this.links.install}">${ui.install}</a>
-               <button type="button" class="secondary" data-act="replay">${ui.replay}</button>
-               <button type="button" class="link" data-act="quit">${ui.alone}</button>`}
-        </div>`;
+        <div class="row">${actions}</div>
+        <div class="row"><button type="button" class="link" data-act="quit">${ui.alone}</button></div>`;
     } else {
-      // L'accueil et la conclusion ne comptent pas dans la progression.
-      const total = last - 1;
-      const pct = Math.round((this.index / total) * 100);
+      const total = counted.length, at = counted.indexOf(step) + 1;
       const body = step.doneOn
         ? (this.done && step.success
             ? `<div class="done"><span class="mdi mdi-check-circle"></span><p>${step.success[L]}</p></div>`
             : `<div class="task"><span class="mdi mdi-gesture-tap"></span><p>${step.text[L]}</p></div>`)
         : `<p>${step.text[L]}</p>`;
-      this.box.innerHTML = `
-        <div class="head"><span>${ui.step} <b>${this.index}</b> ${ui.of} ${total}</span>
-          <button type="button" class="link" data-act="quit">${ui.quit}</button></div>
-        <div class="bar"><i style="width:${pct}%"></i></div>
-        ${step.title ? `<h3>${step.title[L]}</h3>` : ''}
-        ${body}
-        <div class="row">
-          ${this.index > 1 ? `<button type="button" class="secondary" data-act="back">${ui.back}</button>` : ''}
-          <span class="grow"></span>
-          ${this.done
+      const choices = (step.choices ?? []).map((c, i) => `<button type="button" data-choice="${i}"><span class="mdi ${c.icon}"></span>${c.label[L]}</button>`).join('');
+      const forward = actions
+        ? `<button type="button" class="link" data-act="quit">${ui.later}</button>${actions}`
+        : step.jump ? ''
+          : this.done
             ? `<button type="button" class="primary ${step.doneOn ? 'ready' : ''}" data-act="next">${ui.next}</button>`
             : `<span style="color:var(--muted);font-size:13px">${ui.waiting}</span>
-               <button type="button" class="link" data-act="next">${ui.next} →</button>`}
-        </div>`;
+               <button type="button" class="link" data-act="next">${ui.next} →</button>`;
+      this.box.innerHTML = `
+        ${at && total > 1 ? `<div class="head"><span>${ui.step} <b>${at}</b> ${ui.of} ${total}</span>
+          <button type="button" class="link" data-act="quit">${ui.quit}</button></div>
+        <div class="bar"><i style="width:${Math.round((at / total) * 100)}%"></i></div>` : ''}
+        ${step.title ? `<h3>${step.title[L]}</h3>` : ''}
+        ${body}
+        ${choices ? `<div class="choices">${choices}</div>` : ''}
+        ${forward || at > 1 ? `<div class="row">
+          ${at > 1 ? `<button type="button" class="secondary" data-act="back">${ui.back}</button>` : ''}
+          <span class="grow"></span>${forward}
+        </div>` : ''}`;
     }
-    this.box.querySelectorAll<HTMLElement>('[data-act]').forEach((el) => {
+    this.box.querySelectorAll<HTMLElement>('[data-act]').forEach((el) => el.addEventListener('click', () => this.act(el.dataset.act)));
+    this.box.querySelectorAll<HTMLElement>('[data-choice]').forEach((el) => {
       el.addEventListener('click', () => {
-        const act = el.dataset.act;
-        if (act === 'next') this.index < last ? this.go(this.index + 1) : this.close();
-        else if (act === 'back') this.go(this.index - 1);
-        else if (act === 'replay') this.go(1);
-        else if (act === 'quit') this.close();
+        step.choices![Number(el.dataset.choice)].run();
+        this.box.querySelectorAll('[data-choice]').forEach((o) => o.classList.toggle('on', o === el));
       });
     });
+    this.box.querySelectorAll<HTMLElement>('[data-action]').forEach((el) => {
+      const a = step.actions![Number(el.dataset.action)];
+      el.addEventListener('click', () => void Promise.resolve(a.run?.()).then((ok) => {
+        if (a.done && ok !== false) el.innerHTML = `<span class="mdi mdi-check"></span> ${a.done[L]}`;
+        this.act(a.act);
+      }));
+    });
     this.box.classList.remove('hidden');
-    this.setFocus(step.focus);
+    // Le geste est fait : l'encart se range dans son coin, pour laisser voir ce qu'il a déclenché.
+    this.setFocus(step.doneOn && this.done ? null : step.focus);
     this.place(true);
   }
 
@@ -269,7 +316,7 @@ export class Tour {
 
   /**
    * Place l'encart à côté de sa cible : dessous si elle est dans la moitié
-   * haute, dessus sinon, ou à gauche du panneau pour un onglet de l'éditeur.
+   * haute, dessus sinon.
    * Sans cible visible, en bas à gauche. Ne bouge que pour un vrai changement,
    * pour ne pas trembler pendant que la caméra se pose.
    */
@@ -277,7 +324,8 @@ export class Tour {
     const step = this.steps[this.index];
     let css = '';
     const el = this.focused;
-    if (!step.center && step.side !== 'corner' && el?.isConnected) {
+    if (step.side === 'right') css = 'left:auto;right:16px;';
+    else if (!step.center && step.side !== 'corner' && el?.isConnected) {
       const stage = this.stage.getBoundingClientRect();
       const t = el.getBoundingClientRect();
       const cx = t.left + t.width / 2;
@@ -287,17 +335,8 @@ export class Tour {
         const box = this.box.getBoundingClientRect();
         const gap = 16;
         const m = 12;
-        let left: number;
-        let top: number;
-        if (step.side === 'left') {
-          let panel: Element = el;
-          while (panel.parentElement && panel.parentElement.getBoundingClientRect().width < stage.width * 0.6) panel = panel.parentElement;
-          left = panel.getBoundingClientRect().left - gap - box.width - stage.left;
-          top = cy - box.height / 2 - stage.top;
-        } else {
-          left = cx - box.width / 2 - stage.left;
-          top = cy < stage.top + stage.height / 2 ? t.bottom + gap - stage.top : t.top - gap - box.height - stage.top;
-        }
+        let left = cx - box.width / 2 - stage.left;
+        let top = cy < stage.top + stage.height / 2 ? t.bottom + gap - stage.top : t.top - gap - box.height - stage.top;
         left = Math.min(Math.max(left, m), stage.width - box.width - m);
         top = Math.min(Math.max(top, m), stage.height - box.height - m);
         css = `left:${Math.round(left)}px;top:${Math.round(top)}px;bottom:auto;`;
