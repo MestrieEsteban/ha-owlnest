@@ -281,6 +281,8 @@ export interface SceneSettings {
   start?: { view?: string; locked?: boolean };
   /** Thème, disposition et modules de la carte : voir ui/theme.ts. */
   ui?: Partial<import('./ui/theme').UiPrefs>;
+  /** Les décorations de Noël, en place du 1er décembre au 6 janvier. */
+  christmas?: import('./season/christmas').ChristmasLook;
 }
 
 export type SunMode = 'showcase' | 'realistic';

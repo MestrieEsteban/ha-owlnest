@@ -20,7 +20,7 @@ export interface TalkHome { rooms: TalkRoom[]; floors: TalkFloor[]; things: Talk
 export type Act = 'on' | 'off' | 'open' | 'close' | 'up' | 'down' | 'set' | 'lock' | 'unlock' | 'play' | 'pause' | 'mute' | 'start' | 'dock';
 export type Kind = 'light' | 'cover' | 'garage' | 'plug' | 'climate' | 'tv' | 'music' | 'fan' | 'vacuum' | 'lock' | 'door' | 'window';
 export type About = 'heat' | 'damp' | 'air' | 'power' | 'lights' | 'open' | 'who' | 'weather' | 'state' | 'battery' | 'news';
-export type See = 'room' | 'floor' | 'home' | 'visit' | 'replay' | 'autos' | 'moods' | LayerId;
+export type See = 'room' | 'floor' | 'home' | 'visit' | 'replay' | 'autos' | 'moods' | 'christmas' | LayerId;
 export interface Place { rooms: string[]; floors: number[]; all: boolean }
 export interface Color { rgb?: [number, number, number]; kelvin?: number }
 
@@ -96,6 +96,8 @@ const HERE = say('ici|cette piece|here|this room');
 const EXCEPT = say('sauf|excepte|a part|a l exception (?:de|du|des)|mais pas|except(?: for)?|but not');
 const UNDO = /^(?:annule\w*|undo|reviens? en arriere|defais|remets comme avant|remets? tout comme avant|put it back)$/;
 const NEWS = /^(?:(?:est ce que )?(?:tout va|ca va|tout est ok|tout est en ordre|tout roule)(?: bien)?(?: a la maison| dans la maison| chez moi)?|quoi de (?:neuf|nouveau)(?: a la maison)?|rien a signaler|(?:il y a )?(?:un|des) (?:problemes?|soucis?|alertes?)(?: a la maison)?|is (?:everything|all) (?:ok|okay|fine|all ?right|good)(?: at home)?|(?:is )?(?:anything|something) wrong|any (?:problems?|alerts?|issues?)|what s (?:up|new)(?: at home)?)$/;
+/** Allumer « la déco de Noël » reste un ordre : ici, on parle de décorer. */
+const DECORATE = /^(?:(?:je veux |on va |we |i want to |let s )?(?:decore[rsz]?|decorons|decorate)(?: (?:la|ma|the|my|our) (?:maison|house|home))?(?: (?:pour|for))? (?:noel|christmas|xmas)|(?:(?:montre|affiche|ouvre|mets|installe|show|open|put up) )?(?:moi )?(?:les |the )?(?:decorations|christmas decorations)(?: (?:de|pour) noel)?)$/;
 const THEM = say('la|les|le|l|it|them');
 /** Une condition, un délai, une répétition : pas pour ici. */
 const LATER = say('dans \\d+|in \\d+|d ici|pendant \\d+|for \\d+|a \\d+ ?h(?:eures?)?\\d*|at \\d+|demain|tomorrow|ce soir|tonight|tous les (?:jours|soirs|matins)|chaque|every (?:day|night|morning|evening)|quand|when|si|if|jusqu a|until|apres|after|avant|before|\\d+ ?(?:min|minutes?|secondes?|seconds?|heures?|hours?)');
@@ -340,6 +342,7 @@ function clause(s: string, home: TalkHome, memory: Memory | null, asked: boolean
     p.eatAll(say('fais|faire|make|guide|a pied|on foot|around|through'));
     return p.left.length || which ? null : { orders: [{ type: 'see', what: 'visit', place }] };
   }
+  if (DECORATE.test(first)) return { orders: [{ type: 'see', what: 'christmas', place: EMPTY() }] };
   const mood = asks ? null : moodOf(first, home);
   if (mood) return mood;
   if (show && !asks) {

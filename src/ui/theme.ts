@@ -410,6 +410,18 @@ input.ow-pick { width: 92px; cursor: text; }
   .ow-moods-note { order: 0; flex-basis: 100%; }
 }
 
+/* Noël */
+.ow-xmas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 10px 12px 12px; max-width: 760px; }
+.ow-xmas .ow-layers-row { flex-wrap: wrap; overflow: visible; }
+.ow-xmas-links { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.ow-xmas-links[hidden] { display: none; }
+.ow-xmas-links label { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--ow-muted); }
+.ow-xmas-links select { width: auto; max-width: 190px; min-height: 38px; }
+@container (max-width: 640px) {
+  .ow-xmas-links label { flex: 1 1 100%; }
+  .ow-xmas-links select { flex: 1; max-width: none; }
+}
+
 /* À voir */
 .ow-alert { display: inline-flex; align-items: center; gap: 6px; margin: -7px -12px -7px 0; padding: 7px 12px; min-height: 34px; border: 0; border-radius: 0 13px 13px 0; background: transparent; color: var(--ow-text); font: 600 12px ${FONT}; cursor: pointer; }
 .ow-alert svg { color: var(--ink); }

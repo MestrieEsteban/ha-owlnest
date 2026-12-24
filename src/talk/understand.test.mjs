@@ -116,6 +116,7 @@ test('regarder', () => table([
   ['montre les automatisations', 'see autos'],
   ['une ambiance cinéma dans le salon', 'see moods 0:s cinema'], ['mets une lumière douce dans la chambre', 'see moods 2:a cozy'], ['ambiances', 'see moods'], ['ambiance de Noël', 'see moods christmas'], ['aurore boréale', 'see moods aurora'],
   ['a cosy mood in the bedroom', 'see moods 2:a cozy'], ['movie lights in the living room', 'see moods 0:s cinema'], ['allume une ambiance cosy dans la cave à vin', null],
+  ['décore la maison pour Noël', 'see christmas'], ['montre-moi les décorations de Noël', 'see christmas'], ['decorate the house for Christmas', 'see christmas'], ['décore le salon en bleu', null], ['allume les décorations de Noël', null],
 ]));
 
 test('ce qui n’est pas compris mot pour mot part chez l’assistant : rien ne s’éteint par erreur', () => table([

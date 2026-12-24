@@ -103,6 +103,7 @@ export const ICONS: Record<string, string> = {
   wind: '<path d="M3 9h11a3 3 0 1 0-3-3M3 15h15a3 3 0 1 1-3 3M3 12h7"/>',
   partly: '<circle cx="8" cy="8" r="3"/><path d="M8 2v1M2 8h1M3.8 3.8l.7.7M12.2 3.8l-.7.7"/><path d="M9 19a4 4 0 1 1 .9-7.9A5 5 0 0 1 19.5 13 3 3 0 0 1 19 19z"/>',
   layout: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M10 10v10"/>',
+  tree: '<path d="M12 3l4.5 5.5h-2.6l3.9 4.8h-3l3.7 4.7H5.5l3.7-4.7h-3l3.9-4.8H7.5z"/><path d="M12 18v3"/>',
   chat: '<path d="M4 5.5h16v10.5H10.5L6 20v-4H4z"/><path d="M8 9.5h8M8 12.5h5"/>',
   floorUp: '<path d="M4 20h16"/><path d="M12 15.5V4M7.5 8.5L12 4l4.5 4.5"/>',
   floorDown: '<path d="M4 4h16"/><path d="M12 8.5V20M7.5 15.5L12 20l4.5-4.5"/>',

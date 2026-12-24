@@ -64,6 +64,7 @@ const ENTRIES = [
   'src/season/cover.ts',
   'src/season/drifts.ts',
   'src/season/window-light.ts',
+  'src/season/christmas.ts',
   'src/light-fields.ts',
   'src/light-emissive.ts',
   'src/light-mesh.ts',

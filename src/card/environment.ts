@@ -472,6 +472,8 @@ export class EnvironmentController {
   // ── Neige au sol, sol mouillé (voir season/) ──────────────────────────────
 
   readonly outdoor = new OutdoorLook();
+  /** Le dessus du sol, dans la scène. */
+  groundY = 0;
   /** Il y a de la neige à poser sur la maison, ou il n'y en a plus. */
   onSnow?: () => void;
   /** Le temps des derniers jours ; vide : on s'en tient à celui du moment. */
@@ -1073,6 +1075,7 @@ export class EnvironmentController {
     const style: GroundStyle = groundStyleOf(config?.rendering);
     const scale = config?.rendering?.ground_scale ?? 1.0;
 
+    this.groundY = groundY + (style === 'podium' ? gap * 1.5 : 0);
     if (style === 'none') return;
 
     const maxDim = Math.max(size.x, size.z);
