@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Owlnest",
+        "description": "Owlnest garde tes scènes 3D dans Home Assistant. Rien à configurer."
+      }
+    },
+    "abort": {
+      "already_configured": "Owlnest est déjà configuré."
+    }
+  }
+}
