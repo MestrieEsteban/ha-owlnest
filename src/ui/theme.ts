@@ -296,6 +296,48 @@ export const STYLES = `
   .ow-minimap { width: 112px; height: 72px; }
 }
 
+/* Automatisations : des arcs entre les pastilles */
+.ow-arcs { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+.ow-sky { position: absolute; top: 60px; left: 12px; right: 12px; z-index: 28; display: flex; justify-content: center; gap: 10px; pointer-events: none; }
+.ow-sky-badge { pointer-events: auto; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 13px 0 10px; border-radius: 18px; font: inherit; font-size: 12.5px;
+  font-weight: 600; color: var(--ow-text); cursor: pointer; touch-action: none; }
+.ow-sky-badge svg { color: #fbbf24; }
+.ow-sky-badge:hover { background: var(--ow-chrome2); }
+.ow-sky-badge.ow-on { outline: 2.5px solid var(--ow-acc); }
+.ow-autos { display: grid; gap: 10px; padding: 11px 12px 12px 15px; max-width: 760px; }
+.ow-autos-head { display: flex; align-items: center; gap: 6px; }
+.ow-autos-head > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; line-height: 1.25; }
+.ow-autos-head b { font-size: 16.5px; font-weight: 750; letter-spacing: -.01em; }
+.ow-autos-head small { font-size: 12.5px; color: var(--ow-muted); }
+.ow-autos-row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -12px 0 -15px; padding: 0 12px 0 15px; }
+.ow-autos-row::-webkit-scrollbar { display: none; }
+.ow-autos-row .ow-chip { flex: none; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ow-autos-row .ow-dim { opacity: .55; }
+.ow-chip i.ow-live { flex: none; display: inline-block; width: 8px; height: 8px; min-width: 0; padding: 0; border-radius: 50%; margin: 0 7px 0 0; background: var(--ow-muted); }
+.ow-chip i.ow-live.ow-on { background: #34d399; }
+.ow-autos-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; font-size: 14px; line-height: 1.35; }
+.ow-autos-line svg { color: var(--ow-muted); flex: none; }
+.ow-autos-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.ow-autos-tools .ow-primary { margin-left: auto; }
+.ow-autos-switch { display: inline-flex; align-items: center; gap: 9px; padding: 0 10px 0 0; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.ow-autos-ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; max-height: min(250px, 38vh); overflow-y: auto; }
+.ow-idea { display: flex; flex-direction: column; gap: 4px; padding: 11px 13px; border: 0; border-radius: 13px; background: var(--ow-chrome2); color: var(--ow-text); font: inherit; text-align: left; cursor: pointer; }
+.ow-idea:hover, .ow-idea:focus-visible { outline: 2px solid var(--ow-acc); }
+.ow-idea strong { font-size: 13.5px; font-weight: 700; }
+.ow-idea small { font-size: 12px; line-height: 1.4; color: var(--ow-muted); }
+.ow-phrase { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 7px; font-size: 15px; line-height: 1.3; }
+.ow-phrase b { font-weight: 700; }
+.ow-pick { font: inherit; font-weight: 600; color: var(--ow-text); background: var(--ow-chrome2); border: 1px solid var(--ow-line); border-radius: 10px; min-height: 36px; padding: 4px 9px; cursor: pointer; max-width: 100%; field-sizing: content; }
+.ow-phrase .ow-comma { margin-left: -5px; }
+.ow-pick option { color: #0f172a; background: #fff; }
+input.ow-pick { width: 92px; cursor: text; }
+.ow-pick:focus-visible { outline: 2px solid var(--ow-acc); }
+@container (max-width: 560px) {
+  .ow-sky { gap: 6px; }
+  .ow-sky-badge { flex: 1; flex-direction: column; justify-content: center; gap: 2px; height: 48px; padding: 0 4px; border-radius: 14px; font-size: 10.5px; line-height: 1.05; text-align: center; }
+  .ow-autos-ideas { grid-template-columns: 1fr; max-height: 34vh; }
+}
+
 /* Boutons */
 .ow-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: 600 12.5px ${FONT}; padding: 8px 14px;
   border-radius: 10px; border: 1px solid var(--ow-line); background: var(--ow-chrome2); color: var(--ow-text); cursor: pointer; white-space: nowrap; }

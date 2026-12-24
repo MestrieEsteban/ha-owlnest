@@ -67,6 +67,7 @@ import { SimulationPanel } from './card/simulation';
 import { ViewManager } from './card/view-manager';
 import { exploreMenu, type ExploreItem } from './card/explore';
 import { Visit } from './walk/visit';
+import { Autos } from './auto/autos';
 import { Replay } from './replay/replay';
 import { EditPanel, editorTabs } from './card/edit-panel';
 import { SceneCardRenderer } from './cards/renderer';
@@ -471,6 +472,7 @@ export class Ha3dFloorplan extends HTMLElement {
   /** La carte montre cet état de la maison : celui du direct, ou celui d'un moment passé. */
   private _take(hass: Hass) {
     this._hass = hass;
+    this._autos?.update(hass);
     this._editor?.setHass(hass);
     if (this.isConnected) this._feed.attach(hass);
 
@@ -772,6 +774,7 @@ export class Ha3dFloorplan extends HTMLElement {
       ...(this._plan && hasWalls(this._plan)
         ? [{ id: 'visit', icon: 'walk', ink: '#34d399', title: 'exploreVisit', text: 'exploreVisitHint', run: () => this._openVisit() } as ExploreItem] : []),
       { id: 'replay', icon: 'history', ink: '#38bdf8', title: 'exploreReplay', text: 'exploreReplayHint', run: () => this._openReplay() },
+      { id: 'autos', icon: 'link', ink: '#fbbf24', title: 'exploreAutos', text: 'exploreAutosHint', run: () => this._openAutos() },
     ];
   }
 
@@ -779,6 +782,64 @@ export class Ha3dFloorplan extends HTMLElement {
   private _leaveModes() {
     this._closeReplay();
     this._closeVisit(true);
+    this._closeAutos();
+  }
+
+  // ── Les automatisations dans la maison (voir auto/autos.ts) ─────────────
+
+  private _autos: Autos | null = null;
+
+  private _openAutos() {
+    const root = this.overlayContainer;
+    if (!root || !this._hass || !this.modelLoaded) return;
+    this._leaveModes();
+    this._autos = new Autos({
+      root,
+      ready: async () => { await loadRegistry(this._hass!); },
+      hass: () => this._hass!,
+      places: () => {
+        const out = new Map<string, { x: number; y: number }>();
+        this._ovPos.forEach((p, name) => { const id = this.anchors.get(name)?.entityId; if (id && !this._ovBehind.has(name) && !out.has(id)) out.set(id, p); });
+        return out;
+      },
+      pick: (e) => { const ndc = this._eventNdc(e as PointerEvent), name = ndc && this._pickPin(ndc); return (name && this.anchors.get(name)?.entityId) || null; },
+      entities: () => [...new Set([...this.anchors.values()].map((a) => a.entityId).filter((id) => !!id && !!this._hass?.states[id]))],
+      name: (id) => { const pin = this._findPin(id), entry = pin ? this.anchors.get(pin) : undefined; return entry ? this._pinName(entry) : displayName(cachedRegistry(), this._hass!, id); },
+      room: (id) => {
+        const pin = this._findPin(id), at = pin ? this.anchors.get(pin)?.worldPos : undefined;
+        return (this._plan && at ? this._roomNameAt(at) : null) ?? areaOf(cachedRegistry(), id)?.name ?? null;
+      },
+      ofDevice: (d) => [...cachedRegistry().entities.values()].filter((x) => x.device_id === d && !x.disabled).map((x) => x.entity_id),
+      ofArea: (a) => { const reg = cachedRegistry(); return [...reg.entities.keys()].filter((id) => areaOf(reg, id)?.area_id === a); },
+      devices: () => [...cachedRegistry().devices.values()].map((d) => ({ id: d.id, name: d.name })),
+      reveal: (id) => {
+        const pin = this._findPin(id), at = pin ? this.anchors.get(pin)?.worldPos : undefined;
+        if (at && this._plan?.floors?.length) { const k = this._floorOfY(at.y); if (k !== this._floorIndex()) this._setFloor(k); }
+      },
+      toast: (message, warn) => this._showToast(message, warn),
+      raise: (px) => this._raiseView(px, px ? 96 : 0),
+      sameDevice: (a, b) => { const reg = cachedRegistry(), d = deviceOf(reg, a)?.id; return !!d && d === deviceOf(reg, b)?.id; },
+      close: () => this._closeAutos(),
+    });
+    this._ui?.setMode(true);
+    this._requestRender();
+  }
+
+  private _closeAutos() {
+    const autos = this._autos;
+    if (!autos) return;
+    this._autos = null;
+    autos.dispose();
+    this._ui?.setMode(false);
+    this._requestRender();
+  }
+
+  /** La pièce d'un point de la scène, à son étage. */
+  private _roomNameAt(at: THREE.Vector3): string | null {
+    const plan = this._plan;
+    if (!plan) return null;
+    const v = floorViews(plan)[this._floorOfY(at.y)], room = v && roomOfPoint(planRooms(v.doc), this._planOrigin(plan), at.x, at.z);
+    return room?.name ?? null;
   }
 
   // ── Visiter à pied (voir walk/visit.ts) ─────────────────────────────────
@@ -908,25 +969,28 @@ export class Ha3dFloorplan extends HTMLElement {
     this._raiseView(this._replay.height + 12);
   }
 
-  /** Hauteur visée au bas de la carte pour une barre ; la vue y glisse. */
-  private _liftTo: number | null = null;
+  /** Ce que les barres d'un mode couvriront, en bas et en haut de la carte ; la vue y glisse. */
+  private _liftTo: { low: number; top: number } | null = null;
 
   /** Une barre couvre le bas de la carte : la maison remonte d'autant, et reste entière si on la regardait toute. */
-  private _raiseView(px: number) {
+  private _raiseView(px: number, top = 0) {
     const whole = !!this._overview && !!this.camera && !this._camAnimTo
       && this.camera.position.distanceTo(this._overview.pos) < this._modelSpan * 0.01;
-    this._liftTo = px;
+    this._liftTo = { low: px, top };
     if (!whole) { this._requestRender(); return; }
-    const now = this._viewLift;
+    const now = this._viewLift, was = this._viewTop;
     this._viewLift = px;
+    this._viewTop = top;
     this._frameModel(true);
     this._viewLift = now;
+    this._viewTop = was;
   }
 
   private _stepLift(dt: number) {
     if (this._liftTo === null) return;
-    const gap = this._liftTo - this._viewLift;
-    if (Math.abs(gap) < 0.5) { this._viewLift = this._liftTo; this._liftTo = null; } else this._viewLift += gap * (1 - Math.exp(-dt / 0.12));
+    const { low, top } = this._liftTo, k = 1 - Math.exp(-dt / 0.12);
+    if (Math.abs(low - this._viewLift) + Math.abs(top - this._viewTop) < 0.5) { this._viewLift = low; this._viewTop = top; this._liftTo = null; }
+    else { this._viewLift += (low - this._viewLift) * k; this._viewTop += (top - this._viewTop) * k; }
     this._applyViewShift();
   }
 
@@ -1982,6 +2046,7 @@ export class Ha3dFloorplan extends HTMLElement {
       }
 
       if (this._editMode || this._visit) return;
+      if (this._autos) { this._autos.tap(e.clientX, e.clientY); return; }
 
       // Card fly-to double click (normal mode)
       if (isTap) {
@@ -5050,6 +5115,7 @@ export class Ha3dFloorplan extends HTMLElement {
     this._stepLift(dt);
     // Pendant une compilation l'image est figée : le visiteur attend, il ne saute pas.
     if (!this._compiling) this._visit?.step(dt);
+    this._autos?.step(dt);
 
     // Camera fly-to animation
     if (this._camAnimTo && this.camera && this.controls) {
@@ -5793,7 +5859,7 @@ export class Ha3dFloorplan extends HTMLElement {
     const vfov = (this.camera.fov * Math.PI) / 180;
     // Seule la partie de la carte que l'éditeur de plan ne couvre pas compte.
     const visible = this.canvas?.clientWidth ? 1 - Math.abs(this._viewShift) / this.canvas.clientWidth : 1;
-    const above = this.canvas?.clientHeight ? 1 - this._viewLift / this.canvas.clientHeight : 1;
+    const above = this.canvas?.clientHeight ? 1 - (this._viewLift + this._viewTop) / this.canvas.clientHeight : 1;
     const hfov = 2 * Math.atan(Math.tan(vfov / 2) * this.camera.aspect * Math.max(visible, 0.2));
     const tall = 2 * Math.atan(Math.tan(vfov / 2) * Math.max(above, 0.2));
     // À côté de la feuille « Crée ta maison », toute la maison doit tenir.
@@ -6965,6 +7031,15 @@ export class Ha3dFloorplan extends HTMLElement {
     e.stopImmediatePropagation();
     e.preventDefault();
     this._cancelPinPress();
+    // On relie des appareils : les toucher ne les commande pas.
+    if (this._autos) {
+      const id = this.anchors.get(name)?.entityId;
+      // La vue s'arrête où elle est : la cible partirait de sous le doigt.
+      this._camAnimTo = null;
+      this._liftTo = null;
+      if (id) this._autos.begin({ entity: id }, e);
+      return true;
+    }
     const press = {
       name,
       x: e.clientX,
@@ -7434,11 +7509,14 @@ export class Ha3dFloorplan extends HTMLElement {
   private _viewShift = 0;
   /** Ce qui couvre le bas de la 3D, en pixels (la feuille du résultat, sur un téléphone). */
   private _viewLift = 0;
+  /** Ce qui couvre le haut de la 3D, en pixels. */
+  private _viewTop = 0;
 
   private _applyViewShift() {
     if (!this.camera || !this.canvas) return;
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
-    if ((this._viewShift || this._viewLift) && w && h) this.camera.setViewOffset(w, h, -this._viewShift / 2, this._viewLift / 2, w, h);
+    const down = (this._viewLift - this._viewTop) / 2;
+    if ((this._viewShift || down) && w && h) this.camera.setViewOffset(w, h, -this._viewShift / 2, down, w, h);
     else this.camera.clearViewOffset();
     this._requestRender();
   }

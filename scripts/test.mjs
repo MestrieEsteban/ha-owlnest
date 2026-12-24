@@ -50,6 +50,9 @@ const ENTRIES = [
   'src/replay/past.ts',
   'src/walk/ground.ts',
   'src/walk/walker.ts',
+  'src/auto/links.ts',
+  'src/auto/recipe.ts',
+  'src/auto/ideas.ts',
   'src/light-fields.ts',
   'src/light-emissive.ts',
   'src/light-mesh.ts',
@@ -141,6 +144,8 @@ try {
     outdir: out,
     outExtension: { '.js': '.mjs' },
     bundle: true,
+    // Un module partagé n'existe qu'une fois, comme dans la carte : la langue choisie par un test vaut pour tous ses modules.
+    splitting: true,
     format: 'esm',
     platform: 'node',
     // `three` reste externe : embarquer une seconde copie dans le bundle

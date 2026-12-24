@@ -85,7 +85,11 @@ export interface Hass {
   /** Utilisateur connecté : seul un administrateur peut importer un plan. */
   user?: { is_admin?: boolean };
   /** Ce que Home Assistant dit de lui-même : ses intégrations chargées, son adresse vue d'internet. */
-  config?: { components?: string[]; external_url?: string | null };
+  config?: { components?: string[]; external_url?: string | null; version?: string };
+  /** Les actions que Home Assistant connaît, par domaine (`notify`, `light`…). */
+  services?: Record<string, Record<string, unknown>>;
+  /** L'interface REST du frontend : créer une automatisation passe par elle. */
+  callApi?: <T = unknown>(method: 'GET' | 'POST' | 'DELETE', path: string, data?: unknown) => Promise<T>;
   /** La connexion, pour ce qui arrive en direct (voir ai/drafts.ts). */
   connection?: { subscribeMessage?: <T>(heard: (event: T) => void, msg: Record<string, unknown>) => Promise<() => unknown> };
   /** `fetch` authentifié du frontend, pour l'envoi des modèles importés. */
