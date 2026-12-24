@@ -138,7 +138,7 @@ export class FakeHass {
       locale: { language: this.lang },
       user: { name: 'Demo', is_admin: true },
       config: { ...PLACE, components: ['assist_pipeline'], version: '2026.12.0' },
-      services: { light: {}, switch: {}, climate: {}, notify: { mobile_app_phone: {} } },
+      services: { light: {}, switch: {}, climate: {}, cover: {}, notify: { mobile_app_phone: {} } },
       ...this.registries,
       callService(domain: string, service: string, data: Record<string, unknown>) {
         self.byHand(domain, service, data);
@@ -166,6 +166,7 @@ export class FakeHass {
       if (d === 'light') this.lightService(id, service, data);
       else if (d === 'media_player') this.mediaService(id, service);
       else if (d === 'climate') this.climateService(id, service, data);
+      else if (d === 'cover') this.coverService(id, service, data);
       else if (d === 'scene') this.sceneService(id);
       else if (d === 'automation') this.automationService(id, service);
       else if (d === 'switch' || d === 'input_boolean' || d === 'binary_sensor' || domain === 'homeassistant') this.toggleService(id, service);
@@ -213,6 +214,31 @@ export class FakeHass {
       : service === 'turn_on' ? 'heat'
       : s.state === 'off' ? 'heat' : 'off';
     this.set(id, mode, { hvac_action: mode === 'off' ? 'off' : 'heating' });
+  }
+
+  private readonly moving = new Map<string, number>();
+
+  /** Un volet met quelques secondes à descendre, et dit où il en est ; un ordre contraire l'arrête en route. */
+  private coverService(id: string, service: string, data: Record<string, unknown>) {
+    const s = this.states[id];
+    if (!s) return;
+    const at = Number(s.attributes.current_position ?? 100), was = this.moving.get(id);
+    clearInterval(was);
+    this.moving.delete(id);
+    const rest = (p: number) => this.set(id, p > 0 ? 'open' : 'closed', { current_position: p });
+    if (service === 'stop_cover' || (service === 'toggle' && was)) { rest(at); return; }
+    const goal = service === 'open_cover' ? 100 : service === 'close_cover' ? 0 : service === 'set_cover_position' ? Math.max(0, Math.min(100, Number(data.position))) : at > 0 ? 0 : 100;
+    if (goal === at) return;
+    const way = Math.sign(goal - at);
+    let p = at;
+    this.set(id, way > 0 ? 'opening' : 'closing');
+    this.moving.set(id, window.setInterval(() => {
+      p += way * 5;
+      if ((goal - p) * way > 0) { this.set(id, way > 0 ? 'opening' : 'closing', { current_position: p }); return; }
+      clearInterval(this.moving.get(id));
+      this.moving.delete(id);
+      rest(goal);
+    }, 220));
   }
 
   private toggleService(id: string, service: string) {

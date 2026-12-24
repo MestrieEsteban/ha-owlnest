@@ -82,6 +82,13 @@ const DEVICES: Record<string, [room: RoomKey, en: string, fr: string, icon: stri
   // Entrouverte : s'il se met à pleuvoir, la carte le dira.
   'binary_sensor.office_window': ['office', 'Office window', 'Fenêtre du bureau', 'mdi:window-open-variant', 'on', { device_class: 'window' }],
   'binary_sensor.bedroom_window': ['bedroom1', 'Bedroom window', 'Fenêtre de la chambre', 'mdi:window-closed-variant', 'off', { device_class: 'window' }],
+  'climate.office': ['office', 'Office heating', 'Chauffage du bureau', 'mdi:radiator', 'heat', { hvac_modes: ['off', 'heat'], hvac_action: 'idle', current_temperature: 20.4, temperature: 20, min_temp: 7, max_temp: 28, target_temp_step: 0.5, supported_features: 385 }],
+  'cover.living_shutter': ['living', 'Living room shutter', 'Volet du salon', 'mdi:window-shutter-open', 'open', { device_class: 'shutter', current_position: 100, supported_features: 15 }],
+  'cover.living_curtains': ['living', 'Living room curtains', 'Rideaux du salon', 'mdi:curtains', 'open', { device_class: 'curtain', current_position: 100, supported_features: 15 }],
+  'cover.bedroom_shutter': ['bedroom1', 'Bedroom shutter', 'Volet de la chambre', 'mdi:window-shutter-open', 'open', { device_class: 'shutter', current_position: 100, supported_features: 15 }],
+  'cover.bedroom_2_shutter': ['bedroom2', 'Bedroom 2 shutter', 'Volet de la chambre 2', 'mdi:window-shutter-open', 'open', { device_class: 'shutter', current_position: 100, supported_features: 15 }],
+  'cover.bedroom_3_shutter': ['bedroom3', 'Bedroom 3 shutter', 'Volet de la chambre 3', 'mdi:window-shutter-open', 'open', { device_class: 'shutter', current_position: 60, supported_features: 15 }],
+  'cover.office_blind': ['office', 'Office blind', 'Store du bureau', 'mdi:roller-shade', 'open', { device_class: 'shade', current_position: 100, supported_features: 15 }],
 };
 
 const TEMP = ['temperature', '°C'], DAMP = ['humidity', '%'], AIR = ['carbon_dioxide', 'ppm'], WATTS = ['power', 'W'];

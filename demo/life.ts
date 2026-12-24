@@ -117,6 +117,14 @@ function dayPlan(start: number): Map<string, Span[]> {
   on('switch.living_socket', [lamps, end]);
   wash(end + 0.05, end + 0.25);
   on('light.bedside', [Math.min(23.4, end + 0.25), Math.min(23.95, end + 0.75)]);
+  // Les volets : les enfants d'abord, le salon en dernier ; au matin, chacun ouvre le sien.
+  const night = (id: string, close: number, open: number) => on(id, [0, open], [close, 24]);
+  night('cover.bedroom_shutter', dusk + 0.2, up + 0.3);
+  night('cover.bedroom_2_shutter', dusk + 0.2, up + 0.5);
+  night('cover.bedroom_3_shutter', dusk + 0.2, up + 0.45);
+  night('cover.office_blind', dusk + 0.6, free ? up + 1.4 : 8.6);
+  night('cover.living_shutter', Math.max(21.6, dusk + 0.4), up + 0.7);
+  night('cover.living_curtains', Math.max(20.9, dusk + 0.3), up + 0.75);
   // Une machine le lundi, le mercredi et le samedi.
   if ([1, 3, 6].includes(new Date(start).getDay())) on('washer', [10, 11.6]);
   return out;
@@ -201,7 +209,7 @@ function skyOf(month: number, back: number): [hour: number, state: string][] {
 interface Row { s: string; a?: Record<string, unknown>; lu: number }
 const row = (at: number, s: string, a?: Record<string, unknown>): Row => ({ s, ...(a ? { a } : {}), lu: Math.round(at) / 1000 });
 
-const WORDS: Record<string, [on: string, off: string]> = { person: ['home', 'not_home'], media_player: ['playing', 'off'] };
+const WORDS: Record<string, [on: string, off: string]> = { person: ['home', 'not_home'], media_player: ['playing', 'off'], cover: ['closed', 'open'] };
 
 export class Life {
   private readonly days = new Map<number, Map<string, Span[]>>();
@@ -252,7 +260,7 @@ export class Life {
     }
     if (id === 'climate.bedroom') return this.heating(from, to, live);
     const domain = id.split('.')[0], words = WORDS[domain] ?? ['on', 'off'];
-    if (!['light', 'switch', 'binary_sensor', 'media_player', 'person'].includes(domain)) return live ? [row(from, live.state, live.attributes)] : [];
+    if (!['light', 'switch', 'binary_sensor', 'media_player', 'person', 'cover'].includes(domain)) return live ? [row(from, live.state, live.attributes)] : [];
     const at = (t: number) => row(t, words[Number(!this.lit(id, t))], this.look(id, this.lit(id, t), live)), out = [at(from)];
     for (let start = midnight(from); start < to; start = midnight(start, 1)) for (const [a, b] of this.spans(id, start)) for (const h of [a, b]) {
       const t = start + h * HOUR;
@@ -279,6 +287,7 @@ export class Life {
   private look(id: string, on: boolean, live: HassState | undefined): Record<string, unknown> | undefined {
     const a = live?.attributes;
     if (id.startsWith('light.')) return { ...a, ...(on ? { brightness: a?._demo_brightness, rgb_color: a?._demo_rgb, color_mode: 'rgb' } : { brightness: null, rgb_color: null, color_mode: null }) };
+    if (id.startsWith('cover.')) return { ...a, current_position: on ? 0 : 100 };
     return id.startsWith('media_player.') ? { ...a } : undefined;
   }
 

@@ -17,11 +17,17 @@ export interface Scene { id: string; uid: string; name: string; config: { name: 
 const name = (n: Names, lang: DemoLang) => n[lang === 'fr' ? 1 : 0];
 const turn = (action: string, entity_id: string | string[], data?: Bag): Bag => ({ action, target: { entity_id }, ...(data ? { data } : {}) });
 
+/** Les volets : ceux des chambres d'abord. */
+const SHUTTERS = ['cover.bedroom_shutter', 'cover.bedroom_2_shutter', 'cover.bedroom_3_shutter', 'cover.living_shutter', 'cover.living_curtains', 'cover.office_blind'];
+
 export function demoAutomations(lang: DemoLang): Automation[] {
   const make = (id: string, names: Names, last: number | 'dusk', config: Bag): Automation => ({ id: `automation.${id}`, uid: `demo_${id}`, name: name(names, lang), last, config: { alias: name(names, lang), conditions: [], ...config } });
   return [
     make('terrace_at_dusk', ['Terrace light at sunset', 'Terrasse au coucher du soleil'], 'dusk', {
       triggers: [{ trigger: 'sun', event: 'sunset' }], actions: [turn('light.turn_on', 'light.terrace')],
+    }),
+    make('shutters_at_dusk', ['Bedroom shutters at sunset', 'Volets des chambres au coucher du soleil'], 'dusk', {
+      triggers: [{ trigger: 'sun', event: 'sunset' }], actions: [turn('cover.close_cover', SHUTTERS.slice(0, 3))],
     }),
     make('film_night', ['Dim the lights for a film', 'Lumière douce pour un film'], 20.9, {
       triggers: [{ trigger: 'state', entity_id: 'media_player.tv', to: 'playing' }],
