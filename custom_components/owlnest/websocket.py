@@ -1,4 +1,4 @@
-"""Owlnest WebSocket API — commands for scene load/save/list."""
+"""Owlnest WebSocket API — load, save and list scenes; follow the homes proposed by an assistant."""
 from __future__ import annotations
 
 import logging
@@ -11,14 +11,16 @@ from homeassistant.components.websocket_api import (
     ActiveConnection,
     async_register_command,
     async_response,
+    require_admin,
     websocket_command,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 
+from .drafts import OwlnestDrafts
 from .storage import OwlnestStorage
 
 
-def async_setup_websocket(hass: HomeAssistant, storage: OwlnestStorage) -> None:
+def async_setup_websocket(hass: HomeAssistant, storage: OwlnestStorage, drafts: OwlnestDrafts) -> None:
     """Register all Owlnest WebSocket commands."""
 
     def _get_storage() -> OwlnestStorage | None:
@@ -78,7 +80,33 @@ def async_setup_websocket(hass: HomeAssistant, storage: OwlnestStorage) -> None:
             _LOGGER.exception("delete_scene failed")
             connection.send_error(msg["id"], "delete_failed", str(exc))
 
-    for handler in (handle_list_scenes, handle_load_scene, handle_save_scene, handle_delete_scene):
+    # An assistant proposes a home (see llm_api.py); the cards of administrators
+    # hear about it, say what they made of it, and tell when it is kept or not.
+    @require_admin
+    @websocket_command({vol.Required("type"): "owlnest/subscribe"})
+    @callback
+    def handle_subscribe(hass: HomeAssistant, connection: ActiveConnection, msg: dict) -> None:
+        connection.send_result(msg["id"])
+        connection.subscriptions[msg["id"]] = drafts.connect(lambda event: connection.send_event(msg["id"], event))
+
+    @require_admin
+    @websocket_command({vol.Required("type"): "owlnest/draft_report", vol.Required("draft_id"): str, vol.Required("report"): dict})
+    @callback
+    def handle_draft_report(hass: HomeAssistant, connection: ActiveConnection, msg: dict) -> None:
+        drafts.report(msg["draft_id"], msg["report"])
+        connection.send_result(msg["id"])
+
+    @require_admin
+    @websocket_command({vol.Required("type"): "owlnest/draft_done", vol.Required("draft_id"): str, vol.Required("kept"): bool})
+    @callback
+    def handle_draft_done(hass: HomeAssistant, connection: ActiveConnection, msg: dict) -> None:
+        drafts.finish(msg["draft_id"], msg["kept"])
+        connection.send_result(msg["id"])
+
+    for handler in (
+        handle_list_scenes, handle_load_scene, handle_save_scene, handle_delete_scene,
+        handle_subscribe, handle_draft_report, handle_draft_done,
+    ):
         try:
             async_register_command(hass, handler)
         except ValueError:

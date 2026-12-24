@@ -307,3 +307,32 @@ export function placeLights(plan: PlanDoc, home: KnownHome): Lit {
   }
   return { plan: out, placed, rooms: byRoom.size, left };
 }
+
+/** Une lampe à mettre dans une pièce qu'on nomme : ce que demande un assistant. */
+export interface AskedLight { entity: string; room: string; name?: string }
+
+/**
+ * Pose ou déplace des lampes dans les pièces demandées. Celles qui y sont déjà
+ * ne bougent pas ; une lampe qui change de pièce laisse son luminaire, qui
+ * n'est plus relié à rien. `left` : celles dont la pièce n'est pas sur le plan.
+ */
+export function lightsInRooms(plan: PlanDoc, asked: readonly AskedLight[]): Lit {
+  const key = (room: string) => normalizeName(room);
+  const areas = [...new Map(asked.map((l) => [key(l.room), l.room.trim()]))].filter(([id]) => id).map(([id, name]): HomeArea => ({ id, name }));
+  const places = matchAreas(plan, areas);
+  const left: HomeLight[] = [], move: HomeLight[] = [];
+  let kept = 0, out = plan;
+  for (const l of new Map(asked.map((q) => [q.entity, q])).values()) {
+    const light: HomeLight = { entity: l.entity, name: l.name ?? l.entity, area: key(l.room) }, to = places.get(key(l.room));
+    if (!to?.own) { left.push(light); continue; }
+    const at = floorViews(out).flatMap((v) => (v.doc.items ?? []).filter((it) => it.entity === l.entity).map((it) => ({ it, floor: v.index, doc: v.doc })))[0];
+    if (at) {
+      if (at.floor === to.floor && itemsIn(at.doc, to.room).some((it) => it.id === at.it.id)) { kept++; continue; }
+      const { entity: _e, ...bare } = at.it;
+      out = withFloorDoc(out, at.floor, { ...at.doc, items: at.doc.items!.map((it) => (it.id === at.it.id ? bare : it)) });
+    }
+    move.push(light);
+  }
+  const lit = placeLights(out, { areas: areas.filter((a) => places.get(a.id)?.own), lights: move });
+  return { plan: lit.plan, placed: lit.placed + kept, rooms: [...places.values()].filter((p) => p.own).length, left: [...left, ...lit.left] };
+}

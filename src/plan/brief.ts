@@ -26,7 +26,7 @@ import {
   newId, faces, wallEnds, wallLength, wallAt, addWall, settle, closeGaps, cleanup, isBoundary, reconcileRooms, polygonArea, type Face,
 } from './graph';
 import { ROOM_TYPES, roomTypeOf, normalizeName, type RoomType } from './rooms';
-import { SLAB, floorViews } from './floors';
+import { SLAB, floorViews, byHeight } from './floors';
 import { catalogItem } from './catalog';
 import { stairRise, wellCorners } from './stairs';
 import {
@@ -1019,18 +1019,24 @@ export function planFromBrief(input: HomeBrief | string | Record<string, unknown
     if (base.groundName) plan.groundName = base.groundName;
   }
 
+  const report: BriefReport = {
+    ...countHome(plan), floors: built.length, dropped, scale: how, unit, spread, added,
+    ...(brief.notes ? { notes: brief.notes } : {}),
+  };
+  return { plan, report, image, wanted, lights };
+}
+
+/** Ce qu'il y a dans une maison, tous niveaux confondus. */
+export function countHome(plan: PlanDoc): Pick<BriefReport, 'floors' | 'rooms' | 'doors' | 'windows' | 'area'> {
   const docs = [plan, ...(plan.floors ?? []).map((f) => f.doc)];
   const count = (f: (o: PlanOpening) => boolean) => docs.reduce((s, d) => s + d.openings.filter(f).length, 0);
-  const report: BriefReport = {
-    floors: built.length,
+  return {
+    floors: docs.length,
     rooms: docs.reduce((s, d) => s + d.rooms.length, 0),
     doors: count((o) => o.kind === 'door' || o.kind === 'passage'),
     windows: count((o) => o.kind === 'window' || o.kind === 'slider'),
     area: Math.round(docs.reduce((s, d) => s + livingArea(d), 0) * 10) / 10,
-    dropped, scale: how, unit, spread, added,
-    ...(brief.notes ? { notes: brief.notes } : {}),
   };
-  return { plan, report, image, wanted, lights };
 }
 
 /** Surface habitable d'un niveau : ni garage, ni terrasse. */
@@ -1084,7 +1090,8 @@ function keepItems(old: PlanDoc, doc: PlanDoc): PlanItem[] {
  */
 export function briefFromPlan(plan: PlanDoc, opts: { items?: boolean } = {}): Record<string, unknown> {
   const cm = (v: number) => Math.round(v * 100) / 100;
-  const floors = floorViews(plan, t('floorGround'));
+  // Du plus bas au plus haut : le rang donne le niveau, 0 à la rue.
+  const floors = byHeight(floorViews(plan, t('floorGround')));
   const below = floors.filter((v) => v.elevation < 0).length;
   return {
     units: 'm',

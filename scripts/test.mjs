@@ -91,6 +91,7 @@ const ENTRIES = [
   'src/ai/ask.ts',
   'src/ai/home-ai.ts',
   'src/ai/sample.ts',
+  'src/ai/drafts.ts',
   'src/entities/format.ts',
   'src/ui/drag-scroll.ts',
   'src/scene-file.ts',

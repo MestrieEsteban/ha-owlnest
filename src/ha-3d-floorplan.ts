@@ -90,6 +90,8 @@ import { emptyPlan, type PlanDoc, type OpeningKind } from './plan/types';
 import { PlanEditor } from './plan/editor-ui';
 import { Construction } from './plan/construct';
 import type { AiHass } from './ai/home-ai';
+import { assistantAddress, assistantDoor, DraftFeed, weigh, type Proposal } from './ai/drafts';
+import { proposalTitle } from './plan/magic-ui';
 import { migratePlan } from './plan/migrate';
 import { placeFurniture, bulbPosition } from './plan/furniture';
 import { catalogItem } from './plan/catalog';
@@ -457,6 +459,7 @@ export class Ha3dFloorplan extends HTMLElement {
     this._hass = hass;
     this._editor?.setHass(hass);
     publishHass(hass);
+    if (this.isConnected) this._feed.attach(hass);
 
     // Tant qu'aucune scene n'a choisi de langue, on suit celle du frontend :
     // sans cela un utilisateur francophone lirait l'anglais jusqu'a decouvrir
@@ -1050,6 +1053,11 @@ export class Ha3dFloorplan extends HTMLElement {
           invalidateRegistry();
           return hass ? knownHome(await loadRegistry(hass), hass) : { areas: [], lights: [] };
         },
+        assistant: () => (this._feed.ready ? {
+          door: () => !!this._hass && assistantDoor(this._hass),
+          address: async () => (this._hass ? assistantAddress(this._hass, location.origin) : null),
+        } : null),
+        answered: (id, keep) => this._answerProposal(id, keep),
         replay: () => this._playConstruction(),
         begin: () => { stopPreview(); kept = { scene: this._scene, floor: this._activeFloor, demo: fromDemo }; },
         show: (plan, build) => {
@@ -1843,6 +1851,99 @@ export class Ha3dFloorplan extends HTMLElement {
     btn('help', t('uiHelp'), () => { banner.remove(); this._startViewTour(); });
     banner.append(head, text, row);
     this.overlayContainer.appendChild(banner);
+  }
+
+  // ── Les maisons proposées par un assistant (Claude, ChatGPT…) ─────────
+
+  private _feed = new DraftFeed((p) => { this._proposal = p; this._meetProposal(); });
+  private _proposal: Proposal | null = null;
+  /** Celle dont l'assistant sait déjà ce qu'on a compris, et celle qu'on a remise à plus tard. */
+  private _weighed = '';
+  private _later = '';
+
+  /**
+   * Un assistant propose une maison : on lui dit ce qu'on en comprend, puis on
+   * la montre. Tout de suite si la feuille « Crée ta maison » l'attendait ;
+   * sinon par un message discret, sans rien changer à ce qu'on regarde.
+   */
+  private _meetProposal() {
+    const box = this.overlayContainer, old = box?.querySelector<HTMLElement>('#owlnest-draft');
+    const p = this._proposal;
+    if (!p || (p.scene_id && p.scene_id !== this._getActiveSceneId())) { old?.remove(); return; }
+    // La maison d'abord : une lampe se pose sur ce qui est déjà dessiné.
+    if (!box || !this._scene || !this.modelLoaded || !this._canImport() || old?.dataset.id === p.id) return;
+    old?.remove();
+    const live = !!this._planEditor?.asking;
+    if (this._weighed !== p.id) {
+      this._weighed = p.id;
+      const said = weigh(p, this._isDemo ? null : this._planDoc());
+      this._feed.report(p.id, live ? { ...said, shown: true } : said);
+      if (said.error) { this._proposal = null; return; }
+    }
+    if (live) { this._planEditor!.openMagic('create', p); return; }
+    if (this._editMode || this._later === p.id) return;
+    this._offerProposal(p, box);
+  }
+
+  private _offerProposal(p: Proposal, box: HTMLElement) {
+    // Un seul message à la fois : l'accueil de la démo revient si on passe.
+    box.querySelector('#owlnest-demo-banner')?.remove();
+    const pass = () => { if (this._isDemo && !this._planEditor) this._showDemoBanner(); };
+    const banner = document.createElement('div');
+    banner.id = 'owlnest-draft';
+    banner.dataset.id = p.id;
+    banner.className = 'ow-ui ow-surface';
+    banner.setAttribute('role', 'status');
+    banner.style.cssText = [
+      'position:absolute', 'top:12px', 'left:50%', 'transform:translateX(-50%)', 'z-index:130', 'box-sizing:border-box',
+      'width:min(440px, calc(100% - 24px))', 'padding:12px 14px', 'display:flex', 'flex-direction:column', 'gap:10px', 'pointer-events:auto',
+    ].join(';');
+    const head = document.createElement('div');
+    head.style.cssText = 'display:flex;align-items:flex-start;gap:10px;';
+    const icon = document.createElement('span');
+    icon.style.cssText = 'display:flex;color:#38bdf8;margin-top:1px;';
+    icon.append(uiIcon('sparkle', 20));
+    const words = document.createElement('div');
+    words.style.cssText = 'flex:1;min-width:0;';
+    const title = document.createElement('strong');
+    title.style.cssText = 'display:block;font-size:14.5px;';
+    title.textContent = proposalTitle(p, !!p.change && !this._isDemo && !!this._plan);
+    const text = document.createElement('div');
+    text.style.cssText = 'font-size:12.5px;color:var(--ow-muted);line-height:1.45;margin-top:2px;';
+    text.textContent = t('draftText');
+    words.append(title, text);
+    const later = document.createElement('button');
+    later.type = 'button';
+    later.className = 'ow-ib';
+    later.style.cssText = 'width:28px;height:28px;';
+    later.setAttribute('aria-label', t('tourClose'));
+    later.append(uiIcon('close', 15));
+    later.addEventListener('click', () => { this._later = p.id; banner.remove(); pass(); });
+    head.append(icon, words, later);
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;';
+    const button = (label: string, run: () => void, primary = false) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `ow-btn ow-small${primary ? ' ow-primary' : ''}`;
+      b.textContent = label;
+      b.addEventListener('click', (e) => { e.stopPropagation(); banner.remove(); run(); });
+      row.append(b);
+      return b;
+    };
+    button(t('draftSee'), () => {
+      if (!this._planEditor) this.openPlanEditor();
+      this._planEditor?.openMagic('create', p);
+    }, true).dataset.draftSee = '';
+    button(t('draftNo'), () => { this._answerProposal(p.id, false); pass(); });
+    banner.append(head, row);
+    box.append(banner);
+  }
+
+  /** Gardée ou non : l'assistant le saura, et les autres écrans l'oublient. */
+  private _answerProposal(id: string, kept: boolean) {
+    if (this._proposal?.id === id) this._proposal = null;
+    this._feed.done(id, kept);
   }
 
   /**
@@ -3693,6 +3794,7 @@ export class Ha3dFloorplan extends HTMLElement {
     this._editPanel?.hideToolbar();
     this._editPanel = null;
     if (this._pinGroup) this._pinGroup.visible = this._pinsShown();
+    this._meetProposal();
     this._requestRender();
   }
 
@@ -5900,6 +6002,7 @@ export class Ha3dFloorplan extends HTMLElement {
       this._rebuildNormalHUD();
       this._ui?.refreshStatus();
       this._ui?.refreshRooms();
+      this._meetProposal();
       if (!tourSeen() && !this._editMode && !this._planEditor && !this.overlayContainer?.querySelector('#owlnest-demo-banner')) this._ui?.showHello();
 
       // Sync cards from scene
@@ -7076,6 +7179,7 @@ export class Ha3dFloorplan extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this._feed.close();
     this._teardown();
   }
 }

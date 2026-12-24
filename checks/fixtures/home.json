@@ -1,0 +1,1340 @@
+{
+ "about": "One home, and how it is described: read by src/plan/brief.test.mjs and checks/test_assistant.py, so that both sides stay in step.",
+ "plan": {
+  "version": 2,
+  "wallHeight": 2.5,
+  "wallThickness": 0.15,
+  "nodes": [
+   {
+    "id": "nmy17f0nza",
+    "x": 0,
+    "y": 4.95
+   },
+   {
+    "id": "nmy17f0nzb",
+    "x": 0,
+    "y": 10.4
+   },
+   {
+    "id": "nmy17f0nzd",
+    "x": 3.3,
+    "y": 0
+   },
+   {
+    "id": "nmy17f0nze",
+    "x": 3.3,
+    "y": 2.8
+   },
+   {
+    "id": "nmy17f0nzg",
+    "x": 3.3,
+    "y": 4.95
+   },
+   {
+    "id": "nmy17f0nzi",
+    "x": 3.3,
+    "y": 6.5
+   },
+   {
+    "id": "nmy17f0nzk",
+    "x": 3.3,
+    "y": 10.4
+   },
+   {
+    "id": "nmy17f0o0m",
+    "x": 6.57,
+    "y": 6.5
+   },
+   {
+    "id": "nmy17f0o0n",
+    "x": 6.57,
+    "y": 10.4
+   },
+   {
+    "id": "nmy17f0o0p",
+    "x": 8.72,
+    "y": 0
+   },
+   {
+    "id": "nmy17f0o0q",
+    "x": 8.72,
+    "y": 2.8
+   },
+   {
+    "id": "nmy17f0o0s",
+    "x": 8.72,
+    "y": 6.5
+   },
+   {
+    "id": "nmy17f0o0u",
+    "x": 9.82,
+    "y": 7.65
+   },
+   {
+    "id": "nmy17f0o0v",
+    "x": 9.82,
+    "y": 10.4
+   },
+   {
+    "id": "nmy17f0o0x",
+    "x": 10.83,
+    "y": 2.8
+   },
+   {
+    "id": "nmy17f0o0y",
+    "x": 10.83,
+    "y": 6.5
+   },
+   {
+    "id": "nmy17f0o010",
+    "x": 10.83,
+    "y": 7.65
+   },
+   {
+    "id": "nmy17f0o012",
+    "x": 10.83,
+    "y": 10.4
+   },
+   {
+    "id": "nmy17f0v75w",
+    "x": 1.2,
+    "y": 1.1
+   },
+   {
+    "id": "nmy17f0v75x",
+    "x": 1.2,
+    "y": 1.9
+   }
+  ],
+  "walls": [
+   {
+    "id": "wmy17f0nzc",
+    "a": "nmy17f0nza",
+    "b": "nmy17f0nzb"
+   },
+   {
+    "id": "wmy17f0nzf",
+    "a": "nmy17f0nzd",
+    "b": "nmy17f0nze",
+    "height": 0
+   },
+   {
+    "id": "wmy17f0nzh",
+    "a": "nmy17f0nze",
+    "b": "nmy17f0nzg"
+   },
+   {
+    "id": "wmy17f0nzj",
+    "a": "nmy17f0nzg",
+    "b": "nmy17f0nzi"
+   },
+   {
+    "id": "wmy17f0nzl",
+    "a": "nmy17f0nzi",
+    "b": "nmy17f0nzk"
+   },
+   {
+    "id": "wmy17f0o0o",
+    "a": "nmy17f0o0m",
+    "b": "nmy17f0o0n"
+   },
+   {
+    "id": "wmy17f0o0r",
+    "a": "nmy17f0o0p",
+    "b": "nmy17f0o0q",
+    "height": 0
+   },
+   {
+    "id": "wmy17f0o0t",
+    "a": "nmy17f0o0q",
+    "b": "nmy17f0o0s"
+   },
+   {
+    "id": "wmy17f0o0w",
+    "a": "nmy17f0o0u",
+    "b": "nmy17f0o0v"
+   },
+   {
+    "id": "wmy17f0o0z",
+    "a": "nmy17f0o0x",
+    "b": "nmy17f0o0y"
+   },
+   {
+    "id": "wmy17f0o011",
+    "a": "nmy17f0o0y",
+    "b": "nmy17f0o010"
+   },
+   {
+    "id": "wmy17f0o013",
+    "a": "nmy17f0o010",
+    "b": "nmy17f0o012"
+   },
+   {
+    "id": "wmy17f0o014",
+    "a": "nmy17f0nzd",
+    "b": "nmy17f0o0p",
+    "height": 0
+   },
+   {
+    "id": "wmy17f0o015",
+    "a": "nmy17f0nze",
+    "b": "nmy17f0o0q"
+   },
+   {
+    "id": "wmy17f0o016",
+    "a": "nmy17f0o0q",
+    "b": "nmy17f0o0x"
+   },
+   {
+    "id": "wmy17f0o017",
+    "a": "nmy17f0nza",
+    "b": "nmy17f0nzg"
+   },
+   {
+    "id": "wmy17f0o018",
+    "a": "nmy17f0nzi",
+    "b": "nmy17f0o0m",
+    "height": 0
+   },
+   {
+    "id": "wmy17f0o019",
+    "a": "nmy17f0o0m",
+    "b": "nmy17f0o0s"
+   },
+   {
+    "id": "wmy17f0o01a",
+    "a": "nmy17f0o0s",
+    "b": "nmy17f0o0y"
+   },
+   {
+    "id": "wmy17f0o01b",
+    "a": "nmy17f0o0u",
+    "b": "nmy17f0o010"
+   },
+   {
+    "id": "wmy17f0o01c",
+    "a": "nmy17f0nzb",
+    "b": "nmy17f0nzk"
+   },
+   {
+    "id": "wmy17f0o01d",
+    "a": "nmy17f0nzk",
+    "b": "nmy17f0o0n"
+   },
+   {
+    "id": "wmy17f0o01e",
+    "a": "nmy17f0o0n",
+    "b": "nmy17f0o0v"
+   },
+   {
+    "id": "wmy17f0o01f",
+    "a": "nmy17f0o0v",
+    "b": "nmy17f0o012"
+   },
+   {
+    "id": "wmy17f0v75y",
+    "a": "nmy17f0v75w",
+    "b": "nmy17f0v75x"
+   }
+  ],
+  "rooms": [
+   {
+    "id": "rmy17f0o11g",
+    "name": "Garage",
+    "floor": "#a9adb1",
+    "floorMaterial": "concrete",
+    "seed": {
+     "x": 1.65,
+     "y": 7.675
+    }
+   },
+   {
+    "id": "rmy17f0o11h",
+    "name": "Terrasse",
+    "floor": "#b8a48a",
+    "floorMaterial": "wood",
+    "seed": {
+     "x": 6.01,
+     "y": 1.4
+    }
+   },
+   {
+    "id": "rmy17f0o11i",
+    "name": "Salon",
+    "floor": "#c9a27a",
+    "floorMaterial": "wood",
+    "seed": {
+     "x": 6.01,
+     "y": 4.65
+    }
+   },
+   {
+    "id": "rmy17f0o11j",
+    "name": "Cuisine",
+    "floor": "#cfd3d6",
+    "floorMaterial": "tiles",
+    "seed": {
+     "x": 4.935,
+     "y": 8.45
+    }
+   },
+   {
+    "id": "rmy17f0o11k",
+    "name": "Entrée",
+    "floor": "#d6cfc4",
+    "floorMaterial": "tiles",
+    "seed": {
+     "x": 8.374,
+     "y": 8.335
+    }
+   },
+   {
+    "id": "rmy17f0o11l",
+    "name": "Bureau",
+    "floor": "#b9a58c",
+    "floorMaterial": "wood",
+    "seed": {
+     "x": 9.775,
+     "y": 4.65
+    }
+   },
+   {
+    "id": "rmy17f0o11m",
+    "name": "WC",
+    "floor": "#bcd7e0",
+    "floorMaterial": "tiles",
+    "seed": {
+     "x": 10.325,
+     "y": 9.025
+    }
+   }
+  ],
+  "openings": [
+   {
+    "id": "omy17f0o21n",
+    "kind": "door",
+    "wall": "wmy17f0o01e",
+    "offset": 2.58,
+    "width": 0.83,
+    "height": 2.15,
+    "sill": 0,
+    "hinge": "end",
+    "swing": "back",
+    "style": "entry"
+   },
+   {
+    "id": "omy17f0o21o",
+    "kind": "passage",
+    "wall": "wmy17f0o019",
+    "offset": 1.08,
+    "width": 0.9,
+    "height": 2.1,
+    "sill": 0,
+    "hinge": "end",
+    "swing": "back"
+   },
+   {
+    "id": "omy17f0o41p",
+    "kind": "door",
+    "wall": "wmy17f0o0w",
+    "offset": 0.665,
+    "width": 0.83,
+    "height": 2.04,
+    "sill": 0,
+    "hinge": "start",
+    "swing": "back"
+   },
+   {
+    "id": "omy17f0o41q",
+    "kind": "door",
+    "wall": "wmy17f0o01a",
+    "offset": 0.665,
+    "width": 0.83,
+    "height": 2.04,
+    "sill": 0,
+    "hinge": "start",
+    "swing": "back"
+   },
+   {
+    "id": "omy17f0o41r",
+    "kind": "door",
+    "wall": "wmy17f0nzj",
+    "offset": 0.775,
+    "width": 0.83,
+    "height": 2.04,
+    "sill": 0,
+    "hinge": "start",
+    "swing": "front"
+   },
+   {
+    "id": "omy17f0o41s",
+    "kind": "slider",
+    "wall": "wmy17f0o015",
+    "offset": 2.71,
+    "width": 2.2,
+    "height": 2.15,
+    "sill": 0,
+    "hinge": "start",
+    "swing": "front"
+   },
+   {
+    "id": "omy17f0o41t",
+    "kind": "window",
+    "wall": "wmy17f0o015",
+    "offset": 4.615,
+    "width": 1.4,
+    "height": 1.25,
+    "sill": 0.9,
+    "hinge": "end",
+    "swing": "front",
+    "double": true
+   },
+   {
+    "id": "omy17f0o41u",
+    "kind": "window",
+    "wall": "wmy17f0nzh",
+    "offset": 1.075,
+    "width": 1,
+    "height": 1.25,
+    "sill": 0.9,
+    "hinge": "start",
+    "swing": "back"
+   },
+   {
+    "id": "omy17f0o41v",
+    "kind": "window",
+    "wall": "wmy17f0o01d",
+    "offset": 1.635,
+    "width": 1.4,
+    "height": 1.25,
+    "sill": 0.9,
+    "hinge": "start",
+    "swing": "back",
+    "double": true
+   },
+   {
+    "id": "omy17f0o41w",
+    "kind": "window",
+    "wall": "wmy17f0o0z",
+    "offset": 1.85,
+    "width": 1.4,
+    "height": 1.25,
+    "sill": 0.9,
+    "hinge": "start",
+    "swing": "front",
+    "double": true
+   }
+  ],
+  "stairs": [
+   {
+    "id": "smy17f0ny9",
+    "x": 7.62,
+    "y": 8.98,
+    "rotation": 90,
+    "width": 0.9,
+    "shape": "u"
+   }
+  ],
+  "items": [
+   {
+    "id": "imy17f0on3b",
+    "model": "q_Light_Ceiling5",
+    "x": 1.65,
+    "y": 7.675,
+    "rotation": 0,
+    "entity": "light.garage"
+   },
+   {
+    "id": "imy17f0rv3q",
+    "model": "lampRoundFloor",
+    "x": 4.938,
+    "y": 6.034,
+    "rotation": -90,
+    "entity": "light.salon_lampadaire"
+   },
+   {
+    "id": "imy17f0rv3w",
+    "model": "q_Light_Ceiling4",
+    "x": 6.01,
+    "y": 4.65,
+    "rotation": 0,
+    "entity": "light.salon"
+   },
+   {
+    "id": "imy17f0ta4d",
+    "model": "q_Light_Ceiling3",
+    "x": 4.935,
+    "y": 8.45,
+    "rotation": 0,
+    "entity": "light.cuisine"
+   }
+  ],
+  "floors": [
+   {
+    "id": "fmy17f0o637",
+    "name": "Sous-sol",
+    "elevation": -2.7,
+    "doc": {
+     "version": 2,
+     "wallHeight": 2.5,
+     "wallThickness": 0.15,
+     "nodes": [
+      {
+       "id": "nmy17f0nw0",
+       "x": 3.3,
+       "y": 4.4
+      },
+      {
+       "id": "nmy17f0nw1",
+       "x": 3.3,
+       "y": 10.4
+      },
+      {
+       "id": "nmy17f0nw3",
+       "x": 5.63,
+       "y": 4.4
+      },
+      {
+       "id": "nmy17f0nw4",
+       "x": 5.63,
+       "y": 10.4
+      }
+     ],
+     "walls": [
+      {
+       "id": "wmy17f0nw2",
+       "a": "nmy17f0nw0",
+       "b": "nmy17f0nw1"
+      },
+      {
+       "id": "wmy17f0nw5",
+       "a": "nmy17f0nw3",
+       "b": "nmy17f0nw4"
+      },
+      {
+       "id": "wmy17f0nw6",
+       "a": "nmy17f0nw0",
+       "b": "nmy17f0nw3"
+      },
+      {
+       "id": "wmy17f0nw7",
+       "a": "nmy17f0nw1",
+       "b": "nmy17f0nw4"
+      }
+     ],
+     "rooms": [
+      {
+       "id": "rmy17f0nw8",
+       "name": "Sous-sol",
+       "floor": "#c4c0b8",
+       "floorMaterial": "concrete",
+       "seed": {
+        "x": 4.465,
+        "y": 7.4
+       }
+      }
+     ],
+     "openings": [],
+     "items": []
+    }
+   },
+   {
+    "id": "fmy17f0o636",
+    "name": "Étage",
+    "elevation": 2.7,
+    "doc": {
+     "version": 2,
+     "wallHeight": 2.5,
+     "wallThickness": 0.15,
+     "nodes": [
+      {
+       "id": "nmy17f0o41x",
+       "x": 3.3,
+       "y": 2.8
+      },
+      {
+       "id": "nmy17f0o41y",
+       "x": 3.3,
+       "y": 6.5
+      },
+      {
+       "id": "nmy17f0o420",
+       "x": 3.3,
+       "y": 7.65
+      },
+      {
+       "id": "nmy17f0o422",
+       "x": 3.3,
+       "y": 10.4
+      },
+      {
+       "id": "nmy17f0o424",
+       "x": 4.78,
+       "y": 2.8
+      },
+      {
+       "id": "nmy17f0o425",
+       "x": 4.78,
+       "y": 6.5
+      },
+      {
+       "id": "nmy17f0o427",
+       "x": 6.57,
+       "y": 7.65
+      },
+      {
+       "id": "nmy17f0o428",
+       "x": 6.57,
+       "y": 10.4
+      },
+      {
+       "id": "nmy17f0o52a",
+       "x": 7.81,
+       "y": 2.8
+      },
+      {
+       "id": "nmy17f0o52b",
+       "x": 7.81,
+       "y": 6.5
+      },
+      {
+       "id": "nmy17f0o52d",
+       "x": 9.82,
+       "y": 6.5
+      },
+      {
+       "id": "nmy17f0o52e",
+       "x": 9.82,
+       "y": 10.4
+      },
+      {
+       "id": "nmy17f0o52g",
+       "x": 10.83,
+       "y": 2.8
+      },
+      {
+       "id": "nmy17f0o52h",
+       "x": 10.83,
+       "y": 6.5
+      }
+     ],
+     "walls": [
+      {
+       "id": "wmy17f0o41z",
+       "a": "nmy17f0o41x",
+       "b": "nmy17f0o41y"
+      },
+      {
+       "id": "wmy17f0o421",
+       "a": "nmy17f0o41y",
+       "b": "nmy17f0o420"
+      },
+      {
+       "id": "wmy17f0o423",
+       "a": "nmy17f0o420",
+       "b": "nmy17f0o422"
+      },
+      {
+       "id": "wmy17f0o426",
+       "a": "nmy17f0o424",
+       "b": "nmy17f0o425"
+      },
+      {
+       "id": "wmy17f0o429",
+       "a": "nmy17f0o427",
+       "b": "nmy17f0o428"
+      },
+      {
+       "id": "wmy17f0o52c",
+       "a": "nmy17f0o52a",
+       "b": "nmy17f0o52b"
+      },
+      {
+       "id": "wmy17f0o52f",
+       "a": "nmy17f0o52d",
+       "b": "nmy17f0o52e"
+      },
+      {
+       "id": "wmy17f0o52i",
+       "a": "nmy17f0o52g",
+       "b": "nmy17f0o52h"
+      },
+      {
+       "id": "wmy17f0o52j",
+       "a": "nmy17f0o41x",
+       "b": "nmy17f0o424"
+      },
+      {
+       "id": "wmy17f0o52k",
+       "a": "nmy17f0o424",
+       "b": "nmy17f0o52a"
+      },
+      {
+       "id": "wmy17f0o52l",
+       "a": "nmy17f0o52a",
+       "b": "nmy17f0o52g"
+      },
+      {
+       "id": "wmy17f0o52m",
+       "a": "nmy17f0o41y",
+       "b": "nmy17f0o425"
+      },
+      {
+       "id": "wmy17f0o52n",
+       "a": "nmy17f0o425",
+       "b": "nmy17f0o52b"
+      },
+      {
+       "id": "wmy17f0o52o",
+       "a": "nmy17f0o52b",
+       "b": "nmy17f0o52d"
+      },
+      {
+       "id": "wmy17f0o52p",
+       "a": "nmy17f0o52d",
+       "b": "nmy17f0o52h"
+      },
+      {
+       "id": "wmy17f0o52q",
+       "a": "nmy17f0o420",
+       "b": "nmy17f0o427"
+      },
+      {
+       "id": "wmy17f0o52r",
+       "a": "nmy17f0o422",
+       "b": "nmy17f0o428"
+      },
+      {
+       "id": "wmy17f0o52s",
+       "a": "nmy17f0o428",
+       "b": "nmy17f0o52e"
+      }
+     ],
+     "rooms": [
+      {
+       "id": "rmy17f0o52t",
+       "name": "Salle de bain",
+       "floor": "#bcd7e0",
+       "floorMaterial": "tiles",
+       "seed": {
+        "x": 4.04,
+        "y": 4.65
+       }
+      },
+      {
+       "id": "rmy17f0o52u",
+       "name": "Palier",
+       "floor": "#d6cfc4",
+       "floorMaterial": "wood",
+       "seed": {
+        "x": 7.449,
+        "y": 8.135
+       }
+      },
+      {
+       "id": "rmy17f0o52v",
+       "name": "Chambre 3",
+       "floor": "#d8b98f",
+       "floorMaterial": "wood",
+       "seed": {
+        "x": 4.935,
+        "y": 9.025
+       }
+      },
+      {
+       "id": "rmy17f0o52w",
+       "name": "Chambre 1",
+       "floor": "#d8b98f",
+       "floorMaterial": "wood",
+       "seed": {
+        "x": 6.295,
+        "y": 4.65
+       }
+      },
+      {
+       "id": "rmy17f0o52x",
+       "name": "Chambre 2",
+       "floor": "#d8b98f",
+       "floorMaterial": "wood",
+       "seed": {
+        "x": 9.32,
+        "y": 4.65
+       }
+      }
+     ],
+     "openings": [
+      {
+       "id": "omy17f0o52y",
+       "kind": "door",
+       "wall": "wmy17f0o52n",
+       "offset": 0.665,
+       "width": 0.83,
+       "height": 2.04,
+       "sill": 0,
+       "hinge": "start",
+       "swing": "back"
+      },
+      {
+       "id": "omy17f0o62z",
+       "kind": "door",
+       "wall": "wmy17f0o52q",
+       "offset": 0.665,
+       "width": 0.83,
+       "height": 2.04,
+       "sill": 0,
+       "hinge": "start",
+       "swing": "front"
+      },
+      {
+       "id": "omy17f0o630",
+       "kind": "door",
+       "wall": "wmy17f0o52o",
+       "offset": 0.665,
+       "width": 0.83,
+       "height": 2.04,
+       "sill": 0,
+       "hinge": "start",
+       "swing": "back"
+      },
+      {
+       "id": "omy17f0o631",
+       "kind": "door",
+       "wall": "wmy17f0o52m",
+       "offset": 0.74,
+       "width": 0.83,
+       "height": 2.04,
+       "sill": 0,
+       "hinge": "start",
+       "swing": "back"
+      },
+      {
+       "id": "omy17f0o632",
+       "kind": "window",
+       "wall": "wmy17f0o41z",
+       "offset": 1.85,
+       "width": 0.6,
+       "height": 0.6,
+       "sill": 1.5,
+       "hinge": "start",
+       "swing": "back"
+      },
+      {
+       "id": "omy17f0o633",
+       "kind": "window",
+       "wall": "wmy17f0o52r",
+       "offset": 1.635,
+       "width": 1.4,
+       "height": 1.25,
+       "sill": 0.9,
+       "hinge": "start",
+       "swing": "back",
+       "double": true
+      },
+      {
+       "id": "omy17f0o634",
+       "kind": "window",
+       "wall": "wmy17f0o52k",
+       "offset": 1.515,
+       "width": 1.4,
+       "height": 1.25,
+       "sill": 0.9,
+       "hinge": "start",
+       "swing": "front",
+       "double": true
+      },
+      {
+       "id": "omy17f0o635",
+       "kind": "window",
+       "wall": "wmy17f0o52i",
+       "offset": 1.85,
+       "width": 1.4,
+       "height": 1.25,
+       "sill": 0.9,
+       "hinge": "start",
+       "swing": "front",
+       "double": true
+      }
+     ],
+     "items": [
+      {
+       "id": "imy17f0ux5j",
+       "model": "q_Light_Ceiling3",
+       "x": 6.295,
+       "y": 4.65,
+       "rotation": 0,
+       "entity": "light.chambre"
+      }
+     ]
+    }
+   }
+  ],
+  "groundName": "RDC"
+ },
+ "brief": {
+  "units": "m",
+  "floors": [
+   {
+    "name": "Sous-sol",
+    "level": -1,
+    "rooms": [
+     {
+      "name": "Sous-sol",
+      "box": [
+       3.3,
+       4.4,
+       5.63,
+       10.4
+      ]
+     }
+    ],
+    "openings": []
+   },
+   {
+    "name": "RDC",
+    "level": 0,
+    "rooms": [
+     {
+      "name": "Garage",
+      "box": [
+       0,
+       4.95,
+       3.3,
+       10.4
+      ]
+     },
+     {
+      "name": "Terrasse",
+      "box": [
+       3.3,
+       0,
+       8.72,
+       2.8
+      ]
+     },
+     {
+      "name": "Salon",
+      "box": [
+       3.3,
+       2.8,
+       8.72,
+       6.5
+      ]
+     },
+     {
+      "name": "Cuisine",
+      "box": [
+       3.3,
+       6.5,
+       6.57,
+       10.4
+      ]
+     },
+     {
+      "name": "Entrée",
+      "points": [
+       [
+        6.57,
+        10.4
+       ],
+       [
+        6.57,
+        6.5
+       ],
+       [
+        10.83,
+        6.5
+       ],
+       [
+        10.83,
+        7.65
+       ],
+       [
+        9.82,
+        7.65
+       ],
+       [
+        9.82,
+        10.4
+       ]
+      ]
+     },
+     {
+      "name": "Bureau",
+      "box": [
+       8.72,
+       2.8,
+       10.83,
+       6.5
+      ]
+     },
+     {
+      "name": "WC",
+      "box": [
+       9.82,
+       7.65,
+       10.83,
+       10.4
+      ]
+     }
+    ],
+    "openings": [
+     {
+      "type": "door",
+      "at": [
+       9.15,
+       10.4
+      ],
+      "width_m": 0.83,
+      "between": [
+       "outside",
+       "Entrée"
+      ]
+     },
+     {
+      "type": "passage",
+      "at": [
+       7.65,
+       6.5
+      ],
+      "width_m": 0.9,
+      "between": [
+       "Entrée",
+       "Salon"
+      ]
+     },
+     {
+      "type": "door",
+      "at": [
+       9.82,
+       8.32
+      ],
+      "width_m": 0.83,
+      "between": [
+       "Entrée",
+       "WC"
+      ]
+     },
+     {
+      "type": "door",
+      "at": [
+       9.39,
+       6.5
+      ],
+      "width_m": 0.83,
+      "between": [
+       "Entrée",
+       "Bureau"
+      ]
+     },
+     {
+      "type": "door",
+      "at": [
+       3.3,
+       5.73
+      ],
+      "width_m": 0.83,
+      "between": [
+       "Garage",
+       "Salon"
+      ]
+     },
+     {
+      "type": "slider",
+      "at": [
+       6.01,
+       2.8
+      ],
+      "width_m": 2.2,
+      "between": [
+       "Salon",
+       "Terrasse"
+      ]
+     },
+     {
+      "type": "window",
+      "at": [
+       7.92,
+       2.8
+      ],
+      "width_m": 1.4,
+      "between": [
+       "Salon",
+       "Terrasse"
+      ]
+     },
+     {
+      "type": "window",
+      "at": [
+       3.3,
+       3.88
+      ],
+      "width_m": 1,
+      "between": [
+       "outside",
+       "Salon"
+      ]
+     },
+     {
+      "type": "window",
+      "at": [
+       4.93,
+       10.4
+      ],
+      "width_m": 1.4,
+      "between": [
+       "outside",
+       "Cuisine"
+      ]
+     },
+     {
+      "type": "window",
+      "at": [
+       10.83,
+       4.65
+      ],
+      "width_m": 1.4,
+      "between": [
+       "Bureau",
+       "outside"
+      ]
+     },
+     {
+      "type": "open",
+      "between": [
+       "Cuisine",
+       "Salon"
+      ]
+     }
+    ],
+    "stairs": [
+     {
+      "at": [
+       7.62,
+       8.98
+      ],
+      "rotation": 90,
+      "shape": "u"
+     }
+    ],
+    "lights": [
+     {
+      "room": "Garage",
+      "entity": "light.garage",
+      "item": "q_Light_Ceiling5",
+      "at": [
+       1.65,
+       7.68
+      ]
+     },
+     {
+      "room": "Salon",
+      "entity": "light.salon_lampadaire",
+      "item": "lampRoundFloor",
+      "at": [
+       4.94,
+       6.03
+      ]
+     },
+     {
+      "room": "Salon",
+      "entity": "light.salon",
+      "item": "q_Light_Ceiling4",
+      "at": [
+       6.01,
+       4.65
+      ]
+     },
+     {
+      "room": "Cuisine",
+      "entity": "light.cuisine",
+      "item": "q_Light_Ceiling3",
+      "at": [
+       4.93,
+       8.45
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Étage",
+    "level": 1,
+    "rooms": [
+     {
+      "name": "Salle de bain",
+      "box": [
+       3.3,
+       2.8,
+       4.78,
+       6.5
+      ]
+     },
+     {
+      "name": "Palier",
+      "points": [
+       [
+        3.3,
+        7.65
+       ],
+       [
+        3.3,
+        6.5
+       ],
+       [
+        9.82,
+        6.5
+       ],
+       [
+        9.82,
+        10.4
+       ],
+       [
+        6.57,
+        10.4
+       ],
+       [
+        6.57,
+        7.65
+       ]
+      ]
+     },
+     {
+      "name": "Chambre 3",
+      "box": [
+       3.3,
+       7.65,
+       6.57,
+       10.4
+      ]
+     },
+     {
+      "name": "Chambre 1",
+      "box": [
+       4.78,
+       2.8,
+       7.81,
+       6.5
+      ]
+     },
+     {
+      "name": "Chambre 2",
+      "box": [
+       7.81,
+       2.8,
+       10.83,
+       6.5
+      ]
+     }
+    ],
+    "openings": [
+     {
+      "type": "door",
+      "at": [
+       5.45,
+       6.5
+      ],
+      "width_m": 0.83,
+      "between": [
+       "Palier",
+       "Chambre 1"
+      ]
+     },
+     {
+      "type": "door",
+      "at": [
+       3.97,
+       7.65
+      ],
+      "width_m": 0.83,
+      "between": [
+       "Chambre 3",
+       "Palier"
+      ]
+     },
+     {
+      "type": "door",
+      "at": [
+       8.48,
+       6.5
+      ],
+      "width_m": 0.83,
+      "between": [
+       "Palier",
+       "Chambre 2"
+      ]
+     },
+     {
+      "type": "door",
+      "at": [
+       4.04,
+       6.5
+      ],
+      "width_m": 0.83,
+      "between": [
+       "Palier",
+       "Salle de bain"
+      ]
+     },
+     {
+      "type": "window",
+      "at": [
+       3.3,
+       4.65
+      ],
+      "width_m": 0.6,
+      "between": [
+       "outside",
+       "Salle de bain"
+      ]
+     },
+     {
+      "type": "window",
+      "at": [
+       4.93,
+       10.4
+      ],
+      "width_m": 1.4,
+      "between": [
+       "outside",
+       "Chambre 3"
+      ]
+     },
+     {
+      "type": "window",
+      "at": [
+       6.3,
+       2.8
+      ],
+      "width_m": 1.4,
+      "between": [
+       "Chambre 1",
+       "outside"
+      ]
+     },
+     {
+      "type": "window",
+      "at": [
+       10.83,
+       4.65
+      ],
+      "width_m": 1.4,
+      "between": [
+       "Chambre 2",
+       "outside"
+      ]
+     }
+    ],
+    "lights": [
+     {
+      "room": "Chambre 1",
+      "entity": "light.chambre",
+      "item": "q_Light_Ceiling3",
+      "at": [
+       6.3,
+       4.65
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

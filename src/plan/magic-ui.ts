@@ -13,7 +13,8 @@
  *     `arrange.ts` dessine), sur place, sans IA ni réseau.
  *
  * Et sans rien dire du tout : Home Assistant connaît déjà les pièces, leurs
- * étages et leurs lampes (`known-home.ts`).
+ * étages et leurs lampes (`known-home.ts`). Ou en parlant à Claude ou ChatGPT,
+ * avec son abonnement : ce qu'il dessine arrive ici en direct (`ai/drafts.ts`).
  *
  * Rien n'est perdu tant qu'on n'a pas dit « je la garde » : la maison d'avant
  * revient telle quelle.
@@ -25,14 +26,15 @@ import { askPhoto, askWords, askChange } from '../ai/ask';
 import { askHomeAi, homeAis, AiError, type AiHass, type HomeAi } from '../ai/home-ai';
 import { preparePhoto, imageIn, type Photo } from '../ai/photo';
 import { sampleAnswer, sampleSketch } from '../ai/sample';
-import { planFromBrief, briefFromPlan, type BriefReport } from './brief';
+import type { Proposal } from '../ai/drafts';
+import { countHome, planFromBrief, briefFromPlan, type BriefReport } from './brief';
 import { BriefError, readBrief, type HomeBrief } from './brief-read';
 import { furnishHouse } from './furnish';
 import { readWords, type HomeWish, type Understood } from './describe';
 import { arrangeAnyway, type NameOf } from './arrange';
-import { adoptNames, areaType, placeLights, wishFromAreas, type KnownHome, type Lit } from './known-home';
+import { adoptNames, areaType, lightsInRooms, placeLights, wishFromAreas, type KnownHome, type Lit } from './known-home';
 import { ROOM_TYPES, type RoomType } from './rooms';
-import { floorViews, withFloorDoc } from './floors';
+import { floorViews, hasWalls, withFloorDoc } from './floors';
 import { faces } from './graph';
 import { pointInPolygon } from './geometry';
 import type { PlanDoc } from './types';
@@ -57,8 +59,18 @@ export interface MagicOptions {
   reset: () => void;
   /** Les niveaux de la maison montrée, pour passer de l'un à l'autre. */
   floors?: { list: () => { index: number; name: string }[]; active: () => number; go: (k: number) => void };
-  /** La feuille se ferme : garder cette maison, ou revenir à celle d'avant. */
-  close: (kept: boolean) => void;
+  /** De quoi relier Claude ou ChatGPT à cette maison ; rien si l'intégration ne sait pas les entendre. */
+  assistant?: () => AssistantLink | null;
+  /** La feuille se ferme : garder cette maison, ou revenir à celle d'avant. `answered` : la proposition qu'on montrait. */
+  close: (kept: boolean, answered?: string) => void;
+}
+
+/** Où en est la liaison avec un assistant. */
+export interface AssistantLink {
+  /** Home Assistant ouvre ses outils aux assistants. */
+  door: () => boolean;
+  /** Son adresse vue d'internet, si elle en a une. */
+  address: () => Promise<string | null>;
 }
 
 /** Ce qui a été lu, et de quoi le reconstruire quand on donne une mesure. */
@@ -136,6 +148,12 @@ async function copyText(text: string): Promise<boolean> {
   return ok;
 }
 
+/** « Claude a dessiné ta maison » : qui propose, et quoi. */
+export function proposalTitle(p: Proposal, change: boolean): string {
+  const key: StringKey = p.kind === 'lights' ? 'draftLights' : change ? 'draftChange' : 'draftHome';
+  return t(key).replace('{name}', p.from || t('draftSomeone'));
+}
+
 export class Magic {
   private veil: HTMLDivElement;
   private photo: Photo | null = null;
@@ -153,6 +171,10 @@ export class Magic {
   private lit = true;
   private lamps: Lit | null = null;
   private keepPhoto = true;
+  /** Ce qu'un assistant relié à Home Assistant propose, pendant qu'on le montre. */
+  private proposal: Proposal | null = null;
+  /** Les pièces et les lampes de Home Assistant sont lues. */
+  private ready: Promise<void>;
   /** La maison d'avant : son apparence sert à la nouvelle, et c'est elle qu'on modifie. */
   private readonly before: PlanDoc;
   /** On en est à montrer ou raconter : une image déposée ou collée est la bienvenue. */
@@ -161,7 +183,7 @@ export class Magic {
   private turn = 0;
   private timer = 0;
 
-  constructor(private opts: MagicOptions, private mode: 'create' | 'change' = 'create') {
+  constructor(private opts: MagicOptions, private mode: 'create' | 'change' = 'create', proposal?: Proposal) {
     this.before = opts.current();
     this.veil = el('div');
     this.veil.dataset.magic = '';
@@ -188,14 +210,13 @@ export class Magic {
     opts.root.append(css, this.veil);
     this.cleanup = () => { css.remove(); this.veil.remove(); };
     window.addEventListener('paste', this.onPaste);
-    this.ask();
-    if (mode === 'create') {
-      void opts.known?.().then((home) => {
-        this.known = home;
-        // La tuile « mes pièces » arrive sans déranger ce qui est déjà écrit.
-        if (this.asking && !this.photo && this.areas().length) this.ask();
-      }).catch(() => { /* sans elles, il reste la photo et la phrase */ });
-    }
+    this.ready = (opts.known?.() ?? Promise.resolve(null)).then((home) => {
+      this.known = home;
+      // La tuile « mes pièces » arrive sans déranger ce qui est déjà écrit.
+      if (this.asking && this.mode === 'create' && !this.photo && this.areas().length) this.ask();
+    }).catch(() => { /* sans elles, il reste la photo et la phrase */ });
+    if (proposal) this.offer(proposal);
+    else this.ask();
   }
 
   private cleanup: () => void;
@@ -215,7 +236,49 @@ export class Magic {
 
   private finish(kept: boolean) {
     this.dispose();
-    this.opts.close(kept);
+    this.opts.close(kept, this.proposal?.id);
+  }
+
+  /**
+   * Montre ce que propose un assistant, tout de suite. Une correction part de
+   * ce qu'on a sous les yeux, gardé ou pas : on lui parle, la maison change.
+   */
+  offer(p: Proposal) {
+    const turn = ++this.turn;
+    // Ses pièces portent les noms de Home Assistant, et ses lampes s'y posent : on les attend un peu.
+    void Promise.race([this.ready, new Promise((r) => setTimeout(r, 2500))]).then(() => {
+      if (turn !== this.turn) return;
+      const base = this.plan ?? (hasWalls(this.before) ? this.before : undefined);
+      const change = !!base && (p.kind === 'lights' || !!p.change);
+      if (!this.plan || !change) this.mode = change ? 'change' : 'create';
+      this.proposal = p;
+      this.photo = null;
+      this.sample = false;
+      this.own = null;
+      this.more = false;
+      try {
+        if (p.kind === 'lights') this.lightUp(base ?? this.before, p.lights ?? []);
+        else {
+          this.draft = { brief: readBrief(p.home ?? {}), aspect: 1, square: false, ...(change ? { base } : {}) };
+          this.build(!change);
+        }
+      } catch (err) {
+        console.warn('[Owlnest] this proposal cannot be drawn:', err);
+        this.proposal = null;
+        if (!this.plan) this.ask(t('magicErrRead'));
+      }
+    });
+  }
+
+  /** Les lampes changent de pièce, la maison reste telle quelle. */
+  private lightUp(base: PlanDoc, lights: NonNullable<Proposal['lights']>) {
+    const lit = lightsInRooms(base, lights.map((l) => ({ ...l, name: this.known?.lights.find((k) => k.entity === l.entity)?.name ?? l.name })));
+    this.draft = null;
+    this.lamps = lit;
+    this.plan = lit.plan;
+    this.report = { ...countHome(lit.plan), dropped: 0, scale: 'given', unit: 1, spread: 0, added: 0 };
+    this.opts.show(lit.plan, false);
+    this.result();
   }
 
   // ── Habillage ────────────────────────────────────────────────────────────
@@ -342,6 +405,13 @@ export class Magic {
       link.dataset.magicSample = '';
       link.addEventListener('click', () => void sampleSketch().then((b) => this.take(b, true)).catch(() => this.ask(t('magicBadImage'))));
       box.append(link);
+    }
+    if (this.opts.assistant?.()) {
+      const row = el('div', `display:flex;justify-content:center;margin-top:14px;padding-top:14px;border-top:1px solid ${C.line};`);
+      const b = this.button(t('magicLink'), () => this.assist(), 'soft', 'chat');
+      b.dataset.magicAssist = '';
+      row.append(b);
+      box.append(row);
     }
     if (change) setTimeout(() => words.focus(), 0);
   }
@@ -615,6 +685,66 @@ export class Magic {
     show();
   }
 
+  /** Relier Claude ou ChatGPT, avec son abonnement : chaque étape faite se coche toute seule. */
+  private assist() {
+    const link = this.opts.assistant?.();
+    if (!link) { this.ask(); return; }
+    const box = this.sheet(t('magicLinkTitle'), t('magicLinkText'), () => this.ask());
+    const step = (n: number, title: string) => {
+      const row = el('div', 'display:flex;gap:12px;margin-bottom:15px;');
+      const mark = el('div');
+      const body = el('div', 'flex:1;min-width:0;');
+      row.append(mark, body);
+      box.append(row);
+      return (done: boolean, text: string, ...content: HTMLElement[]) => {
+        mark.style.cssText = `flex-shrink:0;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;${done ? `background:rgba(74,222,128,0.16);color:${C.good};` : 'background:rgba(56,189,248,0.16);color:#7dd3fc;'}`;
+        mark.replaceChildren(done ? icon('check', 15) : document.createTextNode(String(n)));
+        body.replaceChildren(el('div', 'font-size:14.5px;font-weight:700;color:#fff;margin:3px 0 4px;', title), this.note(text));
+        if (!content.length) return;
+        const line = el('div', 'display:flex;flex-wrap:wrap;gap:8px;margin-top:9px;');
+        line.append(...content);
+        body.append(line);
+      };
+    };
+    const reach = step(1, t('magicLink1')), door = step(2, t('magicLink2')), join = step(3, t('magicLink3')), talk = step(4, t('magicLink4'));
+    const copy = (label: StringKey, text: () => string) => {
+      const b = this.button(t(label), () => void copyText(text()).then((ok) => {
+        if (!ok) return;
+        b.replaceChildren(icon('check', 16), document.createTextNode(t('magicRelayCopied')));
+        b.style.borderColor = b.style.color = C.good;
+      }), 'soft', 'copy');
+      return b;
+    };
+    let address: string | null = null, open = false;
+    const draw = () => {
+      if (address) reach(true, t('magicLink1Ok').replace('{url}', address.replace('https://', '')));
+      else reach(false, t('magicLink1No'), this.link(t('magicLink1Btn'), 'https://my.home-assistant.io/redirect/network/'), this.link('Home Assistant Cloud', 'https://my.home-assistant.io/redirect/cloud/'));
+      if (open) door(true, t('magicLink2Ok'));
+      else door(false, t('magicLink2No'), this.link(t('magicLink2Btn'), 'https://my.home-assistant.io/redirect/config_flow_start/?domain=mcp_server', true));
+      const url = `${address ?? 'https://…'}/api/mcp`;
+      const field = el('div', `flex:1 1 220px;min-width:0;padding:8px 12px;border-radius:12px;background:${C.field};border:1px solid ${C.line};font:12.5px ui-monospace,monospace;color:${address ? '#e2e8f0' : C.muted};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;`, url);
+      join(false, t('magicLink3Text'), field, ...(address ? [copy('magicRelayCopy', () => url)] : []),
+        this.link('Claude', 'https://claude.ai/new#customize/connectors'), this.link('ChatGPT', 'https://chatgpt.com/plugins'));
+    };
+    const say = t('magicLink4Say');
+    talk(false, getLang() === 'fr' ? `« ${say} »` : `“${say}”`, copy('magicRelayCopy', () => say));
+    draw();
+    const wait = el('div', `display:flex;align-items:center;gap:10px;margin-top:4px;padding:12px 14px;border-radius:13px;background:${C.field};border:1px solid ${C.line};`);
+    wait.append(el('span', `width:8px;height:8px;border-radius:50%;background:${C.sky};animation:owm-dot 1.4s infinite;flex-shrink:0;`), this.note(t('magicLinkWait')));
+    box.append(wait);
+    // On regarde de temps en temps si une étape vient d'être faite, sans redessiner pour rien.
+    const turn = this.turn;
+    const look = async () => {
+      const [at, is] = [await link.address(), link.door()];
+      if (turn !== this.turn || !box.isConnected || (at === address && is === open)) return;
+      address = at;
+      open = is;
+      draw();
+    };
+    this.timer = window.setInterval(() => void look(), 2500);
+    void look();
+  }
+
   // ── 3. Construire ────────────────────────────────────────────────────────
 
   /** La réponse d'une IA. Lève `BriefError` si on n'y trouve pas de plan. */
@@ -647,8 +777,16 @@ export class Magic {
     // « Chambre 2 » porte le nom que Home Assistant lui donne, avant d'être meublée d'après lui.
     if (fresh && this.known) plan = adoptNames(plan, this.known.areas);
     if (this.furnished && lived) plan = furnishHouse(plan, made.wanted);
-    this.lamps = fresh && this.known?.lights.length ? placeLights(plan, this.known) : null;
-    if (this.lamps && this.lit) plan = this.lamps.plan;
+    // Une lampe que l'IA met elle-même dans une pièce y va ; les autres suivent Home Assistant.
+    const states = this.opts.hass()?.states ?? {};
+    const asked = made.lights.flatMap((l) => (l.entity && l.room && states[l.entity] ? [{ entity: l.entity, room: l.room }] : []));
+    const lit = asked.length ? lightsInRooms(plan, asked) : null;
+    this.lamps = lit;
+    if (fresh && this.known?.lights.length) {
+      const rest = placeLights(lit?.plan ?? plan, this.known);
+      this.lamps = { ...rest, placed: rest.placed + (lit?.placed ?? 0) };
+    }
+    if (this.lamps && (this.lit || !fresh)) plan = this.lamps.plan;
     if (this.photo && this.keepPhoto && !d.base) plan = this.underlay(plan, made.image, d.square);
     this.plan = plan;
     this.report = made.report;
@@ -688,7 +826,8 @@ export class Magic {
     this.veil.style.cssText = `position:absolute;inset:0;z-index:40;display:flex;align-items:flex-end;padding:14px;box-sizing:border-box;pointer-events:none;font-family:${FONT};color:${C.text};`;
     const box = el('div', `pointer-events:auto;width:min(372px,100%);max-height:100%;overflow:auto;box-sizing:border-box;background:${C.sheet};border:1px solid ${C.line};border-radius:20px;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,0.5);animation:owm-in .4s .2s ease both;`);
     box.dataset.magicResult = '';
-    box.append(el('div', 'font-size:18px;font-weight:800;color:#fff;margin-bottom:10px;', t(this.draft?.base ? 'magicDoneChange' : 'magicDoneTitle')));
+    const by = this.proposal && proposalTitle(this.proposal, this.mode === 'change' || !!this.draft?.base);
+    box.append(el('div', 'font-size:18px;font-weight:800;color:#fff;margin-bottom:10px;', by || t(this.draft?.base ? 'magicDoneChange' : 'magicDoneTitle')));
     if (narrow && !small) {
       box.style.maxHeight = '70%';
       const less = this.round('close', t('magicLess'), () => { this.more = false; this.result(); });
@@ -699,11 +838,14 @@ export class Magic {
 
     const facts = el('div', 'display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;');
     const fact = (text: string) => facts.append(el('span', `padding:5px 10px;border-radius:999px;background:${C.field};border:1px solid ${C.line};font-size:12.5px;font-weight:600;`, text));
-    fact(`${number(r.area)} m²`);
-    fact(r.rooms === 1 ? t('magicRoom1') : count('magicRooms', r.rooms));
-    if (r.floors > 1) fact(count('magicFloors', r.floors));
-    fact(count('magicDoors', r.doors));
-    fact(count('magicWindows', r.windows));
+    if (this.proposal?.kind === 'lights') fact(t('magicLights').replace('{n}', String(this.lamps?.placed ?? 0)));
+    else {
+      fact(`${number(r.area)} m²`);
+      fact(r.rooms === 1 ? t('magicRoom1') : count('magicRooms', r.rooms));
+      if (r.floors > 1) fact(count('magicFloors', r.floors));
+      fact(r.doors === 1 ? t('magicDoor1') : count('magicDoors', r.doors));
+      fact(r.windows === 1 ? t('magicWindow1') : count('magicWindows', r.windows));
+    }
     box.append(facts);
     const levels = this.opts.floors;
     if (levels && r.floors > 1) {
@@ -742,7 +884,7 @@ export class Magic {
       box.append(b);
     }
     // Une échelle devinée se vérifie tout de suite, même sur un petit écran.
-    if (!own && !this.draft?.base && (!small || r.scale === 'guessed')) box.append(this.scaleRow(r.scale === 'guessed'));
+    if (!own && this.draft && !this.draft.base && (!small || r.scale === 'guessed')) box.append(this.scaleRow(r.scale === 'guessed'));
 
     // Corriger avec des mots : par l'IA reliée, ou en repassant par la sienne.
     const row = el('div', 'display:flex;flex-direction:column;gap:8px;margin-bottom:14px;');
@@ -753,7 +895,12 @@ export class Magic {
     field.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && words.trim()) { e.preventDefault(); this.correct(words); } });
     fix.style.display = 'none';
     row.append(el('div', 'font-size:13px;font-weight:700;color:#cbd5e1;', t('magicChange')), field, fix);
-    if (!small) box.append(row);
+    if (this.proposal) {
+      // La conversation est déjà ouverte ailleurs : c'est là qu'on corrige, et la maison suit ici.
+      const talk = this.note(t('magicTalk').replace('{name}', this.proposal.from || t('draftSomeone')));
+      talk.style.marginBottom = '14px';
+      if (!small) box.append(talk);
+    } else if (!small) box.append(row);
 
     if (this.mode === 'create' && !small) {
       const toggles = el('div', 'display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;');
@@ -782,8 +929,8 @@ export class Magic {
       this.veil.append(box);
       return;
     }
-    end.append(keep, this.button(t(this.mode === 'change' ? 'magicCancel' : 'magicDiscard'), () => {
-      if (this.mode === 'change') { this.finish(false); return; }
+    end.append(keep, this.button(t(this.proposal ? 'draftNo' : this.mode === 'change' ? 'magicCancel' : 'magicDiscard'), () => {
+      if (this.mode === 'change' || this.proposal) { this.finish(false); return; }
       this.opts.reset();
       this.more = false;
       this.plan = null;

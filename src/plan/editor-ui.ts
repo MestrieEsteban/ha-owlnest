@@ -33,7 +33,8 @@ import {
   loadFurniture, itemSize, topView, isoView, furnitureTints, tintKind, overItem, baseSize, itemElevation, supportOf, isFlat,
 } from './furniture';
 import { furnishRoom, furnishFloor, itemsIn, roomTypes } from './furnish';
-import { Magic, magicCover } from './magic-ui';
+import { Magic, magicCover, type AssistantLink } from './magic-ui';
+import type { Proposal } from '../ai/drafts';
 import type { AiHass } from '../ai/home-ai';
 import type { KnownHome } from './known-home';
 import {
@@ -134,6 +135,10 @@ export interface PlanHouseApi {
   hass: () => AiHass | null;
   /** Les pièces et les lampes que Home Assistant connaît. */
   known: () => Promise<KnownHome>;
+  /** Relier Claude ou ChatGPT : absent si l'intégration ne sait pas les entendre. */
+  assistant?: () => AssistantLink | null;
+  /** La personne a gardé, ou non, la maison qu'un assistant proposait. */
+  answered?: (id: string, kept: boolean) => void;
 }
 
 export interface PlanFloorsApi {
@@ -2524,9 +2529,11 @@ export class PlanEditor {
   get asking(): boolean { return !!this.magic; }
 
   /** Ouvre la feuille : créer sa maison d'une photo ou d'une phrase, ou changer celle qui est là. */
-  openMagic(mode: 'create' | 'change' = 'create') {
+  openMagic(mode: 'create' | 'change' = 'create', proposal?: Proposal) {
     const house = this.opts.house;
-    if (!house || this.magic) return;
+    if (!house) return;
+    // La feuille est déjà ouverte : ce que dit l'assistant s'y montre aussitôt.
+    if (this.magic) { if (proposal) this.magic.offer(proposal); return; }
     this.setTool('select');
     this.sel = null;
     const was = this.mode, undo = clone(this.plan), flat = !house.get().floors?.length, api = this.opts.floors;
@@ -2544,8 +2551,10 @@ export class PlanEditor {
       },
       reset: () => { shown = false; house.end(false); house.begin(); this.setMode(was); },
       ...(api ? { floors: { list: api.list, active: api.active, go: (k) => void api.switchTo(k) } } : {}),
-      close: (kept) => {
+      ...(house.assistant ? { assistant: house.assistant } : {}),
+      close: (kept, answered) => {
         this.magic = null;
+        if (answered) house.answered?.(answered, kept);
         const doc = shown ? house.end(kept) : null;
         this.setMode(kept ? 'split' : was);
         if (!doc) { this.refresh(); return; }
@@ -2553,7 +2562,7 @@ export class PlanEditor {
         // Annuler reste possible après coup, tant qu'un seul niveau est en jeu.
         if (kept && flat && !house.get().floors?.length) { this.history = [undo]; this.refresh(); }
       },
-    }, mode);
+    }, mode, proposal);
   }
 
   /** Une autre maison à dessiner : le plan du niveau montré, et un historique neuf. */

@@ -84,6 +84,10 @@ export interface Hass {
   floors?: Record<string, unknown>;
   /** Utilisateur connecté : seul un administrateur peut importer un plan. */
   user?: { is_admin?: boolean };
+  /** Ce que Home Assistant dit de lui-même : ses intégrations chargées, son adresse vue d'internet. */
+  config?: { components?: string[]; external_url?: string | null };
+  /** La connexion, pour ce qui arrive en direct (voir ai/drafts.ts). */
+  connection?: { subscribeMessage?: <T>(heard: (event: T) => void, msg: Record<string, unknown>) => Promise<() => unknown> };
   /** `fetch` authentifié du frontend, pour l'envoi des modèles importés. */
   fetchWithAuth?: (path: string, init?: RequestInit) => Promise<Response>;
   auth?: { data?: { access_token?: string } };

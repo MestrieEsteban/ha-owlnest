@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { readBrief, readLength, readArea, extractJson, BriefError } from './brief-read.mjs';
 import { planFromBrief, briefFromPlan, livingArea, roomsBeside } from './brief.mjs';
 import { roomTypeOf } from './rooms.mjs';
@@ -329,4 +330,18 @@ test('une mesure donnée par la personne fixe l’échelle', () => {
   const { plan, report: known } = planFromBrief({ units: 'image', rooms }, { unit: 0.012 });
   assert.equal(known.scale, 'measured');
   near(areaOf(plan, 'Salon'), 6 * 4.8, 0.05);
+});
+
+test('décrire une maison : le lecteur de l’intégration (Python) donne la même chose', () => {
+  // checks/test_assistant.py vérifie le même exemple : trois niveaux, une pièce en L, cinq lampes.
+  const { plan, brief } = JSON.parse(readFileSync('checks/fixtures/home.json', 'utf8'));
+  const said = JSON.parse(JSON.stringify(briefFromPlan(plan)));
+  for (const f of said.floors) for (const r of f.rooms) delete r.type;
+  assert.deepEqual(said, brief);
+  assert.deepEqual(said.floors.map((f) => [f.name, f.level]), [['Sous-sol', -1], ['RDC', 0], ['Étage', 1]]);
+  // Et la relire remet chaque niveau à sa place.
+  const again = planFromBrief(said, { base: plan });
+  assert.equal(again.report.dropped, 0);
+  assert.deepEqual(again.plan.floors.map((f) => [f.name, Math.sign(f.elevation), f.doc.rooms.length]), [['Sous-sol', -1, 1], ['Étage', 1, 5]]);
+  assert.equal(again.plan.groundName, 'RDC');
 });

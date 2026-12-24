@@ -6,12 +6,19 @@ import logging
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
+from .drafts import OwlnestDrafts
 from .frontend import async_register_card
 from .models import async_setup_models
 from .storage import OwlnestStorage
 from .websocket import async_setup_websocket
 
+try:
+    from .llm_api import async_register_assistant_tools
+except ImportError:  # Home Assistant before 2024.6 has no tools for assistants
+    async_register_assistant_tools = None
+
 DOMAIN = "owlnest"
+DRAFTS = "owlnest_drafts"
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -22,7 +29,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN][entry.entry_id] = storage
 
-    async_setup_websocket(hass, storage)
+    # Kept from one reload to the next: open cards are still listening to it.
+    drafts = hass.data.setdefault(DRAFTS, OwlnestDrafts())
+    async_setup_websocket(hass, storage, drafts)
+
+    # Claude, ChatGPT and the others can propose a home, once the owner connects them.
+    if async_register_assistant_tools is not None:
+        undo = async_register_assistant_tools(hass, storage, drafts)
+        if undo is not None:
+            entry.async_on_unload(undo)
 
     # The card travels with the integration: see frontend.py for why.
     await async_register_card(hass)
