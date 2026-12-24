@@ -9,7 +9,7 @@ import type { FloorMaterial } from './types';
 
 export type RoomType =
   | 'living' | 'kitchen' | 'bedroom' | 'bathroom' | 'toilet' | 'entrance'
-  | 'office' | 'corridor' | 'garage' | 'laundry' | 'dining' | 'terrace';
+  | 'office' | 'corridor' | 'garage' | 'laundry' | 'dining' | 'terrace' | 'storage';
 
 export const ROOM_TYPES: Record<RoomType, { label: StringKey; floor: string; material: FloorMaterial }> = {
   living: { label: 'planRoomLiving', floor: '#c9a27a', material: 'wood' },
@@ -24,7 +24,41 @@ export const ROOM_TYPES: Record<RoomType, { label: StringKey; floor: string; mat
   laundry: { label: 'planRoomLaundry', floor: '#cfd3d6', material: 'tiles' },
   garage: { label: 'planRoomGarage', floor: '#a9adb1', material: 'concrete' },
   terrace: { label: 'planRoomTerrace', floor: '#b8a48a', material: 'wood' },
+  storage: { label: 'planRoomStorage', floor: '#c4c0b8', material: 'concrete' },
 };
+
+/** Un nom comparable : minuscules, sans accents ni ponctuation. */
+export function normalizeName(s: string): string {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+/**
+ * Comment on appelle chaque sorte de pièce, dans les langues les plus
+ * courantes de Home Assistant. L'ordre compte : « salle de bain » avant
+ * « salle à manger », « hallway » avant « hall ».
+ */
+const CALLED: [RoomType, RegExp][] = [
+  ['toilet', /\bwc\b|toilet|\btoil|\baseo\b|powder|lavabo\b|\bcabinet de toilette/],
+  ['bathroom', /salles? de bain|salle d eau|\bsdb\b|\bsde\b|\bbath|\bbad\b|badezimmer|\bbano\b|bagno|badkamer|banheiro|shower|ensuite|en suite|douche|dusche|badrum/],
+  ['dining', /salle a manger|\bsam\b|dining|esszimmer|comedor|sala da pranzo|eetkamer|sala de jantar/],
+  ['kitchen', /cuisine|kitchen|kuche|kueche|cocina|cucina|keuken|cozinha|\bkok\b|kjokken|\bkoken/],
+  ['garage', /garage|carport|parking|garaje/],
+  ['laundry', /buanderie|laundry|utility|waschkuche|hauswirtschaft|\bhwr\b|cellier|lavanderia|wasruimte|lingerie|lavadero/],
+  ['terrace', /terras|balcon|balkon|terrace|terraza|\bdeck\b|patio|loggia|veranda|jardin|garden|garten|giardino|\btuin\b/],
+  ['storage', /\bcave\b|cellar|basement|sous sol|storage|rangement|placard|closet|dressing|wardrobe|pantry|abstell|keller|trastero|ripostiglio|berging|garde manger|technique|chaufferie|boiler|\bstore\b|\battic|grenier/],
+  ['corridor', /couloir|corridor|hallway|degagement|palier|landing|\bflur\b|\bgang\b|pasillo|corridoio|passage|circulation/],
+  ['entrance', /entree|entrance|foyer|diele|entrada|recibidor|ingresso|vestibule|\bhall?\b|mudroom|porch|\bsas\b|eingang|\bentry/],
+  ['office', /bureau|office|\bstudy\b|arbeits|despacho|kantoor|escritorio|\bburo\b|\bkontor/],
+  ['bedroom', /chambre|\bbed|schlaf|dormitorio|habitacion|\bcamera\b|slaapkamer|\bquarto\b|master|kinder|enfant|parent|nursery|guest|suite|sovrum|soverom|\bch ?\d*$/],
+  ['living', /salon|sejour|living|lounge|wohn|\bsala\b|soggiorno|woonkamer|family room|great room|piece a vivre|piece principale|sitting room|\bstue\b|vardagsrum|\bestar\b/],
+];
+
+/** La sorte d'une pièce d'après son nom : « Chambre de Léa » → chambre. */
+export function roomTypeOf(name: string | undefined): RoomType | undefined {
+  if (!name) return undefined;
+  const s = normalizeName(name);
+  return CALLED.find(([, re]) => re.test(s))?.[0];
+}
 
 /** Couleurs de murs : blancs cassés, pastels, et quelques teintes franches. */
 /** Teintes de façade : enduits, terre cuite, bois, pierre, gris. */

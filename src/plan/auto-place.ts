@@ -7,11 +7,9 @@
  * court entre un plan dessiné et une carte qui sert.
  */
 import { pointInPolygon, type Pt } from './geometry';
+import { normalizeName } from './rooms';
 
-/** Un nom comparable : minuscules, sans accents ni espaces superflus. */
-export function normalizeName(s: string): string {
-  return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-}
+export { normalizeName };
 
 /** Pièce du plan → pièce de Home Assistant du même nom. */
 export function matchRooms(
