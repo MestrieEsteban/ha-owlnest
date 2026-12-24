@@ -68,6 +68,8 @@ import { ViewManager } from './card/view-manager';
 import { exploreMenu, type ExploreItem } from './card/explore';
 import { Visit } from './walk/visit';
 import { Autos } from './auto/autos';
+import { Layers, availableLayers, type LayersHost } from './layers/layers';
+import { isOutside, type Source } from './layers/measures';
 import { Replay } from './replay/replay';
 import { EditPanel, editorTabs } from './card/edit-panel';
 import { SceneCardRenderer } from './cards/renderer';
@@ -91,6 +93,7 @@ import {
 import { LowWalls, WALL_VIEWS, type WallView } from './plan/low-walls';
 import { cardPinLook, hostMargin, resolvePinLook } from './pin-look';
 import { htmlHoverNameShown, offsetTowardCamera, pinDepthFlags, pixelsForWorldSize, worldSizeForPixels } from './pin-sprite';
+import { fitBox } from './card/framing';
 import { DISC_HIT_RADIUS, iconOffColor, paintPin, pinFaceKey, refreshPinPicture, type PinFace } from './pin-canvas';
 import { syncPlanParts } from './plan/parts';
 import { emptyPlan, type PlanDoc, type OpeningKind } from './plan/types';
@@ -473,6 +476,7 @@ export class Ha3dFloorplan extends HTMLElement {
   private _take(hass: Hass) {
     this._hass = hass;
     this._autos?.update(hass);
+    this._layers?.update();
     this._editor?.setHass(hass);
     if (this.isConnected) this._feed.attach(hass);
 
@@ -775,6 +779,8 @@ export class Ha3dFloorplan extends HTMLElement {
         ? [{ id: 'visit', icon: 'walk', ink: '#34d399', title: 'exploreVisit', text: 'exploreVisitHint', run: () => this._openVisit() } as ExploreItem] : []),
       { id: 'replay', icon: 'history', ink: '#38bdf8', title: 'exploreReplay', text: 'exploreReplayHint', run: () => this._openReplay() },
       { id: 'autos', icon: 'link', ink: '#fbbf24', title: 'exploreAutos', text: 'exploreAutosHint', run: () => this._openAutos() },
+      ...(this._plan && hasWalls(this._plan)
+        ? [{ id: 'layers', icon: 'layers', ink: '#c084fc', title: 'exploreLayers', text: 'exploreLayersHint', run: () => void this._openLayers() } as ExploreItem] : []),
     ];
   }
 
@@ -783,6 +789,83 @@ export class Ha3dFloorplan extends HTMLElement {
     this._closeReplay();
     this._closeVisit(true);
     this._closeAutos();
+    this._closeLayers();
+  }
+
+  // ── Voir l'invisible (voir layers/layers.ts) ────────────────────────────
+
+  private _layers: Layers | null = null;
+
+  private async _openLayers() {
+    const root = this.overlayContainer, { scene, camera, canvas } = this;
+    if (!root || !this._hass || !scene || !camera || !canvas || !this._plan || !this.modelLoaded) return;
+    await loadRegistry(this._hass).catch((e) => console.warn('[Owlnest] registry', e));
+    if (!this._plan || !this._hass) return;
+    const host: LayersHost = {
+      root, scene, camera, canvas,
+      hass: () => this._hass!,
+      origin: () => this._planOrigin(this._plan!),
+      groundY: () => this._groundY,
+      levels: () => this._floors(),
+      level: () => this._floorIndex(),
+      goLevel: (k) => this._setFloor(k),
+      sources: (keep, outside) => this._roomSources(keep, outside),
+      spot: (id) => { const p = this._deviceSpot(id); return p && { x: p.x, y: p.y, z: p.z, level: this._floorOfY(p.y) }; },
+      redraw: () => this._requestRender(),
+      raise: (px) => this._raiseView(px),
+      close: () => this._closeLayers(),
+    };
+    const all = availableLayers(host);
+    if (!all.length) { this._showToast(t('layerNone')); return; }
+    this._leaveModes();
+    this._ui?.setMode(true);
+    this._layers = new Layers(host, all);
+    if (this._pinGroup) this._pinGroup.visible = this._pinsShown();
+    this._requestRender();
+  }
+
+  private _closeLayers() {
+    const layers = this._layers;
+    if (!layers) return;
+    this._layers = null;
+    layers.dispose();
+    this._ui?.setMode(false);
+    if (this._pinGroup) this._pinGroup.visible = this._pinsShown();
+    this._requestRender();
+  }
+
+  /** Où est un appareil : sa pastille, ou celle d'une autre entité du même appareil. */
+  private _deviceSpot(id: string): THREE.Vector3 | null {
+    const reg = cachedRegistry(), dev = deviceOf(reg, id)?.id;
+    let near: THREE.Vector3 | null = null;
+    for (const a of this.anchors.values()) {
+      if (a.entityId === id) return a.worldPos;
+      if (dev && !near && a.entityId && deviceOf(reg, a.entityId)?.id === dev) near = a.worldPos;
+    }
+    return near;
+  }
+
+  /**
+   * Chaque capteur dans sa pièce (« étage:pièce ») : par sa pastille, celle de
+   * son appareil, ou la pièce du même nom dans Home Assistant. Tous les
+   * capteurs comptent, posés dans la maison ou non.
+   */
+  private _roomSources(keep: (id: string, technical: boolean) => boolean, outside: boolean): Source[] {
+    const plan = this._plan, hass = this._hass, reg = cachedRegistry();
+    if (!plan || !hass) return [];
+    const origin = this._planOrigin(plan), floors = floorViews(plan).map((v) => planRooms(v.doc)), named = new Map<string, string>();
+    floors.forEach((rooms, k) => rooms.forEach((r) => { const n = normalizeName(r.name); if (!named.has(n)) named.set(n, `${k}:${r.id}`); }));
+    const out: Source[] = [], air: Source[] = [];
+    for (const [id, s] of Object.entries(hass.states)) {
+      if (!keep(id, isTechnical(reg, id) || !!reg.entities.get(id)?.hidden)) continue;
+      const device = deviceOf(reg, id)?.id ?? null;
+      if (id.startsWith('weather.') || isOutside(id, s)) { air.push({ entity: id, room: 'outside', device }); continue; }
+      const p = this._deviceSpot(id), k = p ? this._floorOfY(p.y) : 0, r = p && roomOfPoint(floors[k] ?? [], origin, p.x, p.z), area = areaOf(reg, id);
+      const room = r ? `${k}:${r.id}` : area ? named.get(normalizeName(area.name)) : undefined;
+      if (room) out.push({ entity: id, room, device });
+    }
+    // Un vrai thermomètre dehors vaut mieux que la météo de la ville.
+    return outside ? air.sort((a, b) => Number(a.entity.startsWith('weather.')) - Number(b.entity.startsWith('weather.'))) : out;
   }
 
   // ── Les automatisations dans la maison (voir auto/autos.ts) ─────────────
@@ -2047,6 +2130,7 @@ export class Ha3dFloorplan extends HTMLElement {
 
       if (this._editMode || this._visit) return;
       if (this._autos) { this._autos.tap(e.clientX, e.clientY); return; }
+      if (this._layers) { this._layers.tap(e.clientX, e.clientY); return; }
 
       // Card fly-to double click (normal mode)
       if (isTap) {
@@ -5116,6 +5200,7 @@ export class Ha3dFloorplan extends HTMLElement {
     // Pendant une compilation l'image est figée : le visiteur attend, il ne saute pas.
     if (!this._compiling) this._visit?.step(dt);
     this._autos?.step(dt);
+    this._layers?.step(dt);
 
     // Camera fly-to animation
     if (this._camAnimTo && this.camera && this.controls) {
@@ -5212,13 +5297,24 @@ export class Ha3dFloorplan extends HTMLElement {
     if (this.renderer?.shadowMap.enabled && this._shadows.prepare(this._sunLight ?? undefined, this._castingLamps(), busy)) this.renderer.shadowMap.needsUpdate = true;
     const t0 = this._perfEl ? performance.now() : 0;
     const unlit = this._visit && this._hemiLight && this.renderer ? this._visit.lit(this._hemiLight, this.renderer, !!this._env?.isNight) : null;
+    const misty = this._thinFog();
     this.renderer?.render(this.scene!, this.camera!);
+    misty();
     unlit?.();
     this._replay?.rendered();
     this._visit?.rendered();
     if (this._stale.length) this._disposeStale();
     if (this._perfEl) { const end = performance.now(); this._perfTick(end - t0, end - loopT0, now); }
   };
+
+  /** Vue de loin, sur un écran étroit, la maison reste nette : la brume recule avec la caméra. Le temps d'une image. */
+  private _thinFog(): () => void {
+    const fog = this.scene?.fog;
+    if (!(fog instanceof THREE.FogExp2) || !this.camera || !this.controls || this._visit) return () => {};
+    const thick = fog.density, far = this.camera.position.distanceTo(this.controls.target);
+    fog.density = thick * Math.min(1, (this._modelSpan * 1.35) / Math.max(far, 1e-6));
+    return () => { fog.density = thick; };
+  }
 
   /** Moins nette pendant qu'on tourne, si l'appareil en a besoin (voir sharpness.ts). */
   private _sharpness = new Sharpness();
@@ -5854,16 +5950,11 @@ export class Ha3dFloorplan extends HTMLElement {
    */
   private _frameModel(animate = false) {
     if (!this.camera || !this.controls) return;
-    const size = this._modelBox.getSize(new THREE.Vector3());
-    const radius = Math.max(size.length() / 2, 1e-3);
-    const vfov = (this.camera.fov * Math.PI) / 180;
-    // Seule la partie de la carte que l'éditeur de plan ne couvre pas compte.
-    const visible = this.canvas?.clientWidth ? 1 - Math.abs(this._viewShift) / this.canvas.clientWidth : 1;
-    const above = this.canvas?.clientHeight ? 1 - (this._viewLift + this._viewTop) / this.canvas.clientHeight : 1;
-    const hfov = 2 * Math.atan(Math.tan(vfov / 2) * this.camera.aspect * Math.max(visible, 0.2));
-    const tall = 2 * Math.atan(Math.tan(vfov / 2) * Math.max(above, 0.2));
-    // À côté de la feuille « Crée ta maison », toute la maison doit tenir.
-    const dist = (radius / Math.sin(Math.min(tall, hfov) / 2)) * (this._planEditor?.asking ? 1 : 0.85);
+    // Seule la partie de la carte que rien ne couvre compte : panneaux, barres, et un peu d'air.
+    const w = this.canvas?.clientWidth || 1000, h = this.canvas?.clientHeight || 600, half = Math.tan((this.camera.fov * Math.PI) / 360);
+    const free = (all: number, covered: number, edge: number) => Math.max(0.2, (all - covered - 2 * Math.min(edge, (all - covered) * 0.14)) / all);
+    const across = half * this.camera.aspect * free(w, Math.abs(this._viewShift), 22);
+    const tall = half * free(h, this._viewLift + this._viewTop, this._planEditor ? 34 : 62);
 
     const elevation = (50 * Math.PI) / 180;
     const azimuth = (25 * Math.PI) / 180;
@@ -5875,14 +5966,14 @@ export class Ha3dFloorplan extends HTMLElement {
     // Un modèle Z-up (export brut de Blender) se regarde d'au-dessus de Z.
     if (verticalAxis(this._modelBox) === 2) dir.set(dir.x, -dir.z, dir.y);
 
+    const box = this._modelBox.isEmpty() ? new THREE.Box3(new THREE.Vector3(-5, 0, -4), new THREE.Vector3(5, 2.5, 4)) : this._modelBox;
+    const { pos, dist } = fitBox(box, dir, this.camera.up, across, tall);
+    // On tourne autour du point du sol que la caméra regarde.
+    const centre = pos.clone().addScaledVector(dir, -(dir.y > 0.2 ? pos.y / dir.y : dist));
     // La borne d'orbite ne doit pas rogner la vue d'ensemble.
-    if (this.controls.maxDistance < dist * 1.2) this.controls.maxDistance = dist * 1.2;
-    // Le centre de la maison : l'origine pour un modèle importé (recentré au
-    // chargement), pas forcément pour un plan qui a grandi depuis son origine.
-    const centre = this._modelBox.isEmpty() ? new THREE.Vector3() : this._modelBox.getCenter(new THREE.Vector3());
-    centre.y = 0;
+    if (this.controls.maxDistance < pos.distanceTo(centre) * 1.2) this.controls.maxDistance = pos.distanceTo(centre) * 1.2;
     if (animate) {
-      this._camAnimTo = { pos: centre.clone().add(dir.multiplyScalar(dist)), target: centre };
+      this._camAnimTo = { pos, target: centre };
       this._overview = { pos: this._camAnimTo.pos.clone(), target: centre.clone(), aspect: this.camera.aspect };
       this._ui?.setActiveView(null);
       this._ui?.setActiveRoom(null);
@@ -5890,7 +5981,7 @@ export class Ha3dFloorplan extends HTMLElement {
       return;
     }
     this.controls.target.copy(centre);
-    this.camera.position.copy(centre).add(dir.multiplyScalar(dist));
+    this.camera.position.copy(pos);
     this.camera.lookAt(centre);
     this.controls.update();
     this._overview = { pos: this.camera.position.clone(), target: this.controls.target.clone(), aspect: this.camera.aspect };
@@ -6429,7 +6520,7 @@ export class Ha3dFloorplan extends HTMLElement {
   /** Visibles : pas en édition (sauf aperçu de règle), et pas masquées d'un tap. */
   private _pinsShown(): boolean {
     // Pendant la construction, elles flotteraient au-dessus de murs qui n'existent pas encore.
-    return this._overlaysVisible && !this._construction && (!this._editMode || this._previewingRule);
+    return this._overlaysVisible && !this._construction && !this._layers && (!this._editMode || this._previewingRule);
   }
 
   private _updateOverlayPositions(w: number, h: number) {
@@ -6461,6 +6552,8 @@ export class Ha3dFloorplan extends HTMLElement {
     const fov = this.camera.fov;
     let pulsing = false;
     const nowMs = performance.now();
+    // Une maison vue en petit (téléphone, vue de loin) : les pastilles rétrécissent avec elle, au lieu de la couvrir.
+    const small = THREE.MathUtils.clamp((h * this._modelSpan) / (2 * Math.tan((fov * Math.PI) / 360) * refDist) / 430, 0.62, 1);
 
     this._pinSprites.forEach((sprite, name) => {
       const entry = this.anchors.get(name);
@@ -6548,7 +6641,7 @@ export class Ha3dFloorplan extends HTMLElement {
         worldH = worldSizeForPixels(dist, fov, h, px * (pxH / Math.max(pxW, 1)));
       } else {
         const k = THREE.MathUtils.clamp(Math.sqrt(refDist / dist), 0.72, 1.15);
-        worldH = worldSizeForPixels(dist, fov, h, pxH * k);
+        worldH = worldSizeForPixels(dist, fov, h, pxH * k * small);
       }
       sprite.scale.set(worldH * (pxW / Math.max(pxH, 1)), worldH, 1);
       const until = this._pinPulse.get(name);
@@ -7019,7 +7112,18 @@ export class Ha3dFloorplan extends HTMLElement {
       const name = sprite.userData.pin as string | undefined;
       if (name) return name;
     }
-    return null;
+    return this._pinNear(ndc);
+  }
+
+  /** Une petite pastille se touche avec un doigt : à défaut, la plus proche. */
+  private _pinNear(ndc: THREE.Vector2): string | null {
+    const w = this.canvas?.clientWidth ?? 0, h = this.canvas?.clientHeight ?? 0, x = ((ndc.x + 1) / 2) * w, y = ((1 - ndc.y) / 2) * h;
+    let best: string | null = null, near = DISC_HIT_RADIUS;
+    this._ovPos.forEach((p, name) => {
+      const sprite = this._pinSprites.get(name), d = Math.hypot(p.x - x, p.y - y);
+      if (d < near && sprite?.visible && !sprite.userData.inert && sprite.userData.kind === 'disc') { near = d; best = name; }
+    });
+    return best;
   }
 
   private _beginPinPointer(e: PointerEvent): boolean {

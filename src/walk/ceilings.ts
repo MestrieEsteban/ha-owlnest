@@ -8,8 +8,9 @@
  */
 import * as THREE from 'three';
 import type { PlanDoc } from '../plan/types';
-import { enclosed, faces, isBoundary, thicknessOf } from '../plan/graph';
-import { type Pt, add, dist, mul, norm, perp, sub } from '../plan/geometry';
+import { enclosed, faces, isBoundary } from '../plan/graph';
+import { type Pt, dist, norm, sub } from '../plan/geometry';
+import { insetRoom, wallsAround } from '../plan/inset';
 import { passable } from './ground';
 import { prism } from '../plan/build';
 import { cutStairHoles, wellCorners } from '../plan/stairs';
@@ -80,21 +81,7 @@ function shades(doc: PlanDoc, y: number): THREE.Mesh | null {
   for (const f of faces(doc)) {
     if (!enclosed(doc, f.nodes)) continue;
     const n = f.nodes.length;
-    // Le nu intérieur de chaque mur : l'épaisseur peut changer d'un mur à l'autre.
-    const wall = f.nodes.map((id, i) => doc.walls.find((w) => (w.a === id && w.b === f.nodes[(i + 1) % n]) || (w.b === id && w.a === f.nodes[(i + 1) % n])));
-    const gap = wall.map((w) => (w && !isBoundary(doc, w) ? thicknessOf(doc, w) / 2 : 0) + OFF);
-    let turn = 0;
-    f.poly.forEach((p, i) => { const q = f.poly[(i + 1) % n]; turn += p.x * q.y - q.x * p.y; });
-    const side = turn > 0 ? 1 : -1;
-    const inner = (d: number) => f.poly.map((p, i) => {
-      const a = f.poly[(i + n - 1) % n], c = f.poly[(i + 1) % n], u = norm(sub(p, a)), v = norm(sub(c, p));
-      const nu = mul(perp(u), side), nv = mul(perp(v), side), g0 = gap[(i + n - 1) % n] + d, g1 = gap[i] + d;
-      const den = u.x * v.y - u.y * v.x;
-      if (Math.abs(den) < 1e-3) return add(p, mul(nv, g1));
-      // L'intersection des deux côtés rentrés.
-      const a1 = add(p, mul(nu, g0)), b1 = add(p, mul(nv, g1)), t = ((b1.x - a1.x) * v.y - (b1.y - a1.y) * v.x) / den;
-      return add(a1, mul(u, t));
-    });
+    const wall = wallsAround(doc, f.nodes), inner = (d: number) => insetRoom(doc, f.nodes, f.poly, OFF + d, wall);
     const reach = 0.42, near = inner(0), far = inner(reach);
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n, w = wall[i];

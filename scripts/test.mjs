@@ -15,6 +15,7 @@
  *
  * `node scripts/test.mjs walk` ne lance que les fichiers dont le chemin contient
  * « walk » : de quoi travailler sur un module sans attendre tous les autres.
+ * `!walk` lance tous les autres : deux moitiés peuvent tourner en même temps.
  */
 import { execFileSync } from 'node:child_process';
 import { rmSync, readdirSync, copyFileSync, mkdirSync, statSync } from 'node:fs';
@@ -53,6 +54,7 @@ const ENTRIES = [
   'src/auto/links.ts',
   'src/auto/recipe.ts',
   'src/auto/ideas.ts',
+  'src/layers/measures.ts',
   'src/light-fields.ts',
   'src/light-emissive.ts',
   'src/light-mesh.ts',
@@ -68,6 +70,7 @@ const ENTRIES = [
   'src/import/lighten.ts',
   'src/import/sh3d-parts.ts',
   'src/card/lovelace-config.ts',
+  'src/card/framing.ts',
   'src/plan/build.ts',
   'src/plan/graph.ts',
   'src/plan/migrate.ts',
@@ -120,7 +123,8 @@ const ENTRIES = [
  * la résolution remonte naturellement jusqu'à `node_modules/`.
  */
 const only = process.argv[2];
-const out = only ? `.test-build-${only.replace(/\W+/g, '-')}` : '.test-build';
+const out = only ? `.test-build-${only.replace(/!/g, 'not-').replace(/\W+/g, '-')}` : '.test-build';
+const wanted = (path) => !only || (only.startsWith('!') ? !path.includes(only.slice(1)) : path.includes(only));
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
@@ -155,7 +159,7 @@ try {
     logLevel: 'warning',
   });
 
-  const tests = findTests('src').filter((f) => !only || f.replace(/\\/g, '/').includes(only));
+  const tests = findTests('src').filter((f) => wanted(f.replace(/\\/g, '/')));
   const copied = [];
   for (const file of tests) {
     const dest = join(out, relative('src', file));
