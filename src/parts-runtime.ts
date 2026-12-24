@@ -947,6 +947,21 @@ export class PartController {
     return true;
   }
 
+  /** Ouvrants tenus ouverts pour quelqu'un qui passe, quoi qu'en dise leur capteur : nom du nœud → ouverture. */
+  private readonly _held = new Map<string, number>();
+
+  /** Tient ces ouvrants ouverts ; les autres reviennent à leur état. `true` : quelque chose va bouger. */
+  hold(nodes: Iterable<string>, states: Parameters<PartController['applyStates']>[0]): boolean {
+    this._held.clear();
+    for (const n of nodes) this._held.set(n, 1);
+    return this.applyStates(states);
+  }
+
+  /** De combien un ouvrant est ouvert en ce moment. `null` : il n'est pas monté. */
+  openness(node: string): number | null {
+    return this.items.find((x) => x.cfg.node === node)?.current ?? null;
+  }
+
   /** Applique les états courants. Retourne `true` si une cible a changé. */
   applyStates(states: Record<string, { state: string; attributes?: Record<string, unknown> } | undefined>): boolean {
     let changed = false;
@@ -954,6 +969,7 @@ export class PartController {
       const e = states[item.cfg.entity];
       let f = openFraction(item.cfg.entity, e?.state, e?.attributes, item.cfg.openWhen);
       if (item.cfg.invert) f = 1 - f;
+      f = Math.max(f, (item.cfg.node && this._held.get(item.cfg.node)) || 0);
       // Basculée, la fenêtre n'est pas ouverte à la française : l'un ou l'autre.
       const tilted = isTilted(item.cfg, states);
       if (tilted) f = 0;

@@ -145,6 +145,8 @@ export class CardHud {
     this.mode = on;
     this.closeSheet();
     this.applyVisibility();
+    this.lastPanel = '';
+    this.renderRoomPanel();
   }
 
   /**
@@ -194,7 +196,7 @@ export class CardHud {
    */
   private renderRoomPanel() {
     const id = this.activeRoom;
-    const room = id && this.prefs.show.rooms && !this.hidden ? this.opts.getRooms().find((r) => r.id === id) : null;
+    const room = id && this.prefs.show.rooms && !this.hidden && !this.mode ? this.opts.getRooms().find((r) => r.id === id) : null;
     const devices = room ? this.opts.getRoomDevices(room.id) : [];
     if (!room || !this.roomsEl) { this.roomPanel?.remove(); this.roomPanel = null; this.lastPanel = ''; return; }
     const key = JSON.stringify([room, devices]);

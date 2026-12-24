@@ -324,7 +324,6 @@ function doorLeaf(leaf: THREE.Group, o: PlanOpening, pal: Palette, x0: number, w
   }
 }
 
-/** Éclaircit (k > 0) ou assombrit (k < 0) une couleur. */
 /** Le soubassement : la façade plus sombre et moins vive, sans jamais tomber au noir. */
 function plinthColor(hex: string): string {
   const c = new THREE.Color(hex);
@@ -334,11 +333,12 @@ function plinthColor(hex: string): string {
   return `#${c.getHexString()}`;
 }
 
+/** Éclaircit (k > 0) ou assombrit (k < 0) une couleur ; un brun foncé reste brun, il ne tombe pas au noir. */
 function shade(hex: string, k: number): string {
   const c = new THREE.Color(hex);
   const hsl = { h: 0, s: 0, l: 0 };
   c.getHSL(hsl);
-  c.setHSL(hsl.h, hsl.s, Math.min(1, Math.max(0, hsl.l + k)));
+  c.setHSL(hsl.h, hsl.s, Math.min(1, Math.max(hsl.l * 0.68, hsl.l + k)));
   return `#${c.getHexString()}`;
 }
 

@@ -12,6 +12,9 @@
  * réécriture.
  *
  * Pas de framework, pas de dépendance ajoutée.
+ *
+ * `node scripts/test.mjs walk` ne lance que les fichiers dont le chemin contient
+ * « walk » : de quoi travailler sur un module sans attendre tous les autres.
  */
 import { execFileSync } from 'node:child_process';
 import { rmSync, readdirSync, copyFileSync, mkdirSync, statSync } from 'node:fs';
@@ -45,6 +48,8 @@ const ENTRIES = [
   'src/state-watch.ts',
   'src/replay/sun.ts',
   'src/replay/past.ts',
+  'src/walk/ground.ts',
+  'src/walk/walker.ts',
   'src/light-fields.ts',
   'src/light-emissive.ts',
   'src/light-mesh.ts',
@@ -111,7 +116,8 @@ const ENTRIES = [
  * dossier temporaire hors projet, Node ne saurait pas le résoudre. Placé ici,
  * la résolution remonte naturellement jusqu'à `node_modules/`.
  */
-const out = '.test-build';
+const only = process.argv[2];
+const out = only ? `.test-build-${only.replace(/\W+/g, '-')}` : '.test-build';
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
@@ -144,7 +150,7 @@ try {
     logLevel: 'warning',
   });
 
-  const tests = findTests('src');
+  const tests = findTests('src').filter((f) => !only || f.replace(/\\/g, '/').includes(only));
   const copied = [];
   for (const file of tests) {
     const dest = join(out, relative('src', file));

@@ -281,6 +281,21 @@ export const STYLES = `
   .ow-replay .ow-strip { grid-row: 2; }
 }
 
+/* Visiter à pied */
+.ow-visit { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 14px; padding: 10px 12px 10px 10px; max-width: 700px; }
+.ow-minimap { display: block; width: 132px; height: 84px; border-radius: 10px; background: var(--ow-chrome2); cursor: pointer; }
+.ow-where { display: flex; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.2; }
+.ow-where b { font-size: 21px; font-weight: 800; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ow-where small { font-size: 12.5px; line-height: 1.35; color: var(--ow-muted); }
+.ow-visit.ow-hidden { opacity: 0; pointer-events: none; transition: opacity .3s; }
+.ow-shade { position: absolute; inset: 0; z-index: 20; background: #050810; opacity: 0; pointer-events: none; }
+@container (max-width: 560px) {
+  .ow-visit { grid-template-columns: auto minmax(0, 1fr); }
+  .ow-visit .ow-tools { grid-column: 1 / -1; }
+  .ow-visit .ow-tools .ow-btn { flex: 1; }
+  .ow-minimap { width: 112px; height: 72px; }
+}
+
 /* Boutons */
 .ow-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: 600 12.5px ${FONT}; padding: 8px 14px;
   border-radius: 10px; border: 1px solid var(--ow-line); background: var(--ow-chrome2); color: var(--ow-text); cursor: pointer; white-space: nowrap; }

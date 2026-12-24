@@ -1027,3 +1027,26 @@ test('sans bascule réglée, rien ne change pour un battant', () => {
   c.build(root, [DOOR]);
   assert.equal(c.applyStates({ 'binary_sensor.porte': { state: 'off' } }), false);
 });
+
+test('une porte s’ouvre devant le visiteur, puis revient à l’état de son capteur', () => {
+  const root = new THREE.Group();
+  const leaf = new THREE.Group();
+  leaf.name = 'porte_1';
+  leaf.add(new THREE.Mesh(new THREE.BoxGeometry(0.9, 2, 0.04)));
+  root.add(leaf);
+  const c = new PartController(), shut = { 'binary_sensor.porte': { state: 'off' } };
+  assert.equal(c.build(root, [{ ...DOOR, node: 'porte_1', mesh: '', triangle: 0 }]).ok, 1);
+  c.applyStates(shut);
+  assert.equal(c.openness('porte_1'), 0);
+  assert.equal(c.openness('inconnue'), null);
+  const run = () => { let guard = 0; while (c.update(0.1) && guard++ < 100); };
+
+  assert.equal(c.hold(['porte_1'], shut), true);
+  run();
+  assert.equal(c.openness('porte_1'), 1);
+  // Un état qui arrive pendant ce temps ne la referme pas sur le visiteur.
+  assert.equal(c.applyStates(shut), false);
+  assert.equal(c.hold([], shut), true);
+  run();
+  assert.equal(c.openness('porte_1'), 0);
+});

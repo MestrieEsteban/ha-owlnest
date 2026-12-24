@@ -66,6 +66,7 @@ import { EnvironmentController } from './card/environment';
 import { SimulationPanel } from './card/simulation';
 import { ViewManager } from './card/view-manager';
 import { exploreMenu, type ExploreItem } from './card/explore';
+import { Visit } from './walk/visit';
 import { Replay } from './replay/replay';
 import { EditPanel, editorTabs } from './card/edit-panel';
 import { SceneCardRenderer } from './cards/renderer';
@@ -768,6 +769,8 @@ export class Ha3dFloorplan extends HTMLElement {
   /** Ce que propose le bouton « Explorer ». */
   private _exploreItems(): ExploreItem[] {
     return [
+      ...(this._plan && hasWalls(this._plan)
+        ? [{ id: 'visit', icon: 'walk', ink: '#34d399', title: 'exploreVisit', text: 'exploreVisitHint', run: () => this._openVisit() } as ExploreItem] : []),
       { id: 'replay', icon: 'history', ink: '#38bdf8', title: 'exploreReplay', text: 'exploreReplayHint', run: () => this._openReplay() },
     ];
   }
@@ -775,6 +778,83 @@ export class Ha3dFloorplan extends HTMLElement {
   /** Un seul mode à la fois ; l'édition les ferme tous. */
   private _leaveModes() {
     this._closeReplay();
+    this._closeVisit(true);
+  }
+
+  // ── Visiter à pied (voir walk/visit.ts) ─────────────────────────────────
+
+  private _visit: Visit | null = null;
+  /** La vue des murs d'avant la visite. */
+  private _wallsBefore: WallView | null = null;
+  /** C'est la visite qui change de niveau, pas un bouton. */
+  private _visitClimbs = false;
+
+  private _openVisit() {
+    const root = this.overlayContainer, plan = this._plan, { scene, camera, controls, canvas } = this;
+    if (!root || !plan || !scene || !camera || !controls || !canvas || !this.modelLoaded) return;
+    const room = this._ui?.activeRoomId ?? null;
+    this._leaveModes();
+    this._endConstruction();
+    this._camAnimTo = null;
+    controls.enabled = false;
+    this._wallsBefore = this._lowWalls.view;
+    this._setWallView('up', false);
+    this._ui?.setMode(true);
+    this._visit = new Visit({
+      root, canvas, scene, camera,
+      target: controls.target,
+      origin: this._planOrigin(plan),
+      groundY: () => this._groundY,
+      plan: () => this._plan ?? plan,
+      levels: () => this._floors(),
+      level: () => this._floorIndex(),
+      showLevel: (k) => {
+        this._visitClimbs = true;
+        try { this._setFloor(k); } finally { this._visitClimbs = false; }
+        this._camAnimTo = null;
+      },
+      group: (k) => (this._modelRoot ? floorGroup(this._modelRoot, this._plan ?? plan, k) : null),
+      rooms: () => this._rooms(),
+      about: (id) => {
+        const r = this._hudRooms().find((x) => x.id === id);
+        return r ? [r.temp, r.lit ? `${r.lit} ${t(r.lit > 1 ? 'uiLightsOnMany' : 'uiLightsOn')}` : ''].filter(Boolean).join(' · ') : '';
+      },
+      entered: (id) => this._ui?.setActiveRoom(id),
+      hold: (ids) => { if (this._parts.hold(ids.flatMap((id) => [leafName(id, 1), leafName(id, 2)]), this._hass?.states ?? {})) this._requestRender(); },
+      openness: (id) => {
+        const leaves = [1, 2].map((n) => this._parts.openness(leafName(id, n))).filter((v): v is number => v !== null);
+        return leaves.length ? Math.min(...leaves) : 1;
+      },
+      redraw: () => this._requestRender(),
+      shadows: () => this._requestShadowUpdate(),
+      toast: (message, warn) => this._showToast(message, warn),
+      overview: (fov) => {
+        const now = camera.fov;
+        camera.fov = fov;
+        this._frameModel(true);
+        camera.fov = now;
+        const to = this._camAnimTo ?? { pos: camera.position.clone(), target: controls.target.clone() };
+        this._camAnimTo = null;
+        return to;
+      },
+      close: () => this._closeVisit(),
+    }, room);
+  }
+
+  /** `now` : la carte passe à autre chose, on ne prend pas le temps de ressortir. */
+  private _closeVisit(now = false) {
+    const visit = this._visit;
+    if (!visit) return;
+    this._visit = null;
+    visit.dispose();
+    if (this.controls) this.controls.enabled = !this._locked;
+    if (this._wallsBefore) this._setWallView(this._wallsBefore, false);
+    this._wallsBefore = null;
+    this._ui?.setMode(false);
+    this._ui?.setActiveRoom(null);
+    this._closePinMenu();
+    if (now) { this._camAnimTo = null; this._frameModel(); }
+    this._requestRender();
   }
 
   /** Les entités que la maison montre : pastilles, ouvrants, météo, règles. */
@@ -1901,7 +1981,7 @@ export class Ha3dFloorplan extends HTMLElement {
         return;
       }
 
-      if (this._editMode) return;
+      if (this._editMode || this._visit) return;
 
       // Card fly-to double click (normal mode)
       if (isTap) {
@@ -3019,6 +3099,7 @@ export class Ha3dFloorplan extends HTMLElement {
   private _setFloor(index: number) {
     const plan = this._plan;
     if (!plan || !this._scene) return;
+    if (this._visit && !this._visitClimbs) { this._visit.goLevel(index); return; }
     const before = this._floorLift();
     this._activeFloor = Math.max(0, Math.min(index, this._floors().length - 1));
     try { localStorage.setItem(this._floorKey, String(this._activeFloor)); } catch { /* stockage bloqué */ }
@@ -3253,6 +3334,7 @@ export class Ha3dFloorplan extends HTMLElement {
 
   /** La caméra vole au-dessus d'une pièce ; `null` revient à toute la maison. */
   private _flyToRoom(id: string | null) {
+    if (this._visit) { if (id) this._visit.goRoom(id); else this._visit.leave(); return; }
     if (!id) { this._frameModel(true); return; }
     const plan = this._plan;
     const room = this._rooms().find((r) => r.id === id);
@@ -3397,10 +3479,10 @@ export class Ha3dFloorplan extends HTMLElement {
    * mur : le regroupement est refait quand une vue coupante s'allume ou
    * s'éteint (pas entre deux vues coupantes).
    */
-  private _setWallView(view: WallView) {
+  private _setWallView(view: WallView, keep = true) {
     const was = this._lowWalls.enabled;
     this._lowWalls.setView(view, this._modelRoot);
-    try { localStorage.setItem(LOW_WALLS_KEY, String(WALL_VIEWS.indexOf(view))); } catch { /* stockage bloqué */ }
+    if (keep) try { localStorage.setItem(LOW_WALLS_KEY, String(WALL_VIEWS.indexOf(view))); } catch { /* stockage bloqué */ }
     const root = this._modelRoot, plan = this._plan;
     if (root && plan && was !== this._lowWalls.enabled) {
       this._batch?.unmerge();
@@ -4966,6 +5048,8 @@ export class Ha3dFloorplan extends HTMLElement {
     this._stepConstruction(now);
     this._replay?.step(dt);
     this._stepLift(dt);
+    // Pendant une compilation l'image est figée : le visiteur attend, il ne saute pas.
+    if (!this._compiling) this._visit?.step(dt);
 
     // Camera fly-to animation
     if (this._camAnimTo && this.camera && this.controls) {
@@ -4994,7 +5078,8 @@ export class Ha3dFloorplan extends HTMLElement {
     // Effets en fondu (teinte / opacité) : même contrainte de redraw.
     if (this._effects.built && this._effects.update(dt)) this._dirty = true;
 
-    const moved = this.controls?.update() ?? false;
+    // En visite, la caméra est celle du visiteur.
+    const moved = this._visit ? false : this.controls?.update() ?? false;
     if (moved) this._dirty = true;
     if (this._pinPulse.size) {
       const nowMs = performance.now();
@@ -5060,8 +5145,11 @@ export class Ha3dFloorplan extends HTMLElement {
 
     if (this.renderer?.shadowMap.enabled && this._shadows.prepare(this._sunLight ?? undefined, this._castingLamps(), busy)) this.renderer.shadowMap.needsUpdate = true;
     const t0 = this._perfEl ? performance.now() : 0;
+    const unlit = this._visit && this._hemiLight && this.renderer ? this._visit.lit(this._hemiLight, this.renderer, !!this._env?.isNight) : null;
     this.renderer?.render(this.scene!, this.camera!);
+    unlit?.();
     this._replay?.rendered();
+    this._visit?.rendered();
     if (this._stale.length) this._disposeStale();
     if (this._perfEl) { const end = performance.now(); this._perfTick(end - t0, end - loopT0, now); }
   };
@@ -6314,7 +6402,8 @@ export class Ha3dFloorplan extends HTMLElement {
       offsetTowardCamera(entry.worldPos, cam, margin, sprite.position);
       const otherFloor = multiFloor && this._floorOfY(entry.worldPos.y) !== activeFloor;
       const concealed = sprite.userData.concealed === true;
-      if (entry.hidden || concealed || otherFloor) {
+      const elsewhere = !!this._visit && !this._visit.shows(name, entry.worldPos.x, entry.worldPos.z);
+      if (entry.hidden || concealed || otherFloor || elsewhere) {
         sprite.visible = false;
         behind.add(name);
         return;
@@ -7333,6 +7422,7 @@ export class Ha3dFloorplan extends HTMLElement {
     this.camera.updateProjectionMatrix();
     this._applyViewShift();
     this._keepOverview();
+    this._visit?.resized();
     this._requestRender();
   }
 

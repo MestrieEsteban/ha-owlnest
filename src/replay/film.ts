@@ -13,7 +13,16 @@ export function canFilm(): boolean {
   return !!bestType() && typeof HTMLCanvasElement !== 'undefined' && 'captureStream' in HTMLCanvasElement.prototype;
 }
 
-export interface Shot { clock: string; date: string; part: number; told: string | null; ink: string }
+export interface Shot {
+  /** En grand : l'heure, ou la pièce. */
+  clock: string;
+  date: string;
+  part: number;
+  told: string | null;
+  ink: string;
+  /** De 0 à 1 : l'image s'éteint, entre deux lieux. */
+  dim?: number;
+}
 
 /** Plus grand côté de la vidéo : assez pour un téléphone, assez léger pour être envoyé. */
 const LARGEST = 1600;
@@ -47,6 +56,10 @@ export class Film {
     ctx.fillStyle = '#0d1117';
     ctx.fillRect(0, 0, w, h);
     ctx.drawImage(from, 0, 0, w, h);
+    if (shot.dim) {
+      ctx.fillStyle = `rgba(5,8,16,${shot.dim})`;
+      ctx.fillRect(0, 0, w, h);
+    }
     const shade = ctx.createLinearGradient(0, h - 26 * u, 0, h);
     shade.addColorStop(0, 'rgba(4,8,18,0)');
     shade.addColorStop(1, 'rgba(4,8,18,0.72)');
