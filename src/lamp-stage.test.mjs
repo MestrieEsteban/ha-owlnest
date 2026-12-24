@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { LampStage } from './lamp-stage.mjs';
+import { LampStage, pending } from './lamp-stage.mjs';
 
 /** Une carte factice : les shaders d'un nombre de lumières donné se compilent en `delay` tours. */
 function fake({ delay = 3, parallel = true } = {}) {
@@ -116,4 +116,15 @@ test('un changement en pleine préparation repart de la dernière demande', () =
   s.dispose();
   assert.equal(h.extra.length, 0);
   assert.equal(h.queue.length, 0);
+});
+
+test('un shader jeté en route ne fait attendre personne', () => {
+  const shader = () => { const s = { program: {}, ready: false, asked: 0, isReady: () => { s.asked++; return s.ready; } }; return s; };
+  const a = shader(), b = shader(), old = { ...shader(), program: undefined };
+  const waiting = pending([a, b, old]);
+  assert.equal(waiting.length, 2);
+  // La maison change : three.js jette `a`, qui ne sera plus jamais prêt.
+  a.program = undefined; b.ready = true; a.asked = 0;
+  assert.ok(waiting.every((w) => w.isReady()));
+  assert.equal(a.asked, 0, 'on ne l’interroge même plus');
 });

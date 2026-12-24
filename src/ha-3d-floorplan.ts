@@ -42,7 +42,7 @@ import { followDoors, followRooms, followViews, mover } from './plan/follow-room
 import type { Settled } from './plan/known-devices';
 import { ShadowPlanner, type Casting } from './lamp-shadows';
 import { Sharpness } from './sharpness';
-import { LampStage, needsLights, type Lamp } from './lamp-stage';
+import { LampStage, needsLights, type Lamp, pending, type Shader } from './lamp-stage';
 import { matchRooms, placeable, spreadPoints, onePerDevice, normalizeName } from './plan/auto-place';
 import { publishHass } from './entities/live';
 import {
@@ -2874,7 +2874,7 @@ export class Ha3dFloorplan extends HTMLElement {
     const some = { traverse: (f: (o: THREE.Object3D) => void) => lit.forEach(f), traverseVisible: () => {} };
     r.compile(some as unknown as THREE.Object3D, camera, scene);
     // `isReady` manque aux types de three.js.
-    return ((r.info.programs ?? []) as unknown as { isReady(): boolean }[]).filter((p) => !p.isReady());
+    return pending((r.info.programs ?? []) as unknown as Shader[]);
   }
 
   /** Après un changement d'état : une lampe qui s'allume hors budget prend une place. */

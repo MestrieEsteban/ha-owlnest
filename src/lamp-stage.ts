@@ -16,6 +16,18 @@ import * as THREE from 'three';
 
 export type Lamp = THREE.PointLight | THREE.SpotLight | THREE.RectAreaLight;
 
+/** Un shader de three.js ; `program` disparaît quand il est jeté. */
+export interface Shader { isReady(): boolean; program?: unknown }
+
+/**
+ * Les shaders qui manquent encore. Un shader jeté en route (la maison vient de
+ * changer) ne sera jamais prêt : l'attendre retardait les lampes, et la carte
+ * graphique protestait à chaque question.
+ */
+export function pending(shaders: readonly Shader[]): { isReady(): boolean }[] {
+  return shaders.filter((s) => s.program && !s.isReady()).map((s) => ({ isReady: () => !s.program || s.isReady() }));
+}
+
 export interface LampHost {
   /** Compile la scène telle qu'elle est à cet instant, et rend ce qui n'est pas encore prêt. */
   compile(): { isReady(): boolean }[];
