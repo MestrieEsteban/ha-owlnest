@@ -258,3 +258,13 @@ export function displayName(reg: Registry, hass: Hass, entityId: string): string
   if (n) return n;
   return entityId.split('.')[1]?.replace(/_/g, ' ') ?? entityId;
 }
+
+/**
+ * Le nom d'une pastille : celui qu'on lui a donné, sinon celui de l'appareil
+ * dans Home Assistant. Une lampe posée sur le plan n'en a pas d'autre : elle
+ * s'annonçait par son identifiant (« bedside » pour « Lampe de chevet »).
+ */
+export function pinName(reg: Registry, hass: Hass | null | undefined, entityId: string, label?: string): string {
+  const given = label && label !== entityId && label !== entityId.split('.')[1];
+  return given || !hass ? label || entityId : displayName(reg, hass, entityId);
+}

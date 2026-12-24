@@ -34,10 +34,11 @@ import { findLeaves, proposeParts, replaceParts } from './import/sh3d-parts';
 import { setLang, getLang, langFromLocale, t, type StringKey } from './i18n';
 import { demoModelUrl, isPlaceholder, seedDemoAnchors, type DemoAnchorId } from './demo';
 import { openEntityPicker } from './entities/picker';
-import { invalidateRegistry, cachedRegistry, loadRegistry, areaOf, deviceOf, displayName, isTechnical } from './entities/registry';
+import { invalidateRegistry, cachedRegistry, loadRegistry, areaOf, deviceOf, displayName, isTechnical, pinName } from './entities/registry';
 import { formatSensor, haPrecision } from './entities/format';
 import { deviceTint } from './ui/device-tint';
-import { knownHome } from './plan/known-home';
+import { knownHome, matchAreas } from './plan/known-home';
+import { followDoors, followRooms, followViews, mover } from './plan/follow-rooms';
 import { ShadowPlanner, type Casting } from './lamp-shadows';
 import { Sharpness } from './sharpness';
 import { LampStage, needsLights, type Lamp } from './lamp-stage';
@@ -3036,7 +3037,7 @@ export class Ha3dFloorplan extends HTMLElement {
       if (typeof unit === 'string' && unit && /^-?[\d.,]+$/.test(state)) {
         state = `${_formatSensorValue(state, a.precision, a.entityId, this._hass)} ${unit}`;
       }
-      out.push({ id: a.entityId, name: a.label || a.entityId, state, on, icon: entityIconName(a.entityId, undefined, st?.attributes ?? {}), toggle, attributes: st?.attributes ?? {} });
+      out.push({ id: a.entityId, name: this._pinName(a), state, on, icon: entityIconName(a.entityId, undefined, st?.attributes ?? {}), toggle, attributes: st?.attributes ?? {} });
     });
     // Ce qui se commande d'abord, puis par nom.
     return out.sort((x, y) => Number(y.toggle) - Number(x.toggle) || x.name.localeCompare(y.name));
@@ -6151,7 +6152,7 @@ export class Ha3dFloorplan extends HTMLElement {
         const st = this._hass?.states[entry.entityId];
         return {
           domain: entry.domain,
-          label: entry.label,
+          label: this._pinName(entry),
           on: desc.isOn(st),
           color: entry.targetColor.clone(),
           icon: entry.icon ?? desc.icon(st),
@@ -6249,6 +6250,10 @@ export class Ha3dFloorplan extends HTMLElement {
     return !!this._ui?.prefs.show.names;
   }
 
+  private _pinName(entry: AnchorEntry): string {
+    return (entry.kind ?? 'entity') === 'entity' ? pinName(cachedRegistry(), this._hass, entry.entityId, entry.label) : entry.label;
+  }
+
   /** Le texte du cachet HTML, au survol ou quand tous les noms restent affichés. */
   private _pinHoverText(entry: AnchorEntry): string {
     const kind = entry.kind ?? 'entity';
@@ -6262,10 +6267,10 @@ export class Ha3dFloorplan extends HTMLElement {
       const raw = stateObj?.state ?? '\u2014';
       const unit = (stateObj?.attributes?.unit_of_measurement as string) ?? '';
       const value = _formatSensorValue(raw, entry.precision, entry.entityId, this._hass);
-      return `${entry.label}: ${value}${unit}`;
+      return `${this._pinName(entry)}: ${value}${unit}`;
     }
-    if (overlayKind === 'thumbnail') return entry.label;
-    return `${entry.label} \u2022 ${desc.stateText(stateObj)}`;
+    if (overlayKind === 'thumbnail') return this._pinName(entry);
+    return `${this._pinName(entry)} \u2022 ${desc.stateText(stateObj)}`;
   }
 
   private _pinFace(entry: AnchorEntry, opacity: number, colors: { disc: string; line: string; ring: string }): PinFace {
@@ -6323,7 +6328,7 @@ export class Ha3dFloorplan extends HTMLElement {
         shape: 'thumb',
         disc: 'rgba(10,14,24,0.85)',
         line: 'rgba(255,255,255,0.14)',
-        text: entry.label,
+        text: this._pinName(entry),
         picture: typeof pic === 'string' ? pic : undefined,
         offline: t('camOffline'),
         active: desc.isOn(stateObj),
