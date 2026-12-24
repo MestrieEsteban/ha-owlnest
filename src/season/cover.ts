@@ -54,6 +54,19 @@ export function coverOf(past: Sky[], now: number): Cover {
   return c;
 }
 
+/**
+ * Le temps du moment s'ajoute aux relevés. `since` : depuis quand il fait ce
+ * temps-là, quand on le sait ; une tablette qui se réveille apprend ainsi qu'il
+ * neige depuis trois heures.
+ */
+export function noted(past: Sky[], state: string, temp: number | null, since: number, now: number): Sky[] {
+  const last = past[past.length - 1];
+  if (!last || (last.state === state && last.temp === temp)) return past;
+  // Le même temps qui se réchauffe, c'est maintenant ; un autre temps, depuis qu'il a changé.
+  const t = last.state !== state && since < now ? since : now;
+  return [...past.filter((s) => s.t < t && s.t > now - COVER_DAYS * 86400e3), { t, state, temp }];
+}
+
 /** Sans rien savoir d'avant : ce que donne ce temps-là une fois installé. */
 export function settled(state: string): Cover {
   switch (state) {

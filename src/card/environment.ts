@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
-import type { CardConfig, Hass, SunMode, GroundStyle } from '../types';
+import type { CardConfig, Hass, HassState, SunMode, GroundStyle } from '../types';
 import { qualityFromConfig } from '../quality';
 import { modelScale } from '../scale';
 import { buildGarden } from './garden';
-import { COVER_DAYS, coverOf, readSky, settled, type Cover, type Sky as SkyNote } from '../season/cover';
+import { coverOf, noted, readSky, settled, type Cover, type Sky as SkyNote } from '../season/cover';
 import { OutdoorLook } from '../season/look';
 import { SkyDome, SkyClouds, skyHorizon, skyUnder, skyPhase, skyLook } from './sky-paint';
 
@@ -221,7 +221,7 @@ export class EnvironmentController {
     if (cfg?.weather_entity) {
       const weatherState = hass.states[cfg.weather_entity];
       if (weatherState) {
-        if (!place) this._note(weatherState.state, weatherState.attributes);
+        if (!place) this._note(weatherState as HassState & { last_changed?: string });
         this.applyWeather(weatherState.state, this._past.length ? coverOf(this._past, place?.at ?? Date.now()) : settled(weatherState.state), !!place);
       }
     }
@@ -489,10 +489,9 @@ export class EnvironmentController {
     if (past.length) this._coverSet = false;
   }
 
-  private _note(state: string, attributes: Record<string, unknown>) {
-    const last = this._past[this._past.length - 1], [now] = readSky([{ state, last_changed: Date.now() / 1000, attributes }], attributes?.temperature_unit);
-    if (!last || !now || (last.state === now.state && last.temp === now.temp)) return;
-    this._past = [...this._past.filter((s) => s.t > now.t - COVER_DAYS * 86400e3), now];
+  private _note(s: HassState & { last_changed?: string }) {
+    const now = Date.now(), [sky] = readSky([{ state: s.state, last_changed: now / 1000, attributes: s.attributes }], s.attributes?.temperature_unit);
+    if (sky) this._past = noted(this._past, sky.state, sky.temp, Date.parse(s.last_changed ?? ''), now);
   }
 
   private get _coverMoves() { return this._cover.snow !== this._coverGoal.snow || this._cover.wet !== this._coverGoal.wet; }

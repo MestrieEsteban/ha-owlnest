@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { coverOf, readSky, settled, weather } from './cover.mjs';
+import { noted, coverOf, readSky, settled, weather } from './cover.mjs';
 
 const H = 3600e3, T0 = Date.UTC(2026, 11, 20);
 /** [heures depuis le début, état, température] */
@@ -43,4 +43,18 @@ test('les relevés de Home Assistant, formes courte et longue, en °F aussi', ()
   const long = readSky([{ state: 'rainy', last_changed: '2026-12-20T10:00:00Z', attributes: { temperature: 4 } }], '°C');
   assert.deepEqual(long, [{ t: Date.UTC(2026, 11, 20, 10), state: 'rainy', temp: 4 }]);
   assert.deepEqual(readSky(null, '°C'), []);
+});
+
+test('une tablette qui se réveille apprend depuis quand il neige', () => {
+  const H = 3600e3, past = [{ t: 0, state: 'cloudy', temp: 0 }, { t: 9 * H, state: 'cloudy', temp: -1 }], now = 10 * H;
+  // Il neige depuis trois heures : le relevé de l'heure d'avant ne tient plus.
+  const known = noted(past, 'snowy', -1, 7 * H, now);
+  assert.deepEqual(known.map((s) => [s.t / H, s.state]), [[0, 'cloudy'], [7, 'snowy']]);
+  assert.equal(coverOf(known, now).snow, 1);
+  // Sans date, ou avec une horloge en avance : à partir de maintenant.
+  for (const since of [NaN, 12 * H]) assert.equal(noted(past, 'snowy', -1, since, now)[2].t, now);
+  // Le même temps qui se réchauffe, c'est maintenant ; rien de neuf, rien à noter.
+  assert.equal(noted(past, 'cloudy', 2, 0, now)[2].t, now);
+  assert.equal(noted(past, 'cloudy', -1, 0, now), past);
+  assert.deepEqual(noted([], 'snowy', 0, 0, now), []);
 });
