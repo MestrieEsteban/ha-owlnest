@@ -34,9 +34,10 @@ import { findLeaves, proposeParts, replaceParts } from './import/sh3d-parts';
 import { setLang, getLang, langFromLocale, t, type StringKey } from './i18n';
 import { demoModelUrl, isPlaceholder, seedDemoAnchors, type DemoAnchorId } from './demo';
 import { openEntityPicker } from './entities/picker';
-import { cachedRegistry, loadRegistry, areaOf, deviceOf, displayName, isTechnical } from './entities/registry';
+import { invalidateRegistry, cachedRegistry, loadRegistry, areaOf, deviceOf, displayName, isTechnical } from './entities/registry';
 import { formatSensor, haPrecision } from './entities/format';
 import { deviceTint } from './ui/device-tint';
+import { knownHome } from './plan/known-home';
 import { matchRooms, placeable, spreadPoints, onePerDevice, normalizeName } from './plan/auto-place';
 import { publishHass } from './entities/live';
 import {
@@ -1012,6 +1013,12 @@ export class Ha3dFloorplan extends HTMLElement {
       house: {
         get: () => (fromDemo ? null : this._planDoc()) ?? emptyPlan(),
         hass: () => this._hass as unknown as AiHass | null,
+        known: async () => {
+          const hass = this._hass;
+          // Une pièce ajoutée à l'instant dans Home Assistant compte aussi.
+          invalidateRegistry();
+          return hass ? knownHome(await loadRegistry(hass), hass) : { areas: [], lights: [] };
+        },
         replay: () => this._playConstruction(),
         begin: () => { stopPreview(); kept = { scene: this._scene, floor: this._activeFloor, demo: fromDemo }; },
         show: (plan, build) => {

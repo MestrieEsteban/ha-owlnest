@@ -35,6 +35,7 @@ import {
 import { furnishRoom, furnishFloor, itemsIn, roomTypes } from './furnish';
 import { Magic, magicCover } from './magic-ui';
 import type { AiHass } from '../ai/home-ai';
+import type { KnownHome } from './known-home';
 import {
   ROOM_TYPES, FLOOR_COLORS, WALL_COLORS, DOOR_COLORS, FRAME_COLORS, FLOOR_MATERIALS, type RoomType,
 } from './rooms';
@@ -131,6 +132,8 @@ export interface PlanHouseApi {
   /** Rejoue la construction de la maison actuelle. */
   replay: () => void;
   hass: () => AiHass | null;
+  /** Les pièces et les lampes que Home Assistant connaît. */
+  known: () => Promise<KnownHome>;
 }
 
 export interface PlanFloorsApi {
@@ -2505,6 +2508,7 @@ export class PlanEditor {
     this.magic = new Magic({
       root: this.root,
       hass: house.hass,
+      known: house.known,
       current: () => clone(house.get()),
       show: (plan, build) => {
         // La maison en grand pendant qu'elle se construit et qu'on l'ajuste.

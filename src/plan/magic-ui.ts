@@ -12,6 +12,9 @@
  *   - pour une phrase, l'architecte d'Owlnest (`describe.ts` comprend,
  *     `arrange.ts` dessine), sur place, sans IA ni réseau.
  *
+ * Et sans rien dire du tout : Home Assistant connaît déjà les pièces, leurs
+ * étages et leurs lampes (`known-home.ts`).
+ *
  * Rien n'est perdu tant qu'on n'a pas dit « je la garde » : la maison d'avant
  * revient telle quelle.
  */
@@ -26,7 +29,8 @@ import { planFromBrief, briefFromPlan, type BriefReport } from './brief';
 import { BriefError, readBrief, type HomeBrief } from './brief-read';
 import { furnishHouse } from './furnish';
 import { readWords, type HomeWish, type Understood } from './describe';
-import { arrange, type NameOf } from './arrange';
+import { arrangeAnyway, type NameOf } from './arrange';
+import { adoptNames, areaType, placeLights, wishFromAreas, type KnownHome, type Lit } from './known-home';
 import { ROOM_TYPES, type RoomType } from './rooms';
 import { floorViews, withFloorDoc } from './floors';
 import { faces } from './graph';
@@ -45,6 +49,8 @@ export interface MagicOptions {
   hass: () => AiHass | null;
   /** Toute la maison, étages compris. */
   current: () => PlanDoc;
+  /** Les pièces et les lampes que Home Assistant connaît. */
+  known?: () => Promise<KnownHome>;
   /** Montre cette maison, sans rien enregistrer ; `build` : en train de se construire. */
   show: (plan: PlanDoc, build: boolean) => void;
   /** Remet la maison d'avant, la feuille restant ouverte. */
@@ -59,7 +65,13 @@ export interface MagicOptions {
 interface Draft { brief: HomeBrief; aspect: number; square: boolean; unit?: number; base?: PlanDoc }
 
 /** Une maison dessinée ici, d'après une phrase : de quoi en montrer une autre, ou la corriger. */
-interface Own { wish: HomeWish; idea: number; ideas: number; missed: string[]; placed: boolean }
+interface Own {
+  wish: HomeWish; idea: number; ideas: number; missed: string[]; placed: boolean;
+  /** Partie des pièces de Home Assistant. */
+  areas: boolean;
+  /** Il a fallu voir plus grand que demandé. */
+  bigger: boolean;
+}
 
 const PROVIDERS: { name: string; domain: string; key?: string; price: StringKey }[] = [
   { name: 'Google Gemini', domain: 'google_generative_ai_conversation', key: 'https://aistudio.google.com/apikey', price: 'magicFree' },
@@ -136,6 +148,10 @@ export class Magic {
   /** Dessinée ici, sans IA. */
   private own: Own | null = null;
   private furnished = true;
+  /** Ce que Home Assistant connaît, une fois lu ; et les lampes qu'on a su placer. */
+  private known: KnownHome | null = null;
+  private lit = true;
+  private lamps: Lit | null = null;
   private keepPhoto = true;
   /** La maison d'avant : son apparence sert à la nouvelle, et c'est elle qu'on modifie. */
   private readonly before: PlanDoc;
@@ -173,6 +189,13 @@ export class Magic {
     this.cleanup = () => { css.remove(); this.veil.remove(); };
     window.addEventListener('paste', this.onPaste);
     this.ask();
+    if (mode === 'create') {
+      void opts.known?.().then((home) => {
+        this.known = home;
+        // La tuile « mes pièces » arrive sans déranger ce qui est déjà écrit.
+        if (this.asking && !this.photo && this.areas().length) this.ask();
+      }).catch(() => { /* sans elles, il reste la photo et la phrase */ });
+    }
   }
 
   private cleanup: () => void;
@@ -294,7 +317,14 @@ export class Magic {
       more.style.marginTop = '10px';
       status.append(more);
     }
-    if (!change) box.append(this.dropZone());
+    if (!change) {
+      const zone = this.dropZone(), mine = this.photo ? null : this.areasTile();
+      if (mine) {
+        const both = el('div', 'display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;');
+        both.append(mine, zone);
+        box.append(both);
+      } else box.append(zone);
+    }
     const heard = el('div', 'display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;');
     const local = !change && !this.photo;
     const words = this.area(this.words, t(change ? 'magicEditPh' : this.photo ? 'magicDetailPh' : 'magicWordsPh'), this.photo ? 2 : 3, (v) => { this.words = v; if (local) this.hear(heard); });
@@ -332,6 +362,33 @@ export class Magic {
     const pill = (text: string, css: string) => row.append(el('span', `padding:5px 10px;border-radius:999px;font-size:12.5px;font-weight:600;${css}`, text));
     for (const text of told(u.wish)) pill(text, 'background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.4);color:#e0f2fe;');
     for (const text of u.missed.slice(0, 4)) pill(text, `border:1px dashed ${C.line};color:${C.muted};text-decoration:line-through;`);
+  }
+
+  /** Les pièces de Home Assistant qu'on sait dessiner. */
+  private areas() {
+    return this.known?.areas.filter((a) => areaType(a.name)) ?? [];
+  }
+
+  /** « Partir de mes pièces » : rien à montrer ni à raconter. */
+  private areasTile(): HTMLElement | null {
+    const rooms = this.areas();
+    if (rooms.length < 3) return null;
+    const b = el('button', `display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:20px 14px;border-radius:16px;border:1px solid rgba(56,189,248,0.55);background:linear-gradient(160deg,rgba(14,165,233,0.28),rgba(37,99,235,0.18));color:${C.text};font-family:${FONT};cursor:pointer;`);
+    b.dataset.magicAreas = '';
+    const round = el('div', 'display:flex;align-items:center;justify-content:center;width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,0.14);color:#fff;margin-bottom:4px;');
+    round.append(icon('home', 26));
+    const some = rooms.slice(0, 3).map((a) => a.name).join(', ');
+    b.append(round, el('div', 'font-size:15px;font-weight:700;color:#fff;', t('magicAreas')),
+      this.note(rooms.length > 3 ? t(rooms.length === 4 ? 'magicAreasOne' : 'magicAreasMore').replace('{rooms}', some).replace('{n}', String(rooms.length - 3)) : some, '#bae6fd'));
+    b.addEventListener('click', () => this.fromHome());
+    return b;
+  }
+
+  /** Dessine la maison avec les pièces de Home Assistant ; ce qui est déjà écrit la précise (« 90 m² »). */
+  private fromHome() {
+    const { wish, skipped } = wishFromAreas(this.known?.areas ?? []);
+    const u = this.words.trim() ? readWords(this.words, wish) : null;
+    this.draw({ wish: u?.found ? u.wish : wish, found: true, missed: [...skipped, ...(u?.missed ?? [])], placed: u?.placed ?? false }, 0, true);
   }
 
   private dropZone(): HTMLElement {
@@ -408,11 +465,11 @@ export class Magic {
   }
 
   /** Dessine ici, sans IA, ce qu'une phrase demande. */
-  private draw(u: Understood, idea = 0) {
+  private draw(u: Understood, idea = 0, areas = false) {
     let made;
-    try { made = arrange(u.wish, nameOf, idea); } catch { this.ask(t('magicCantFit'), true); return; }
+    try { made = arrangeAnyway(u.wish, nameOf, idea); } catch { this.ask(t('magicCantFit'), true); return; }
     const first = !this.plan;
-    this.own = { wish: made.wish, idea, ideas: made.ideas, missed: u.missed, placed: u.placed };
+    this.own = { wish: made.wish, idea, ideas: made.ideas, missed: [...u.missed, ...made.dropped], placed: u.placed, areas, bigger: made.bigger };
     this.draft = { brief: readBrief(made.brief), aspect: 1, square: false };
     this.build(first);
   }
@@ -421,7 +478,7 @@ export class Magic {
   private correct(words: string) {
     if (!words.trim()) return;
     const u = this.own && readWords(words, this.own.wish, Math.round(this.report?.area ?? 0));
-    if (u && u.found && !(u.placed && this.reader())) this.draw(u);
+    if (u && u.found && !(u.placed && this.reader())) this.draw(u, 0, this.own!.areas);
     else void this.read(words);
   }
 
@@ -587,7 +644,11 @@ export class Magic {
       }
     }
     const lived = fresh || floorViews(d.base!).some((v) => (v.doc.items ?? []).length > 0);
+    // « Chambre 2 » porte le nom que Home Assistant lui donne, avant d'être meublée d'après lui.
+    if (fresh && this.known) plan = adoptNames(plan, this.known.areas);
     if (this.furnished && lived) plan = furnishHouse(plan, made.wanted);
+    this.lamps = fresh && this.known?.lights.length ? placeLights(plan, this.known) : null;
+    if (this.lamps && this.lit) plan = this.lamps.plan;
     if (this.photo && this.keepPhoto && !d.base) plan = this.underlay(plan, made.image, d.square);
     this.plan = plan;
     this.report = made.report;
@@ -656,16 +717,23 @@ export class Magic {
       box.append(row);
     }
     const own = this.own;
-    const notes = own ? [
-      own.missed.length ? t('magicMissed').replace('{what}', own.missed.slice(0, 5).join(', ')) : '',
-      own.placed ? t('magicPlaced') : '',
-    ].filter(Boolean).join(' ') : r.notes;
+    const lost = this.lit ? this.lamps?.left ?? [] : [];
+    const notes = [
+      ...(own ? [
+        own.areas ? t('magicFromAreas') : '',
+        own.bigger ? t('magicBigger') : '',
+        own.missed.length ? t('magicMissed').replace('{what}', own.missed.slice(0, 5).join(', ')) : '',
+        own.placed ? t('magicPlaced') : '',
+      ] : [r.notes ?? '']),
+      // Au-delà de quelques-unes, c'est que les lampes ne sont pas rangées par pièce : la liste n'apprendrait rien.
+      lost.length && lost.length < 6 ? t('magicLightsLeft').replace('{what}', lost.map((l) => l.name).join(', ')) : '',
+    ].filter(Boolean).join(' ');
     if (notes && !small) {
       const said = this.note(notes);
       said.style.cssText += ';padding:0 0 0 10px;border-left:2px solid rgba(56,189,248,0.6);margin-bottom:14px;';
       box.append(said);
     }
-    const another = () => this.draw({ wish: own!.wish, found: true, missed: own!.missed, placed: own!.placed }, (own!.idea + 1) % own!.ideas);
+    const another = () => this.draw({ wish: own!.wish, found: true, missed: own!.missed, placed: own!.placed }, (own!.idea + 1) % own!.ideas, own!.areas);
     if (own && own.ideas > 1 && !small) {
       const b = this.button(t('magicAnother'), another, 'soft', 'shuffle');
       b.dataset.magicAnother = '';
@@ -690,6 +758,7 @@ export class Magic {
     if (this.mode === 'create' && !small) {
       const toggles = el('div', 'display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;');
       toggles.append(this.toggle(t('magicFurnished'), this.furnished, (v) => { this.furnished = v; this.build(false); }));
+      if (this.lamps?.placed) toggles.append(this.toggle(t('magicLights').replace('{n}', String(this.lamps.placed)), this.lit, (v) => { this.lit = v; this.build(false); }));
       if (this.photo && !this.draft?.base) toggles.append(this.toggle(t('magicKeepPhoto'), this.keepPhoto, (v) => { this.keepPhoto = v; this.build(false); }));
       box.append(toggles);
     }
@@ -720,6 +789,7 @@ export class Magic {
       this.plan = null;
       this.draft = null;
       this.own = null;
+      this.lamps = null;
       this.ask();
     }));
     box.append(end);

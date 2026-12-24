@@ -963,6 +963,34 @@ export function itemsIn(doc: PlanDoc, room: string): PlanItem[] {
   return f ? (doc.items ?? []).filter((it) => smallest(doc, it, all) === f) : [];
 }
 
+/** La place que prend un meuble posé ; rien pour un tapis. */
+function bulk(doc: PlanDoc, it: PlanItem): Block | null {
+  const [w, d, h] = it.size ?? SIZES[it.model] ?? [0.6, 0.6, 0.6], c = catalogItem(it.model), k = it.size ? 1 : it.scale ?? 1;
+  if (h * k < 0.05) return null;
+  const lo = it.elevation ?? (c?.ceiling ? Math.max(0, doc.wallHeight - h * k) : c?.wall ?? 0), a = (it.rotation * Math.PI) / 180;
+  return block(rect(it, { x: Math.cos(a), y: Math.sin(a) }, w * k, d * k), lo, lo + h * k);
+}
+
+/** Un objet de plus dans une pièce déjà meublée : contre un mur, sans gêner le passage. */
+export function placeOne(doc: PlanDoc, room: string, model: string, below?: PlanDoc): PlanItem | null {
+  const all = faces(doc), info = doc.rooms.find((r) => r.id === room), face = info && smallest(doc, info.seed, all);
+  if (!face) return null;
+  const space = new Space(doc, face, below), up = catalogItem(model)?.wall, { w, d } = dims(model);
+  const bodies = itemsIn(doc, room).flatMap((it) => bulk(doc, it) ?? []);
+  space.solid.push(...bodies);
+  const step: Step = {
+    kind: 'other', weight: 1, cost: up === undefined ? inCorner : alongWall,
+    make: [() => ({ parts: [{ m: model, x: 0, y: d / 2, ...(up !== undefined ? { up } : {}) }], clear: [], x0: -w / 2, x1: w / 2, rank: 0 })],
+  };
+  const low = bodies.filter((b) => b.lo < 1);
+  for (const s of spotsOf(step, space).sort((a, b) => a.cost - b.cost).slice(0, 60)) {
+    if (up === undefined && !space.walkable([...low, bodyOf(s.f, s.g.parts[0])], [])) continue;
+    const c = at(s.f, 0, d / 2);
+    return { id: newId('i'), model, x: round3(c.x), y: round3(c.y), rotation: degrees(s.f.rot) };
+  }
+  return null;
+}
+
 /**
  * De quoi meubler une pièce, en tenant compte de ce qui s'y trouve déjà. Les
  * meubles rendus sont à ajouter au plan.
@@ -973,12 +1001,7 @@ export function furnishRoom(doc: PlanDoc, room: string, opts: FurnishOptions = {
   if (!info || !face) return [];
   const space = new Space(doc, face, opts.below);
   const already = itemsIn(doc, room), have = new Set(already.map((it) => kindOf(it.model)));
-  for (const it of already) {
-    const [w, d, h] = it.size ?? SIZES[it.model] ?? [0.6, 0.6, 0.6], c = catalogItem(it.model), k = it.size ? 1 : it.scale ?? 1;
-    if (h * k < 0.05) continue;
-    const lo = it.elevation ?? (c?.ceiling ? Math.max(0, doc.wallHeight - h * k) : c?.wall ?? 0), a = (it.rotation * Math.PI) / 180;
-    space.solid.push(block(rect(it, { x: Math.cos(a), y: Math.sin(a) }, w * k, d * k), lo, lo + h * k));
-  }
+  space.solid.push(...already.flatMap((it) => bulk(doc, it) ?? []));
   const type = roomTypeOf(info.name);
   const rooms = doc.rooms.filter((r) => roomTypeOf(r.name) === 'bedroom').map((r) => ({ id: r.id, a: smallest(doc, r.seed, all)?.area ?? 0 })).sort((a, b) => b.a - a.a);
   const ctx: Context = {

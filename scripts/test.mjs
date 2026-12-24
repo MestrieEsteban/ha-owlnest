@@ -79,6 +79,7 @@ const ENTRIES = [
   'src/plan/brief.ts',
   'src/plan/describe.ts',
   'src/plan/arrange.ts',
+  'src/plan/known-home.ts',
   'src/plan/roof.ts',
   'src/plan/stairs.ts',
   'src/plan/house.ts',

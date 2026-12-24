@@ -66,6 +66,8 @@ const GROWS: Record<RoomType, number> = {
 };
 /** En dessous, on ne loge plus ce qui fait la pièce : un lit, une douche, un plan de travail. */
 const LEAST: Partial<Record<RoomType, number>> = { living: 14, kitchen: 5, bedroom: 8.5, bathroom: 3.6, toilet: 1.5, office: 6, dining: 8 };
+/** Plus à l'étroit que ça, la surface demandée est une erreur. */
+const CRAMPED = 0.7;
 /** Les petites pièces sans fenêtre obligée : contre l'entrée ou le couloir. */
 const WET: RoomType[] = ['bathroom', 'toilet', 'laundry', 'storage'];
 
@@ -160,8 +162,8 @@ interface Need {
 }
 
 const steps = (from: number, to: number, by: number) => Array.from({ length: Math.round((to - from) / by) + 1 }, (_, i) => Math.round((from + i * by) * 100) / 100);
-/** Deux pièces de même sorte et de même taille se valent : inutile d'essayer les deux. */
-const tag = (r: Room) => `${r.type}${Math.round(r.want * 10)}${r.name ?? ''}`;
+/** Deux pièces de même sorte et de même taille se valent, quel que soit leur nom : inutile d'essayer les deux. */
+const tag = (r: Room) => `${r.type}${Math.round(r.want * 10)}`;
 const byArea = (a: Room, b: Room) => a.want - b.want;
 
 /** Toutes les façons de répartir des pièces entre `n` places, sans les doublons. */
@@ -234,23 +236,37 @@ function arrangeLevel(need: Need): Level[] {
   // Sans couloir, seule la pièce contre l'entrée a une porte.
   const usable = bands.filter((b) => !b.ways.some((way, side) => way === 0 && (side ? b.right : b.left).length > 1 && (on || side)));
 
-  const depths = on ? [on.d1] : steps(2.7, frame ? Math.max(4.9, frame.d - 2.6) : 4.9, 0.2);
-  for (const d1 of depths) {
-    for (const dB of on ? [on.d - on.d1] : frame ? [Math.round((frame.d - d1) * 100) / 100] : steps(1.7, 4.7, 0.2)) {
-      if (!on && dB < (stairs?.d ?? 1.7)) continue;
-      for (const b of usable) {
-        const corridor = b.ways.some((w) => w > 0);
-        if (corridor && dB - CORRIDOR < (b.ways.includes(3) ? NOOK + 0.3 : 1.6)) continue;
-        const w = on?.w ?? frame?.w ?? (need.area ?? total + (corridor ? 4 : 0)) / (d1 + dB);
-        if (w < 3 || w > 26) continue;
-        const lv = compose(b, hallRoom, d1, dB, w, stairs?.w ?? 0, on);
-        if (!lv) continue;
-        lv.score = judge(lv, need, living, kitchen, total);
-        const old = best.get(lv.key);
-        if (!old || lv.score < old.score) best.set(lv.key, lv);
+  /** Essaie ces répartitions à toutes les profondeurs, de `by` en `by` mètres. */
+  const search = (list: Bands[], by: number): Map<Bands, number> => {
+    const notes = new Map<Bands, number>();
+    for (const d1 of on ? [on.d1] : steps(2.7, frame ? Math.max(4.9, frame.d - 2.6) : 4.9, by)) {
+      for (const dB of on ? [on.d - on.d1] : frame ? [Math.round((frame.d - d1) * 100) / 100] : steps(1.7, 4.7, by)) {
+        if (!on && dB < (stairs?.d ?? 1.7)) continue;
+        for (const b of list) {
+          const corridor = b.ways.some((w) => w > 0);
+          if (corridor && dB - CORRIDOR < (b.ways.includes(3) ? NOOK + 0.3 : 1.6)) continue;
+          const w = on?.w ?? frame?.w ?? (need.area ?? total + (corridor ? 4 : 0)) / (d1 + dB);
+          if (w < 3 || w > 26) continue;
+          const lv = compose(b, hallRoom, d1, dB, w, stairs?.w ?? 0, on);
+          if (!lv) continue;
+          lv.score = judge(lv, need, living, kitchen, total);
+          if (lv.score < (notes.get(b) ?? Infinity)) notes.set(b, lv.score);
+          const old = best.get(lv.key);
+          if (!old || lv.score < old.score) best.set(lv.key, lv);
+        }
       }
     }
+    return notes;
+  };
+  // Une grande maison a des milliers de répartitions : un premier tour à grands
+  // pas, et on ne peaufine que les meilleures.
+  let list = usable;
+  if (!on && list.length > 250) {
+    const notes = search(list, 0.6);
+    list = [...notes].sort((a, b) => a[1] - b[1]).slice(0, 60).map(([b]) => b);
+    best.clear();
   }
+  search(list, 0.2);
   return [...best.values()].sort((a, b) => a.score - b.score);
 }
 
@@ -305,8 +321,7 @@ function compose(b: Bands, hallRoom: Room, d1: number, dB: number, width: number
   put.push({ room: hallRoom, ...hall });
   let x = 0;
   for (const r of b.head) { const xx = x + (r.want / d1) * (w / headNeed); put.push({ room: r, x0: x, y0: 0, x1: xx, y1: d1 }); x = xx; }
-  const called = (r: Room) => r.type + (r.name ?? '');
-  const key = [b.head, b.left, b.right].map((l) => l.map((c) => (Array.isArray(c) ? c.map(called).join('/') : called(c))).join('+')).join('|') + b.ways.map((way) => (way === 3 ? 'n' : way ? 'c' : '')).join('');
+  const key = [b.head, b.left, b.right].map((l) => l.map((c) => (Array.isArray(c) ? c.map(tag).join('/') : tag(c))).join('+')).join('|') + b.ways.map((way) => (way === 3 ? 'n' : way ? 'c' : '')).join('');
   return { put, w, d1, d, hall, corridors, score: 0, key };
 }
 
@@ -354,6 +369,8 @@ export interface Arranged {
   ideas: number;
   /** La demande complétée : c'est elle qu'une correction modifie. */
   wish: HomeWish;
+  /** La pièce la plus à l'étroit, par rapport au minimum vital : 1 et plus, tout va bien. */
+  room: number;
 }
 
 /** Le nom d'une pièce, d'après sa sorte ; numéroté s'il y en a plusieurs. */
@@ -458,16 +475,21 @@ export function arrange(asked: HomeWish, nameOf: NameOf, idea = 0): Arranged {
       if (l && contact(l, h) >= DOOR) openings.push({ type: 'passage', at: [cm((Math.max(l.x0, h.x0) + Math.min(l.x1, h.x1)) / 2), cm(lv.d1)], between: [entry, names.get(l.room)] });
       if (l && kit && open && contact(l, kit) > 0.5) openings.push({ type: 'open', between: [names.get(l.room), names.get(kit.room)] });
       if (l && eat && contact(l, eat) > 0.5) openings.push({ type: 'open', between: [names.get(l.room), names.get(eat.room)] });
-      // Dehors : la terrasse devant le salon, le garage contre la cuisine.
-      for (const r of side) {
-        if (r.type === 'terrace') {
-          const wide = l ? l.x1 - l.x0 : lv.w, balcony = /balcon|loggia/i.test(r.name ?? '') || (!!wish.flat && !r.fixed);
-          rooms.push({ name: label(r), type: 'terrace', box: box({ x0: 0, y0: -(r.fixed ? Math.max(1, Math.min(5, r.want / wide)) : balcony ? 1.4 : 2.8), x1: wide, y1: 0 }) });
-        } else {
-          const wide = r.want > 26 ? 5.6 : 3.3, deep = Math.max(5, Math.min(7, r.want / wide));
-          rooms.push({ name: label(r), type: 'garage', box: box({ x0: -wide, y0: lv.d - deep, x1: 0, y1: lv.d }) });
-        }
-      }
+      // Dehors : la terrasse devant le salon, une deuxième à côté ; le garage contre la cuisine.
+      const terraces = side.filter((r) => r.type === 'terrace'), garages = side.filter((r) => r.type === 'garage');
+      const bay = l && lv.w - l.x1 > 2 ? l.x1 : terraces.length > 1 ? cm(lv.w / 2) : lv.w;
+      terraces.slice(0, bay < lv.w ? 2 : 1).forEach((r, i) => {
+        const x0 = i ? bay : 0, x1 = i ? lv.w : bay, wide = x1 - x0;
+        const balcony = /balcon|loggia/i.test(r.name ?? '') || (!!wish.flat && !r.fixed);
+        rooms.push({ name: label(r), type: 'terrace', box: box({ x0, y0: -(r.fixed ? Math.max(1, Math.min(5, r.want / wide)) : balcony ? 1.4 : 2.8), x1, y1: 0 }) });
+      });
+      let edge = lv.d;
+      garages.slice(0, 2).forEach((r, i) => {
+        const wide = r.want > 26 ? 5.6 : 3.3, deep = Math.max(5, Math.min(7, r.want / wide));
+        if (i && edge < 3) return;
+        rooms.push({ name: label(r), type: 'garage', box: box({ x0: -wide, y0: edge - deep, x1: 0, y1: edge }) });
+        edge -= deep;
+      });
     }
     const st = spiral ? { at: [cm(h.x0 + 0.95), cm(h.y1 - 0.95)], shape: 'spiral', rotation: 90, width: 0.8 }
       : { at: [cm(h.x0 + 0.1 + STAIR.w / 2), cm(h.y1 - 0.1 - STAIR.d / 2)], shape: 'u', rotation: 90 };
@@ -487,7 +509,42 @@ export function arrange(asked: HomeWish, nameOf: NameOf, idea = 0): Arranged {
     out.unshift({ name: nameOf('basement'), level: -1, rooms, openings: [] });
   }
   if (mirror) for (const f of out) flip(f, first.w);
-  return { brief: { units: 'm', floors: out }, ideas: count * 2, wish };
+  // Une pièce dont la personne a donné la taille n'est pas trop petite : elle est comme ça.
+  const room = Math.min(...levels.flatMap((lv) => lv.put.filter((p) => !p.room.fixed && LEAST[p.room.type]).map((p) => areaOf(p) / LEAST[p.room.type]!)));
+  return { brief: { units: 'm', floors: out }, ideas: count * 2, wish, room };
+}
+
+/** Ce qu'on laisse de côté en premier quand tout ne tient pas. */
+const SPARE: RoomType[] = ['storage', 'laundry', 'toilet', 'office', 'dining', 'garage', 'terrace', 'bathroom', 'bedroom'];
+
+/**
+ * Comme `arrange`, sans jamais abandonner : une surface trop petite pour ce qui
+ * est demandé est d'abord oubliée, puis les pièces les moins importantes.
+ */
+export function arrangeAnyway(asked: HomeWish, nameOf: NameOf, idea = 0): Arranged & { bigger: boolean; dropped: string[] } {
+  let wish = asked, bigger = false;
+  const dropped: string[] = [];
+  for (;;) {
+    const bound = wish.area !== undefined || !!wish.size;
+    try {
+      const made = arrange(wish, nameOf, idea);
+      if (bound && made.room < CRAMPED) throw new Error('cramped');
+      return { ...made, bigger, dropped };
+    } catch (err) {
+      if (bound) {
+        const { area: _a, size: _s, ...rest } = wish;
+        wish = rest;
+        bigger = true;
+        continue;
+      }
+      const rooms = complete(wish).rooms, type = SPARE.find((k) => rooms.filter((r) => r.type === k).length > (k === 'bathroom' || k === 'bedroom' ? 1 : 0));
+      if (!type || dropped.length > 12) throw err;
+      const last = rooms.map((r) => r.type).lastIndexOf(type), out = rooms[last];
+      dropped.push(out.name ?? nameOf(type));
+      const none = rooms.filter((r) => r.type === type).length === 1;
+      wish = { ...wish, bedrooms: undefined, rooms: rooms.filter((_, i) => i !== last), ...(none ? { without: [...(wish.without ?? []), type] } : {}) };
+    }
+  }
 }
 
 /** Le même logement vu dans un miroir, gauche et droite échangées. */
