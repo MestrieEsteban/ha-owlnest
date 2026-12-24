@@ -30,6 +30,8 @@ export interface TourAction {
   done?: Text;
 }
 
+export interface TourChoice { icon: string; label: Text; run: () => void }
+
 export interface TourStep {
   /** Pour y aller directement (`open`). */
   id?: string;
@@ -48,8 +50,8 @@ export interface TourStep {
   doneOn?: TourEvent;
   /** Accueil et conclusion, au centre de l'écran. */
   center?: boolean;
-  /** À essayer sur place, sans quitter l'étape. */
-  choices?: { icon: string; label: Text; run: () => void }[];
+  /** À essayer sur place, sans quitter l'étape ; une fonction quand il faut d'abord voir la maison. */
+  choices?: TourChoice[] | (() => TourChoice[]);
   /** À la place de « Suivant ». */
   actions?: TourAction[];
   /** L'étape où mène le geste attendu, sans attendre « Suivant ». */
@@ -113,6 +115,8 @@ const STYLE = `
   #tourBackdrop { position: absolute; inset: 0; z-index: 999; background: rgba(5, 8, 12, 0.55); transition: opacity 0.25s; }
   #tourBackdrop.hidden { opacity: 0; pointer-events: none; }
   #tourAgain { position: absolute; left: 16px; bottom: 16px; z-index: 998; }
+  /* Un mode de la carte est ouvert, avec sa barre en bas : la visite lui laisse la place. */
+  :has(> ha-3d-floorplan .ow-mode) > #tour, :has(> ha-3d-floorplan .ow-mode) > #tourAgain { opacity: 0; pointer-events: none; }
   .tour-focus { outline: 3px solid var(--accent) !important; outline-offset: 4px; border-radius: 10px; animation: tour-pulse 1.4s ease-in-out infinite; }
   @keyframes tour-pulse { 50% { outline-color: rgba(108, 99, 255, 0.15); } }
   @keyframes tour-ready { 50% { box-shadow: 0 0 0 6px rgba(108, 99, 255, 0.25); } }
@@ -161,8 +165,10 @@ export class Tour {
     window.addEventListener('resize', () => this.place(true));
   }
 
-  start() {
+  /** `aside` : la visite reste à portée, sans s'imposer. */
+  start(aside = false) {
     this.go(0);
+    if (aside) this.close();
   }
 
   /** Va droit à une étape. */
@@ -213,7 +219,7 @@ export class Tour {
     const ui = UI[this.lang];
     const L = this.lang;
     // L'accueil, la conclusion et ce qui suit la création ne comptent pas dans la progression.
-    const counted = this.steps.filter((q) => !q.center && !q.jump);
+    const counted = this.steps.filter((q) => !q.center && !q.jump), offered = typeof step.choices === 'function' ? step.choices() : step.choices ?? [];
     this.box.classList.toggle('center', !!step.center);
     this.backdrop.classList.toggle('hidden', !step.center);
 
@@ -234,7 +240,7 @@ export class Tour {
             ? `<div class="done"><span class="mdi mdi-check-circle"></span><p>${step.success[L]}</p></div>`
             : `<div class="task"><span class="mdi mdi-gesture-tap"></span><p>${step.text[L]}</p></div>`)
         : `<p>${step.text[L]}</p>`;
-      const choices = (step.choices ?? []).map((c, i) => `<button type="button" data-choice="${i}"><span class="mdi ${c.icon}"></span>${c.label[L]}</button>`).join('');
+      const choices = offered.map((c, i) => `<button type="button" data-choice="${i}"><span class="mdi ${c.icon}"></span>${c.label[L]}</button>`).join('');
       const forward = actions
         ? `<button type="button" class="link" data-act="quit">${ui.later}</button>${actions}`
         : step.jump ? ''
@@ -257,7 +263,7 @@ export class Tour {
     this.box.querySelectorAll<HTMLElement>('[data-act]').forEach((el) => el.addEventListener('click', () => this.act(el.dataset.act)));
     this.box.querySelectorAll<HTMLElement>('[data-choice]').forEach((el) => {
       el.addEventListener('click', () => {
-        step.choices![Number(el.dataset.choice)].run();
+        offered[Number(el.dataset.choice)].run();
         this.box.querySelectorAll('[data-choice]').forEach((o) => o.classList.toggle('on', o === el));
       });
     });

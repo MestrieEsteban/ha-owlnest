@@ -26,6 +26,8 @@ import { add, mul, norm, perp, pointInPolygon, sub, type Pt } from '../src/plan/
 import { leafName } from '../src/plan/build';
 import { buildHouse } from '../src/plan/house';
 import type { PlanDoc } from '../src/plan/types';
+import { inSeason } from '../src/season/christmas';
+import { nextSun, outside } from './life';
 
 export type DemoLang = 'fr' | 'en';
 
@@ -76,6 +78,51 @@ const DEVICES: Record<string, [room: RoomKey, en: string, fr: string, icon: stri
   'sensor.bedroom_temperature': ['bedroom1', 'Bedroom temperature', 'Température de la chambre', 'mdi:thermometer', '19.2', { unit_of_measurement: '°C', device_class: 'temperature', state_class: 'measurement' }],
   'climate.bedroom': ['bedroom1', 'Bedroom heating', 'Chauffage de la chambre', 'mdi:radiator', 'heat', { hvac_modes: ['off', 'heat'], hvac_action: 'heating', current_temperature: 19.2, temperature: 20.5, min_temp: 7, max_temp: 30 }],
   'binary_sensor.front_door': ['entrance', 'Front door', 'Porte d’entrée', 'mdi:door', 'off', { device_class: 'door' }],
+  'binary_sensor.entrance_motion': ['entrance', 'Entrance motion', 'Mouvement entrée', 'mdi:motion-sensor', 'off', { device_class: 'motion' }],
+  // Entrouverte : s'il se met à pleuvoir, la carte le dira.
+  'binary_sensor.office_window': ['office', 'Office window', 'Fenêtre du bureau', 'mdi:window-open-variant', 'on', { device_class: 'window' }],
+  'binary_sensor.bedroom_window': ['bedroom1', 'Bedroom window', 'Fenêtre de la chambre', 'mdi:window-closed-variant', 'off', { device_class: 'window' }],
+};
+
+const TEMP = ['temperature', '°C'], DAMP = ['humidity', '%'], AIR = ['carbon_dioxide', 'ppm'], WATTS = ['power', 'W'];
+
+/** Ce que la maison mesure sans le montrer : les vues de chaleur, d'air et d'énergie s'en servent. `device` : leur appareil. */
+const SENSORS: Record<string, [room: RoomKey, en: string, fr: string, kind: string[], device: string]> = {
+  'sensor.living_humidity': ['living', 'Living room humidity', 'Humidité du salon', DAMP, 'air_living'],
+  'sensor.living_co2': ['living', 'Living room air', 'Air du salon', AIR, 'air_living'],
+  'sensor.kitchen_temperature': ['kitchen', 'Kitchen temperature', 'Température de la cuisine', TEMP, 'air_kitchen'],
+  'sensor.kitchen_humidity': ['kitchen', 'Kitchen humidity', 'Humidité de la cuisine', DAMP, 'air_kitchen'],
+  'sensor.bedroom_humidity': ['bedroom1', 'Bedroom humidity', 'Humidité de la chambre', DAMP, 'air_bedroom'],
+  'sensor.bedroom_co2': ['bedroom1', 'Bedroom air', 'Air de la chambre', AIR, 'air_bedroom'],
+  'sensor.bedroom_2_temperature': ['bedroom2', 'Bedroom 2 temperature', 'Température de la chambre 2', TEMP, 'air_bedroom2'],
+  'sensor.bedroom_3_temperature': ['bedroom3', 'Bedroom 3 temperature', 'Température de la chambre 3', TEMP, 'air_bedroom3'],
+  'sensor.office_temperature': ['office', 'Office temperature', 'Température du bureau', TEMP, 'air_office'],
+  'sensor.office_co2': ['office', 'Office air', 'Air du bureau', AIR, 'air_office'],
+  'sensor.bathroom_temperature': ['bathroom', 'Bathroom temperature', 'Température de la salle de bain', TEMP, 'air_bathroom'],
+  'sensor.bathroom_humidity': ['bathroom', 'Bathroom humidity', 'Humidité de la salle de bain', DAMP, 'air_bathroom'],
+  'sensor.tv_power': ['living', 'Television power', 'Consommation de la télévision', WATTS, 'plug_tv'],
+  'sensor.box_power': ['living', 'Router power', 'Consommation de la box', WATTS, 'plug_box'],
+  'sensor.coffee_power': ['kitchen', 'Coffee machine power', 'Consommation de la cafetière', WATTS, 'plug_coffee'],
+  'sensor.fridge_power': ['kitchen', 'Fridge power', 'Consommation du frigo', WATTS, 'plug_fridge'],
+  'sensor.desk_power': ['office', 'Desk power', 'Consommation du bureau', WATTS, 'plug_desk'],
+  'sensor.washer_power': ['bathroom', 'Washing machine power', 'Consommation du lave-linge', WATTS, 'plug_washer'],
+  'sensor.door_battery': ['entrance', 'Front door sensor battery', 'Pile du capteur de la porte', ['battery', '%'], 'door'],
+  ...Object.fromEntries(([['living', 'Living room', 'salon'], ['kitchen', 'Kitchen', 'cuisine'], ['office', 'Office', 'bureau'], ['bathroom', 'Bathroom', 'salle de bain'], ['corridor', 'Hallway', 'couloir']] as [RoomKey, string, string][])
+    .map(([room, en, fr]) => [`binary_sensor.${room === 'corridor' ? 'hallway' : room}_motion`, [room, `${en} motion`, `Mouvement ${fr}`, ['motion'], `motion_${room}`]])),
+};
+
+/** L'appareil des entités montrées : une seule pastille par appareil dans une maison qu'on dessine. */
+const DEVICE_OF: Record<string, string> = { 'sensor.living_temperature': 'air_living', 'sensor.bedroom_temperature': 'air_bedroom', 'media_player.tv': 'plug_tv', 'switch.coffee_machine': 'plug_coffee', 'light.desk': 'plug_desk', 'binary_sensor.front_door': 'door' };
+
+/** Sans pièce : les habitants, et les prises de Noël. */
+const ELSEWHERE: Record<string, [en: string, fr: string, icon: string, state: string, attributes?: Record<string, unknown>]> = {
+  'person.emma': ['Emma', 'Emma', 'mdi:account', 'home'],
+  'person.leo': ['Leo', 'Léo', 'mdi:account', 'home'],
+  'zone.home': ['Home', 'Maison', 'mdi:home', '2', { persons: ['person.emma', 'person.leo'] }],
+  ...(inSeason(new Date()) ? {
+    'switch.christmas_tree': ['Christmas tree', 'Sapin de Noël', 'mdi:pine-tree', 'on'],
+    'switch.christmas_lights': ['Outdoor Christmas lights', 'Guirlandes de Noël dehors', 'mdi:string-lights', 'on'],
+  } as Record<string, [string, string, string, string]> : {}),
 };
 
 const TEXT = {
@@ -105,7 +152,8 @@ export function sunAt(hour: number): { elevation: number; azimuth: number } {
 
 export const START_HOUR = 18.6;
 
-const state = (s: string, attributes: Record<string, unknown>) => ({ state: s, attributes }) as unknown as HassState;
+/** Tout est ainsi depuis deux heures. */
+const state = (s: string, attributes: Record<string, unknown>) => ({ state: s, attributes, last_changed: new Date(Date.now() - 7_200_000).toISOString() }) as unknown as HassState;
 
 /**
  * La maison d'un lien arrive sans appareils. On lui en prête : une lampe par
@@ -135,8 +183,8 @@ export function lendLights(home: PlanDoc, lang: DemoLang): { plan: PlanDoc; stat
 /** Les états de toute la maison, à l'arrivée. */
 export function demoStates(lang: DemoLang): Record<string, HassState> {
   const out: Record<string, HassState> = {
-    'sun.sun': state('above_horizon', { friendly_name: 'Sun', ...sunAt(START_HOUR) }),
-    'weather.home': state('partlycloudy', { friendly_name: TEXT[lang].weather, temperature: 21, temperature_unit: '°C' }),
+    'sun.sun': state('above_horizon', { friendly_name: 'Sun', ...sunAt(START_HOUR), next_setting: nextSun(Date.now(), true), next_rising: nextSun(Date.now(), false) }),
+    'weather.home': state('partlycloudy', { friendly_name: TEXT[lang].weather, temperature: outside(Date.now()), temperature_unit: '°C', supported_features: 3 }),
   };
   for (const [id, [, en, fr, on, rgb, brightness]] of Object.entries(LIGHTS)) {
     out[id] = state(on ? 'on' : 'off', {
@@ -147,14 +195,21 @@ export function demoStates(lang: DemoLang): Record<string, HassState> {
     });
   }
   for (const [id, [, en, fr, icon, s, attributes]] of Object.entries(DEVICES)) out[id] = state(s, { friendly_name: pickName([en, fr], lang), icon, ...attributes });
+  for (const [id, [en, fr, icon, s, attributes]] of Object.entries(ELSEWHERE)) out[id] = state(s, { friendly_name: pickName([en, fr], lang), icon, ...attributes });
+  for (const [id, [, en, fr, [device_class, unit]]] of Object.entries(SENSORS)) {
+    out[id] = state(id.startsWith('binary') ? 'off' : id === 'sensor.door_battery' ? '9' : '0', { friendly_name: pickName([en, fr], lang), device_class, ...(unit ? { unit_of_measurement: unit, state_class: 'measurement' } : {}) });
+  }
   return out;
 }
 
 /** Les registres de Home Assistant : ses pièces, et ce qui s'y trouve. */
 export function demoRegistries(lang: DemoLang) {
   const areas = Object.fromEntries(Object.entries(ROOMS).map(([id, names]) => [id, { area_id: id, name: pickName(names, lang), floor_id: 'ground' }]));
-  const entities = Object.fromEntries([...Object.entries(LIGHTS), ...Object.entries(DEVICES)].map(([id, [room]]) => [id, { entity_id: id, area_id: room }]));
-  return { areas, entities, devices: {}, floors: { ground: { floor_id: 'ground', name: lang === 'fr' ? 'Rez-de-chaussée' : 'Ground floor', level: 0 } } };
+  const all = [...Object.entries(LIGHTS), ...Object.entries(DEVICES), ...Object.entries(SENSORS)] as [string, [RoomKey, ...unknown[]]][];
+  const deviceOf = (id: string) => DEVICE_OF[id] ?? SENSORS[id]?.[4];
+  const entities = Object.fromEntries(all.map(([id, [room]]) => [id, { entity_id: id, area_id: room, ...(deviceOf(id) ? { device_id: deviceOf(id) } : {}) }]));
+  const devices = Object.fromEntries(all.flatMap(([id, [room]]) => { const d = deviceOf(id); return d ? [[d, { id: d, name: d, area_id: room }]] : []; }));
+  return { areas, entities, devices, floors: { ground: { floor_id: 'ground', name: lang === 'fr' ? 'Rez-de-chaussée' : 'Ground floor', level: 0 } } };
 }
 
 const nameOf = (k: RoomType | 'landing' | 'basement' | 'floor') => t(k === 'landing' ? 'planRoomLanding' : k === 'basement' ? 'floorBasement' : k === 'floor' ? 'floorUpper' : ROOM_TYPES[k].label);
@@ -177,7 +232,11 @@ export function demoPlan(lang: DemoLang): PlanDoc {
 export function demoScene(lang: DemoLang, shared?: PlanDoc | null): OwlnestScene {
   const base = {
     version: 1, scene_id: 'main', model_url: '', cards: [],
-    settings: { sun_entity: 'sun.sun', weather_entity: 'weather.home', rendering: { garden: 'some' } },
+    settings: {
+      sun_entity: 'sun.sun', weather_entity: 'weather.home', rendering: { garden: 'some' },
+      // En décembre, elle est décorée comme les nôtres.
+      ...(inSeason(new Date()) ? { christmas: { lights: true, tree: true, wreath: true, snowman: true, tree_entity: 'switch.christmas_tree', lights_entity: 'switch.christmas_lights' } } : {}),
+    },
   };
   // La maison d'un lien : la voici seule, sans les appareils de la nôtre.
   if (shared) return { ...base, plan: shared, anchors: [], camera_views: [], rules: [], parts: [] } as unknown as OwlnestScene;

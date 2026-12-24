@@ -24,6 +24,10 @@ export interface ScenarioContext {
   home(): void;
   /** Ouvre « Crée ta maison ». */
   create(): void;
+  /** Ce que propose « Explorer », dans la carte. */
+  explore(id: string): void;
+  /** Une chose qui n'existe qu'en hiver a sa place dans la visite. */
+  has(id: string): boolean;
   /** Copie le lien de la maison dessinée ; faux si le navigateur le refuse. */
   copyLink(): Promise<boolean>;
 }
@@ -132,6 +136,25 @@ export function scenario(ctx: ScenarioContext, shared: boolean): TourStep[] {
       enter: () => { ctx.home(); ctx.overview(); ctx.setState('binary_sensor.front_door', false); ctx.setWeather('snowy'); ctx.setHour(15); },
     },
     {
+      title: { en: 'Look at it another way', fr: 'La regarder autrement' },
+      text: {
+        en: 'All of this is in the card, under <b>Explore</b>. Try what you like, the tour waits for you.',
+        fr: 'Tout ceci est dans la carte, sous <b>Explorer</b>. Essayez ce qui vous tente, la visite vous attend.',
+      },
+      side: 'corner',
+      choices: () => [
+        { icon: 'mdi-walk', label: { en: 'Walk in', fr: 'Entrer' }, run: () => ctx.explore('visit') },
+        { icon: 'mdi-history', label: { en: 'Yesterday', fr: 'Hier' }, run: () => ctx.explore('replay') },
+        { icon: 'mdi-message-text-outline', label: { en: 'Talk', fr: 'Parler' }, run: () => ctx.explore('talk') },
+        { icon: 'mdi-lightbulb-on-outline', label: { en: 'Moods', fr: 'Ambiances' }, run: () => ctx.explore('moods') },
+        { icon: 'mdi-thermometer', label: { en: 'Heat', fr: 'Chaleur' }, run: () => ctx.explore('layers') },
+        { icon: 'mdi-link-variant', label: { en: 'Link', fr: 'Relier' }, run: () => ctx.explore('autos') },
+        { icon: 'mdi-printer-3d-nozzle-outline', label: { en: '3D print', fr: 'Imprimer' }, run: () => ctx.explore('print') },
+        ...(ctx.has('christmas') ? [{ icon: 'mdi-pine-tree', label: { en: 'Christmas', fr: 'Noël' }, run: () => ctx.explore('christmas') }] : []),
+      ],
+      enter: () => { evening(18.6); ctx.overview(); ctx.setState('binary_sensor.front_door', false); },
+    },
+    {
       id: YOURS,
       title: { en: 'And your home?', fr: 'Et la vôtre ?' },
       text: shared ? {
@@ -173,5 +196,5 @@ export function scenario(ctx: ScenarioContext, shared: boolean): TourStep[] {
     },
   ];
   // Une maison reçue par un lien n'a ni la lampe de chevet ni la porte de la démo.
-  return shared ? steps.filter((s) => s === welcome || s.id) : steps;
+  return shared ? steps.filter((s) => s === welcome || s.id || s.choices) : steps;
 }

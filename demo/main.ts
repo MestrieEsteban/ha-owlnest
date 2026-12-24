@@ -52,6 +52,7 @@ const TEXT: Record<DemoLang, Record<string, string>> = {
     moreInfo: 'In Home Assistant, this opens the details of',
     copy: 'The link to your home, to copy:',
     badLink: 'This link is incomplete: here is our demo home instead.',
+    phone: 'On your phone:',
   },
   fr: {
     tagline: 'démo en direct',
@@ -60,6 +61,7 @@ const TEXT: Record<DemoLang, Record<string, string>> = {
     moreInfo: 'Dans Home Assistant, ceci ouvre la fiche de',
     copy: 'Le lien de votre maison, à copier :',
     badLink: 'Ce lien est incomplet : voici notre maison de démo à la place.',
+    phone: 'Sur votre téléphone :',
   },
 };
 
@@ -113,6 +115,8 @@ type CardInternals = HTMLElement & {
   _flyToRoom(id: string | null): void;
   _exitEditMode(): void;
   _editMode: boolean;
+  _exploreItems(): { id: string; run(): void }[];
+  _openTalk(): void;
 };
 const card = document.createElement('ha-3d-floorplan') as CardInternals;
 card.setConfig({ type: 'custom:ha-3d-floorplan', scene_id: 'main', height: 'fill' });
@@ -138,6 +142,9 @@ card.addEventListener('hass-more-info', (e) => {
   const name = (fake.hass.states[id]?.attributes as { friendly_name?: string } | undefined)?.friendly_name ?? id;
   say(`${TEXT[lang].moreInfo} « ${name} ».`);
 });
+
+// Une automatisation qui prévient : pas de téléphone ici, la page le montre.
+fake.onNote((message) => say(`${TEXT[lang].phone} « ${message} »`, 5000));
 
 const langSelect = document.getElementById('lang') as HTMLSelectElement;
 langSelect.value = lang;
@@ -194,6 +201,11 @@ async function copyLink(): Promise<boolean> {
 
 document.getElementById('draw')!.addEventListener('click', create);
 
+/** Ouvre une des façons de regarder la maison : celles d'« Explorer », ou la conversation. */
+function explore(id: string) {
+  if (id === 'talk') card._openTalk(); else card._exploreItems().find((x) => x.id === id)?.run();
+}
+
 // ── Visite ───────────────────────────────────────────────────────────────
 
 const INSTALL_URL = 'https://github.com/MestrieEsteban/ha-owlnest#installation';
@@ -216,10 +228,12 @@ const tour = new Tour(stage, lang, scenario({
     const sun = sunAt(hour);
     fake.set('sun.sun', sun.elevation > 0 ? 'above_horizon' : 'below_horizon', sun);
   },
-  setWeather: (state) => fake.set('weather.home', state),
+  setWeather: (state) => fake.setWeather(state),
   setState: (entityId, on) => { if (fake.hass.states[entityId]) fake.setOn(entityId, on); },
   home: leaveEditors,
   create,
+  explore,
+  has: (id) => card._exploreItems().some((x) => x.id === id),
   copyLink,
 }, !!shared), {
   lamp: () => anchorOf('light.bedside'),
@@ -254,7 +268,11 @@ const startWhenLoaded = () => {
   if (!card.modelLoaded) { setTimeout(startWhenLoaded, 200); return; }
   setTimeout(() => {
     if (shared === undefined) say(TEXT[lang].badLink, 6000);
-    if (!began) tour.start();
+    if (began) return;
+    // « ?show=replay » mène droit à ce qu'on veut montrer.
+    const show = new URLSearchParams(location.search).get('show');
+    tour.start(!!show);
+    if (show) explore(show);
   }, 400);
 };
 startWhenLoaded();
