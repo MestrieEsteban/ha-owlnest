@@ -102,3 +102,27 @@ Même famille de problème. Chaque étage a des matières qui lui sont propres (
 - `_setFloor` lance `renderer.compileAsync` et garde l'image précédente à l'écran le temps de la compilation (`_compiling`, garde-fou d'une seconde et demie).
 
 Plus long gel mesuré pendant les changements d'étage (PC de dev, maison à deux étages, pierre, toit, escalier) : première visite 318 ms → 95 ms, puis 98 → 23 ms, retours 28-63 → 18-23 ms (la cadence normale d'une image).
+
+## Les lampes et les shaders (nuit du 23 au 24 décembre 2026, issue 31)
+
+> [!important] Le nombre de lumières visibles est gravé dans chaque shader
+> Qu'il change, et la carte graphique recompile toutes les matières éclairées. Mesuré sous Windows (RTX 2060 SUPER, ANGLE/D3D11) avec 8 lampes à ombre : **0,7 à 0,9 s par matière, image figée**, dix secondes sur une maison meublée. `checkShaderErrors = false` n'y change rien.
+
+- **`lamp-stage.ts`** : l'image en cours garde le nombre de lumières qu'elle connaît (des lumières noires tiennent les places libres) pendant que les nouveaux shaders se compilent en arrière-plan ; on bascule quand tout est prêt. Coût : 35 ms sur le moment, 15 programmes prêts en 2,3 s sans rien figer.
+- **`lamp-shadows.ts`** : l'ombre d'une lampe ne dépend ni de la caméra ni de son intensité. On ne refait que celles des lampes allumées, une fois, quand un objet a fini de bouger. Avant, chaque mur qui s'abaissait refaisait toutes les ombres, jusqu'à six rendus par lampe.
+- **Construction d'une maison avec 13 vraies lampes** : 16 images en 12 s (pire trou 3 362 ms) avant, **784 images** (pire trou 269 ms) après.
+- **`punch.ts`** : la trémie d'un escalier perce vraiment la dalle, sans plan de coupe. Un shader de moins, et la dalle rejoint les regroupements.
+- **L'orage** ajoutait une lampe à chaque éclair, donc recompilait tout. Il fait maintenant varier la lumière du ciel : 8 éclairs, pire image à 40 ms, aucun shader compilé.
+
+Règle : **hors de `LampStage`, ne jamais ajouter, retirer ou masquer une lumière.** Faire varier son intensité.
+
+## Moins net pendant qu'on tourne (24 décembre 2026)
+
+`sharpness.ts` mesure le rythme pendant que la vue bouge. S'il est trop lent, la résolution baisse par crans (80, 65, 50 %) et revient à l'arrêt, au bout de 220 ms. Si baisser n'a rien changé (trop d'objets, processeur lent), on rend la netteté et on n'y revient pas. Les images d'une construction ne comptent pas.
+
+Mesuré sur un rendu sans carte graphique (SwiftShader, 960 × 520) : 17,3 → **29,7** images par seconde en qualité haute, 18,2 → 24,3 en basse. **Pas encore mesuré sur une vraie tablette.**
+
+## Ce qui reste (issue 31)
+
+- Le premier dessin de chaque variante de shader fige encore sous Linux/OpenGL, d'après la personne qui a ouvert l'issue ; pas vérifiable ici.
+- Les ombres des lampes coûtent toujours pendant qu'on tourne en qualité haute.

@@ -15,10 +15,22 @@ tags: [backlog]
 
 ~~**`scene_id` en `localStorage`.**~~ **Refermé le 8 octobre 2026** (`355f03b`) : le choix de scène est rangé par carte (clé `owlnest_scene_id@<scène du YAML>`), puis écrit dans la configuration de la carte elle-même (`assignScene`) ; une carte neuve n'ouvre plus la maison d'une autre.
 
+## À vérifier avant de publier la 2.1 (24 décembre 2026)
+
+Tout a été essayé sur les bancs, rien dans la vraie vie :
+
+- **Un vrai Claude ou ChatGPT relié à un vrai Home Assistant.** Voir [[Assistants]].
+- **Une vraie photo de plan lue par une vraie IA.** Voir [[Creer sa maison]].
+- **Une vraie tablette** : netteté adaptative, lampes, construction. Voir [[Performance]].
+- **Le premier dessin sous Linux** (issue 31) : demander à la personne qui l'a ouverte de réessayer.
+
 ## Améliorations identifiées
 
 - ~~**Taille et opacité des overlays selon la distance.**~~ **Fait le 10 octobre 2026** : racine du rapport entre la distance du point visé et celle de la pastille, bornée entre 0,72 et 1,15 ; l'opacité descend jusqu'à 0,62 au fond. Propriété CSS `scale` (elle se compose avec le `transform` du survol).
 - Regroupement par pièce, ce qui permettrait de **retirer `cluster_threshold`**.
+- La photo du plan est gardée en entier dans la scène comme image à décalquer (1 600 px, en base64) : à alléger.
+- Dans un petit salon, la table se place parfois entre le canapé et la télé.
+- Relier tout seul les volets et les capteurs de porte aux ouvrants des pièces du même nom, comme les lampes.
 - ~~Le même message « aucune vue enregistrée » pour l'action `go_to_view` que celui fait pour `highlight_anchor`.~~ **Fait le 10 octobre 2026** (`ruleNoViews`). Voir [[Regles]].
 
 ## En attente

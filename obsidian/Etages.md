@@ -63,9 +63,8 @@ Ajoutés le 10 octobre 2026. Voir [[Owlnest 2.0]], [[Import sh3d]], [[Vues des m
 
 ## Reste à faire
 
-- Escaliers, trémie dans la dalle, toit.
-- Choisir l'étage dans l'éditeur de la maison (Appareils, Ouvrants) : aujourd'hui il suit l'étage montré par la carte.
-- Rien n'a été essayé sur le vrai Home Assistant.
+- Une cave éclairée par un soupirail, une rampe de garage : rien de prévu.
+- Les sous-sols n'ont pas été essayés sur le vrai Home Assistant.
 
 ## Escaliers (14 octobre 2026)
 
@@ -74,6 +73,13 @@ Outil « Escalier » dans le plan (raccourci H). Un escalier droit se pose sur u
 - **Formes** : droit, en L (quart tournant, palier carré), en U (demi-tournant, deux volées côte à côte), colimaçon (marches en part de tarte autour d'un poteau, un peu moins d'un tour). Pour L, U et colimaçon, on choisit le côté où il tourne (miroir). Tout est décrit dans le repère de l'escalier par `layout()` : la liste des marches (contour, hauteur du dessus) et la trémie avec son côté d'arrivée.
 - **Taille** : la largeur d'une volée (le rayon pour un colimaçon). Pas de longueur à régler : elle découle de la hauteur à monter et de la pente choisie (douce, normale, raide : marches de 30, 25 ou 21 cm de profondeur), avec des marches de 20 cm de haut au plus (14 marches pour 2,7 m).
 - **La trémie** est un rectangle : toute l'emprise pour un droit, un U ou un colimaçon ; le palier et la seconde volée pour un L. Le garde-corps fait le tour, sauf du côté où l'on arrive.
-- **La trémie ne découpe aucune géométrie.** Les sols au-dessus de l'escalier (sol de l'étage, son épaisseur, dalle du niveau de départ) reçoivent une copie de leur matériau avec quatre plans de coupe en `clipIntersection` : seul ce qui est à l'intérieur des quatre disparaît. Les plans sont recalés sur la maille à chaque image (la carte déplace la maison pour la centrer). D'où `renderer.localClippingEnabled = true` dans la carte, et `owlnestLive` sur ces mailles pour qu'elles restent hors des regroupements d'objets immobiles.
+- **La trémie perce vraiment les sols** (`plan/punch.ts`, décembre 2026) : sol de l'étage, son épaisseur et dalle du niveau de départ perdent leur matière dans le trou. Avant, quatre plans de coupe gommaient le trou à l'image ; il fallait un shader rien que pour ces dalles, elles ne se regroupaient avec rien, le soleil ne passait pas et un clic y touchait un sol invisible.
 - **À l'étage** : l'épaisseur de dalle autour du trou et un garde-corps sur les trois côtés où l'on ne monte pas. Dans le plan de l'étage, la trémie de l'escalier du dessous est dessinée en pointillés barrés.
 - **Limites** : pas de quart tournant à marches balancées (le L a un palier) ; un escalier posé contre un mur ou à cheval sur lui n'est pas corrigé ; le dernier niveau peut porter un escalier, qui monte alors de la hauteur d'un étage dans le vide.
+
+## Sous-sols et niveau de la rue (24 décembre 2026, issue 24)
+
+- Un niveau peut avoir une `elevation` **négative**. `floorViews` garde le rez-de-chaussée en premier (index 0, celui du plan racine), les autres triés par hauteur : **un sous-sol a donc un index supérieur à 0**. Pour montrer les niveaux dans l'ordre de l'ascenseur, passer par `byHeight` ; pour savoir quoi construire, par `shownFloors`.
+- Le « + » de la barre des niveaux propose « Étage au-dessus » ou « Sous-sol ». Un sous-sol reprend les murs extérieurs seulement, avec une seule pièce (`addBasement`) : recopier les cloisons du dessus n'avait pas de sens.
+- **« C'est le niveau de la rue »** (toucher le niveau actif pour ouvrir son petit menu) : une maison dessinée avec sa cave comme rez-de-chaussée se remet à la bonne hauteur (`setStreetLevel`). Appareils et vues enregistrées suivent.
+- La pelouse se pose sous le niveau construit le plus bas, l'import Sweet Home 3D garde les niveaux sous zéro comme sous-sols.

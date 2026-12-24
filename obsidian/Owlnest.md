@@ -17,6 +17,8 @@ Ce dossier est un **second cerveau**, pas une documentation d'API. On y consigne
 - [[Descripteurs]] — la sémantique par domaine d'entité, source de vérité unique.
 - [[Performance]] — profils de qualité, cible matérielle.
 - [[Echelle du modele]] — pourquoi rien n'est exprimé en mètres. **À lire avant tout réglage de distance.**
+- [[Creer sa maison]] — ses pièces, une phrase, une photo ou une conversation deviennent une maison meublée.
+- [[Assistants]] — Claude ou ChatGPT dessine à travers Home Assistant (MCP).
 - [[Import sh3d]] — un fichier Sweet Home 3D devenu plan modifiable, et la compatibilité avec l'ancien import OBJ.
 - [[Vues des murs]] — murs coupés, fantômes, bas, comme dans les Sims : les règles et les essais écartés.
 - [[Interface]] — thèmes, modules déplaçables, éditeur en onglets, plein écran, tutoriels.
@@ -25,7 +27,7 @@ Ce dossier est un **second cerveau**, pas une documentation d'API. On y consigne
 ## L'atelier
 
 - [[Boucle de dev]] — pousser vers Home Assistant automatiquement.
-- [[Tests]] — 86 tests, sans framework ni dépendance ajoutée.
+- [[Tests]] — plus de 600 tests, sans framework ni dépendance ajoutée.
 - [[Bancs de test]] — vérifier soi-même au lieu de demander à l'utilisateur de regarder.
 
 ## Mémoire des erreurs

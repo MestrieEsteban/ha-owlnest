@@ -4,7 +4,7 @@ tags: [atelier]
 
 # Tests
 
-**64 tests, zéro dépendance ajoutée.** `npm test`.
+**623 tests côté carte (`npm test`), 33 côté intégration (`python -m unittest discover checks`), zéro dépendance ajoutée.** Compte du 24 décembre 2026.
 
 ## Le montage
 
@@ -20,7 +20,13 @@ Deux détails qui ont demandé une correction :
 > [!important] `three` reste **externe** au bundle (`--external:three`)
 > L'embarquer ferait cohabiter deux jeux de classes : un `Box3` construit par le test ne serait plus reconnu par le module testé.
 
-## Répartition
+> [!important] Un nouveau module testé s'ajoute à la main dans `ENTRIES` (`scripts/test.mjs`)
+> Sinon son test ne trouve pas le `.mjs` à importer.
+
+> [!tip] Un exemple partagé entre Python et TypeScript
+> `checks/fixtures/home.json` contient un plan et sa description. `plan.py` et `brief.ts` doivent donner la même : c'est ce qui empêche les deux lectures de diverger. Voir [[Assistants]].
+
+## Répartition (au début du projet)
 
 | domaine | tests |
 |---|---|

@@ -140,6 +140,17 @@ Dans l'éditeur de plan, un mur qui arrive au milieu d'un mur droit laissait un 
 
 `project(p, a, b)` de `geometry.ts` renvoie un `t` **ramené entre 0 et 1**. Tester `t < 0` pour savoir si un point est « en face » d'un mur ne marche donc jamais. Pris au piège par l'aimant des meubles : un mur intérieur lointain passait pour le mur voisin et décalait le meuble. Calculer la position sans borne (`dot(p - a, direction)`) quand on veut savoir si on dépasse.
 
+### La maison qui se construit figeait trois secondes
+
+Deux fausses pistes (les ombres, puis le nombre d'objets) avant la vraie cause : **des shaders recompilés**. Les lampes s'allumaient pendant la construction, leur nombre changeait, tout se recompilait. Et `renderer.compile()` ne sert à rien si la matière a des plans de coupe : il **ignore `material.clippingPlanes`** et prépare un shader qui ne servira pas. Les trémies d'escalier en avaient. Voir [[Performance]].
+
+> [!tip] Compter les shaders avant d'accuser le reste
+> `renderer.info.programs.length` avant et après un gel dit tout de suite si c'est une compilation.
+
+### Un sous-sol n'est pas le niveau 0
+
+`floorViews(plan)[0]` est toujours le rez-de-chaussée, même avec une cave. Compter les niveaux par leur position dans la liste a donné « RDC : niveau -1 » à l'assistant qui lisait la maison. Voir [[Etages]].
+
 ## Bugs de sémantique
 
 ### Le capteur qui laissait la porte béante
@@ -187,6 +198,7 @@ Le calque `overlayContainer` est en `pointer-events:none` pour laisser passer le
 - Placer une ancre **derrière la caméra** dans un banc, puis conclure à un bug de rendu.
 - Lire `leaf.parent` en croyant tenir le nœud pivot, alors que `leaf` **était** le pivot → un test rouge sur du code juste.
 - Conclure « modèle fusionné inexploitable » sur la foi d'**un nom de nœud unique**, sans regarder le contenu. La plus coûteuse : elle a failli faire renoncer aux [[Ouvrants]].
+- Écrire un essai qui clique le premier `[data-floor="0"]` venu : c'était un bouton caché de la carte, pas celui de l'éditeur. Toujours partir du conteneur.
 - Tester avec le banc **resté en mode édition**, où `set hass` saute volontairement l'évaluation des [[Regles]] — et en déduire que le moteur ne fonctionnait pas.
 
 > [!note] Règle tirée de tout ça

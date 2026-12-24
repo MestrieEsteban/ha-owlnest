@@ -17,6 +17,7 @@ Pages autonomes servies par Vite qui montent un morceau du projet sans Home Assi
 | `dev/picker-harness.html` | le sélecteur d'entités |
 | `dev/anchors-harness.html` | les natures d'[[Ancres]] |
 | `dev/camera-harness.html` | les vignettes de caméra |
+| `dev/plan-harness.html` | la carte avec une maison dessinée, sans modèle importé ; `?editor` part de la démo et ouvre l'éditeur de plan |
 
 `card-harness` est celui qui a le plus servi : c'est lui qui a permis d'exercer le panneau d'édition et la fenêtre de règles sans passer par HA.
 
@@ -61,6 +62,10 @@ Dans l'appli Claude, le navigateur intégré demande une confirmation à chaque 
 
 > [!note] Le module vu par la carte n'est pas celui qu'on importe
 > `import('/src/plan/furniture.ts')` depuis la page donne une **autre instance** que celle de la carte, dont le cache de meubles est vide. Retrouver l'URL exacte (avec son `?t=`) dans `performance.getEntriesByType('resource')`.
+
+## Mesurer la fluidité sans tablette
+
+Lancer Chromium avec `--use-gl=angle --use-angle=swiftshader` : tout est dessiné par le processeur, sans carte graphique. Le PC de dev tombe à 17 images par seconde sur une petite maison, ce qui suffit pour comparer un avant et un après ([[Performance]]). Ce n'est **pas** une tablette : les proportions entre remplissage et appels de dessin diffèrent.
 
 ## Question ouverte
 

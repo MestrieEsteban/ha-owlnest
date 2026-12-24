@@ -38,10 +38,22 @@ Owlnest 1.x montrait la maison. Owlnest 2.0 doit **servir tous les jours sur une
 - [x] **Parcours de contrôle** : un script parcourt tous les écrans du banc sans une erreur de console.
 - [x] **Les étages** (10 octobre) : plusieurs niveaux dans le plan, empilés en 3D, un choix d'étage sur la carte et dans l'éditeur de plan, import Sweet Home 3D de tous les niveaux. Voir [[Etages]].
 
+## Owlnest 2.1, la nuit du 23 au 24 décembre 2026
+
+Même carte blanche (« au réveil je veux être impressionné, ne te limite pas à une seule »). Sur la branche `night-ai-plan`, rien de publié.
+
+- [x] **Créer sa maison** à partir de ses pièces, d'une phrase, d'une photo ou d'une conversation. Voir [[Creer sa maison]] et [[Assistants]].
+- [x] **La maison se construit sous les yeux**, meublée, avec ses vraies lampes.
+- [x] **Meubler une pièce, ou toutes**, d'un bouton ; « Autre disposition ».
+- [x] **Sous-sols** et niveau de la rue (issue 24). Voir [[Etages]].
+- [x] **Plus de gel** quand une lampe s'allume, quand l'orage gronde ou quand un mur descend (issue 31, en partie). Voir [[Performance]].
+- [x] **Moins net pendant qu'on tourne**, seulement si l'appareil peine.
+- [x] Une carte neuve mène droit à la création ; téléphones mieux rangés.
+
 ## La suite, dans l'ordre
 
 1. Relire tout le parcours sur le vrai Home Assistant d'Esteban (rien n'y a encore été essayé).
-2. Étages, la suite : escaliers, trémie dans la dalle, choix d'étage dans l'éditeur de la maison (les appareils se posent aujourd'hui sur l'étage montré par la carte).
+2. Les vérifications listées dans [[Chantiers ouverts]] avant de publier la 2.1.
 
 ## Plus tard
 
