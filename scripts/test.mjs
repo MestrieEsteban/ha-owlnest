@@ -43,6 +43,8 @@ const ENTRIES = [
   'src/lamp-stage.ts',
   'src/sharpness.ts',
   'src/state-watch.ts',
+  'src/replay/sun.ts',
+  'src/replay/past.ts',
   'src/light-fields.ts',
   'src/light-emissive.ts',
   'src/light-mesh.ts',

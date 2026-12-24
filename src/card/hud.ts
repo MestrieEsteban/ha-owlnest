@@ -77,6 +77,7 @@ export class CardHud {
   private helloEl: HTMLDivElement | null = null;
   private visible = true;
   private hidden = false;
+  private mode = false;
   private activeView: string | null = null;
   private lastStatus = '';
   /** Disposition : le module saisi (toucher puis case), et le glisser en cours. */
@@ -139,6 +140,13 @@ export class CardHud {
     if (on) { this.closeSheet(); this.hideHello(); }
   }
 
+  /** Une barre de mode occupe le bas de la carte : les modules d'en bas lui laissent la place. */
+  setMode(on: boolean) {
+    this.mode = on;
+    this.closeSheet();
+    this.applyVisibility();
+  }
+
   /**
    * Allégé (qualité équilibrée ou basse) : pas de flou derrière les barres.
    * Recalculé sur la 3D à chaque image, il coûte cher à une tablette.
@@ -156,9 +164,9 @@ export class CardHud {
   get isHidden() { return this.hidden; }
 
   private applyVisibility() {
-    for (const [, el] of this.slots) {
+    for (const [slot, el] of this.slots) {
       const hasDock = !!this.dockEl && el.contains(this.dockEl);
-      const fade = this.hidden || (hasDock && this.prefs.autohide && !this.visible && !this.sheet?.classList.contains('ow-open'));
+      const fade = this.hidden || (this.mode && slot.startsWith('b')) || (hasDock && this.prefs.autohide && !this.visible && !this.sheet?.classList.contains('ow-open'));
       el.classList.toggle('ow-hidden', fade);
     }
   }

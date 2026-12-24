@@ -65,6 +65,8 @@ import './card-editor';
 import { EnvironmentController } from './card/environment';
 import { SimulationPanel } from './card/simulation';
 import { ViewManager } from './card/view-manager';
+import { exploreMenu, type ExploreItem } from './card/explore';
+import { Replay } from './replay/replay';
 import { EditPanel, editorTabs } from './card/edit-panel';
 import { SceneCardRenderer } from './cards/renderer';
 import { PanelGizmo } from './panels/gizmo';
@@ -459,9 +461,16 @@ export class Ha3dFloorplan extends HTMLElement {
   }
 
   set hass(hass: Hass) {
+    publishHass(hass);
+    // On revoit une journée : le direct attend, il reprendra où il en est.
+    if (this._replay) { this._replay.live = hass; return; }
+    this._take(hass);
+  }
+
+  /** La carte montre cet état de la maison : celui du direct, ou celui d'un moment passé. */
+  private _take(hass: Hass) {
     this._hass = hass;
     this._editor?.setHass(hass);
-    publishHass(hass);
     if (this.isConnected) this._feed.attach(hass);
 
     // Tant qu'aucune scene n'a choisi de langue, on suit celle du frontend :
@@ -747,7 +756,113 @@ export class Ha3dFloorplan extends HTMLElement {
   private _updateSky() {
     if (this._fair) return;
     if (this._sim?.isActive) this._sim.applySimulation();
-    else if (this._hass) this._env?.updateFromHass(this._hass);
+    else if (this._hass) this._env?.updateFromHass(this._hass, this._replay?.sun);
+  }
+
+  // ── Explorer : regarder sa maison autrement ─────────────────────────────
+
+  private _replay: Replay | null = null;
+  /** Rend à la maison le ciel d'avant, quand on quitte le passé. */
+  private _skyBack: (() => void) | null = null;
+
+  /** Ce que propose le bouton « Explorer ». */
+  private _exploreItems(): ExploreItem[] {
+    return [
+      { id: 'replay', icon: 'history', ink: '#38bdf8', title: 'exploreReplay', text: 'exploreReplayHint', run: () => this._openReplay() },
+    ];
+  }
+
+  /** Un seul mode à la fois ; l'édition les ferme tous. */
+  private _leaveModes() {
+    this._closeReplay();
+  }
+
+  /** Les entités que la maison montre : pastilles, ouvrants, météo, règles. */
+  private _shownEntities(): string[] {
+    const live = this._replay?.live ?? this._hass, ids = new Set(mentionedEntities(this._scene, this._config));
+    this.anchors.forEach((a) => { if (a.entityId) ids.add(a.entityId); });
+    return [...ids].filter((id) => !!live?.states[id] && !id.startsWith('sun.')).slice(0, 200);
+  }
+
+  private _openReplay() {
+    const root = this.overlayContainer, live = this._hass;
+    if (!root || !live || !this._env || !this.modelLoaded) return;
+    this._leaveModes();
+    this._skyBack = this._env.remember();
+    const step = { high: 0.5, balanced: 1.5, low: 3 }[resolveLevel(this._effectiveConfig?.rendering?.quality)] ?? 1.5;
+    this._replay = new Replay({
+      root,
+      ids: () => this._shownEntities(),
+      show: (states, sun) => {
+        const from = this._replay?.live;
+        if (!from) return;
+        const id = this._effectiveConfig.sun_entity;
+        if (id) states[id] = { state: sun.elevation > 0 ? 'above_horizon' : 'below_horizon', attributes: { ...states[id]?.attributes, ...sun } };
+        // Un geste sur une pastille ne doit pas commander la vraie maison pendant qu'on regarde hier.
+        this._take({ ...from, states, callService: () => this._showToast(t('replayWatching')) });
+        if (!id) this._env?.applySunLight(sun.elevation, sun.azimuth);
+        this._requestRender();
+      },
+      shine: (sun) => this._env?.applySunLight(sun.elevation, sun.azimuth),
+      pulse: (id) => { const name = this._findPin(id); if (name) this._pulsePin(name, 1400); },
+      tell: (id, state) => {
+        const pin = this._findPin(id), entry = pin ? this.anchors.get(pin) : undefined;
+        const part = this._scene?.parts?.find((p) => p.entity === id);
+        return {
+          name: entry ? this._pinName(entry) : String(state.attributes?.friendly_name ?? part?.label ?? id),
+          icon: entityIconName(id, undefined, state.attributes ?? {}),
+          text: describeEntity(id).stateText(state),
+        };
+      },
+      orbit: (angle) => {
+        if (!this.camera || !this.controls) return;
+        const { target } = this.controls;
+        this.camera.position.sub(target).applyAxisAngle(new THREE.Vector3(0, 1, 0), angle).add(target);
+      },
+      canvas: () => this.canvas,
+      toast: (message, warn) => this._showToast(message, warn),
+      close: () => this._closeReplay(),
+      sunStep: () => step,
+    }, live);
+    this._ui?.setMode(true);
+    this._raiseView(this._replay.height + 12);
+  }
+
+  /** Hauteur visée au bas de la carte pour une barre ; la vue y glisse. */
+  private _liftTo: number | null = null;
+
+  /** Une barre couvre le bas de la carte : la maison remonte d'autant, et reste entière si on la regardait toute. */
+  private _raiseView(px: number) {
+    const whole = !!this._overview && !!this.camera && !this._camAnimTo
+      && this.camera.position.distanceTo(this._overview.pos) < this._modelSpan * 0.01;
+    this._liftTo = px;
+    if (!whole) { this._requestRender(); return; }
+    const now = this._viewLift;
+    this._viewLift = px;
+    this._frameModel(true);
+    this._viewLift = now;
+  }
+
+  private _stepLift(dt: number) {
+    if (this._liftTo === null) return;
+    const gap = this._liftTo - this._viewLift;
+    if (Math.abs(gap) < 0.5) { this._viewLift = this._liftTo; this._liftTo = null; } else this._viewLift += gap * (1 - Math.exp(-dt / 0.12));
+    this._applyViewShift();
+  }
+
+  private _closeReplay() {
+    const replay = this._replay;
+    if (!replay) return;
+    this._replay = null;
+    replay.dispose();
+    this._ui?.setMode(false);
+    this._raiseView(0);
+    this._skyBack?.();
+    this._skyBack = null;
+    if (!this.modelLoaded) { this._hass = replay.live; return; }
+    this._take(replay.live);
+    this._updateSky();
+    this._requestShadowUpdate();
   }
 
   /** Montre la maison en train de se construire (voir plan/construct.ts). */
@@ -954,6 +1069,7 @@ export class Ha3dFloorplan extends HTMLElement {
   openPlanEditor() {
     const sceneId = this._getActiveSceneId();
     if (this._planEditor || !this.overlayContainer || !sceneId) return;
+    this._leaveModes();
     // Le plein écran est pris avant de quitter l'édition : rien ne clignote.
     this._setFullscreen('plan', true);
     if (this._editMode) this._exitEditMode();
@@ -2559,6 +2675,11 @@ export class Ha3dFloorplan extends HTMLElement {
     const custom = () => ui().icons ?? {};
     return [
       {
+        id: 'explore', icon: 'compass', label: () => t('exploreTitle'),
+        visible: () => this.modelLoaded,
+        onClick: (btn: HTMLButtonElement) => this._toggleExplore(btn),
+      },
+      {
         id: 'walls', icon: 'walls', label: () => `${t('wallViewTitle')} : ${t(WALL_VIEW_LABELS[this._lowWalls.view])}`,
         visible: () => !!this._plan,
         active: () => this._lowWalls.view !== 'up',
@@ -3209,9 +3330,27 @@ export class Ha3dFloorplan extends HTMLElement {
 
   private _wallMenu: HTMLDivElement | null = null;
 
+  private _toggleExplore(btn: HTMLButtonElement) {
+    const open = this._wallMenu?.classList.contains('ow-explore');
+    this._closeWallMenu();
+    const host = this.overlayContainer;
+    if (open || !host) return;
+    this._showMenu(exploreMenu(this._exploreItems(), () => this._closeWallMenu()), btn, host);
+  }
+
+  /** Un menu à côté de son bouton ; un clic ailleurs le referme. */
+  private _showMenu(menu: HTMLDivElement, btn: HTMLElement, host: HTMLElement) {
+    host.appendChild(menu);
+    placePopover(menu, btn, host);
+    this._wallMenu = menu;
+    setTimeout(() => document.addEventListener('pointerdown', this._onWallMenuOutside, true), 0);
+  }
+
   /** Le menu des vues des murs, à côté du bouton : debout, coupés, fantômes, bas. */
   private _toggleWallMenu(btn: HTMLButtonElement) {
-    if (this._wallMenu) { this._closeWallMenu(); return; }
+    const open = !!this._wallMenu && !this._wallMenu.classList.contains('ow-explore');
+    this._closeWallMenu();
+    if (open) return;
     const host = this.overlayContainer;
     if (!host) return;
     const menu = document.createElement('div');
@@ -3240,11 +3379,7 @@ export class Ha3dFloorplan extends HTMLElement {
       item.addEventListener('click', (e) => { e.stopPropagation(); this._closeWallMenu(); this._setWallView(view); });
       menu.appendChild(item);
     }
-    host.appendChild(menu);
-    placePopover(menu, btn, host);
-    this._wallMenu = menu;
-    // Un clic ailleurs le referme.
-    setTimeout(() => document.addEventListener('pointerdown', this._onWallMenuOutside, true), 0);
+    this._showMenu(menu, btn, host);
   }
 
   private _onWallMenuOutside = (e: PointerEvent) => {
@@ -3423,6 +3558,7 @@ export class Ha3dFloorplan extends HTMLElement {
   }
 
   private _enterEditMode(tab?: string) {
+    this._leaveModes();
     queueMicrotask(() => this._updateRoofVisibility());
     // Les marqueurs et gizmos de l'éditeur modifient la géométrie de la scène.
     this._requestShadowUpdate();
@@ -4828,6 +4964,8 @@ export class Ha3dFloorplan extends HTMLElement {
     const loopT0 = this._perfEl ? performance.now() : 0;
 
     this._stepConstruction(now);
+    this._replay?.step(dt);
+    this._stepLift(dt);
 
     // Camera fly-to animation
     if (this._camAnimTo && this.camera && this.controls) {
@@ -4923,6 +5061,7 @@ export class Ha3dFloorplan extends HTMLElement {
     if (this.renderer?.shadowMap.enabled && this._shadows.prepare(this._sunLight ?? undefined, this._castingLamps(), busy)) this.renderer.shadowMap.needsUpdate = true;
     const t0 = this._perfEl ? performance.now() : 0;
     this.renderer?.render(this.scene!, this.camera!);
+    this._replay?.rendered();
     if (this._stale.length) this._disposeStale();
     if (this._perfEl) { const end = performance.now(); this._perfTick(end - t0, end - loopT0, now); }
   };
@@ -7057,7 +7196,8 @@ export class Ha3dFloorplan extends HTMLElement {
   // ── Rules engine ────────────────────────────────────────────────────────
 
   private _evaluateRules() {
-    if (!this._hass || !this._scene) return;
+    // Une porte ouverte hier ne doit rien déclencher aujourd'hui.
+    if (!this._hass || !this._scene || this._replay) return;
     const rules = (this._scene.rules ?? []) as OwlnestRule[];
     if (!rules.length) return;
 
@@ -7219,6 +7359,7 @@ export class Ha3dFloorplan extends HTMLElement {
     // L'éditeur ouvert se ferme proprement : la carte quitte le plein écran.
     this._planEditor?.close();
     this._tour?.end();
+    this._leaveModes();
     this._closeWallMenu();
     this._ui?.destroy();
     this._ui = null;

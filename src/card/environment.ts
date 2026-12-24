@@ -191,11 +191,14 @@ export class EnvironmentController {
     return !!this._weatherParticles || this._lightningTimer > 0 || this._lightningFlash > 0;
   }
 
-  updateFromHass(hass: Hass) {
+  /** `place` : un soleil calculé, à la place de l'entité (quand on revoit une journée). */
+  updateFromHass(hass: Hass, place?: { elevation: number; azimuth: number }) {
     const cfg = this.getConfig();
 
     const sunState = cfg?.sun_entity ? hass.states[cfg.sun_entity] : undefined;
-    if (sunState) {
+    if (place) {
+      this.applySunLight(place.elevation, place.azimuth);
+    } else if (sunState) {
       const elevation = (sunState.attributes.elevation as number) ?? 0;
       const azimuth = (sunState.attributes.azimuth as number) ?? 180;
       this.applySunLight(elevation, azimuth);

@@ -244,6 +244,43 @@ export const STYLES = `
    max-width en % se calculerait sur sa propre largeur et rognerait le texte. */
 .ow-slot > .ow-pill { max-width: none; }
 
+/* Explorer : les autres façons de regarder sa maison */
+.ow-explore { width: min(330px, calc(100% - 24px)); max-height: calc(100% - 80px); overflow-y: auto; }
+.ow-explore-tile { flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 18%, var(--ow-chrome2)); }
+
+/* La barre d'un mode (revoir la journée, visiter…) : tout le bas de la carte */
+.ow-mode { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 30; margin: 0 auto; max-width: 980px; pointer-events: auto;
+  animation: ow-mode-in .28s cubic-bezier(.2,.8,.2,1); }
+@keyframes ow-mode-in { from { opacity: 0; transform: translateY(14px); } }
+@media (prefers-reduced-motion: reduce) { .ow-mode { animation: none; } }
+.ow-replay { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px 12px; padding: 10px 12px 8px; }
+.ow-replay .ow-play { width: 42px; height: 42px; border-radius: 50%; background: var(--ow-acc); color: var(--ow-acc-ink); }
+.ow-replay .ow-when { display: flex; flex-direction: column; line-height: 1.15; min-width: 128px; }
+.ow-replay .ow-when b { font-size: 24px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.ow-replay .ow-when small { font-size: 11.5px; color: var(--ow-muted); white-space: nowrap; }
+.ow-told { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 26px; font-size: 13px; color: var(--ow-muted); }
+.ow-told i { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 20%, transparent); }
+.ow-told span { color: var(--ow-text); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ow-told small { font-size: 12px; white-space: nowrap; }
+.ow-tools { display: flex; align-items: center; gap: 8px; }
+.ow-day { display: flex; align-items: center; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.ow-day span { min-width: 96px; text-align: center; }
+.ow-day .ow-ib { width: 30px; height: 30px; }
+.ow-day .ow-ib:disabled { opacity: .3; cursor: default; }
+.ow-len button { padding: 6px 9px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ow-rec { color: #fff !important; background: #ef4444 !important; animation: ow-rec 1.2s ease-in-out infinite; }
+@keyframes ow-rec { 50% { opacity: .55; } }
+.ow-strip { grid-column: 1 / -1; display: block; width: 100%; height: 50px; cursor: pointer; touch-action: none; border-radius: 9px; }
+.ow-busy .ow-strip { animation: ow-rec 1.2s ease-in-out infinite; }
+@container (max-width: 760px) {
+  .ow-replay { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .ow-replay .ow-told { grid-column: 1 / -1; grid-row: 3; }
+  .ow-replay .ow-tools { grid-column: 1 / -1; grid-row: 4; justify-content: space-between; }
+  .ow-replay .ow-strip { grid-row: 2; }
+}
+
 /* Boutons */
 .ow-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: 600 12.5px ${FONT}; padding: 8px 14px;
   border-radius: 10px; border: 1px solid var(--ow-line); background: var(--ow-chrome2); color: var(--ow-text); cursor: pointer; white-space: nowrap; }
