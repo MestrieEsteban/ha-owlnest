@@ -137,12 +137,16 @@ export interface PlanHouseApi {
 }
 
 export interface PlanFloorsApi {
-  list: () => { name: string }[];
+  /** Du plus bas au plus haut. `index` : 0 pour le rez-de-chaussée. */
+  list: () => { index: number; name: string }[];
   active: () => number;
   switchTo: (index: number) => PlanDoc | null;
-  add: () => PlanDoc | null;
+  /** Un étage au-dessus, ou un sous-sol. */
+  add: (below: boolean) => PlanDoc | null;
   rename: (index: number, name: string) => void;
   remove: (index: number) => PlanDoc | null;
+  /** Ce niveau devient celui de la rue : ceux d'en dessous passent en sous-sol. */
+  street: (index: number) => PlanDoc | null;
   /** Le niveau du dessous, montré en filigrane pour dessiner pile au-dessus. */
   under: () => PlanDoc | null;
   /** Tous les niveaux : meubler un salon dépend de ce qu'il y a dans les autres pièces. */
@@ -313,25 +317,47 @@ export class PlanEditor {
       bar.append(b);
       return b;
     };
-    api.list().forEach((f, k) => {
+    const under = (btn: HTMLElement) => {
+      const r = btn.getBoundingClientRect(), s = this.stage.getBoundingClientRect();
+      return { x: r.left - s.left, y: r.bottom - s.top + 6 };
+    };
+    api.list().forEach((f) => {
+      const k = f.index;
       const b = chip(f.name, k === active, k === active ? t('planFloorRename') : f.name, (btn) => {
         if (k !== api.active()) { const doc = api.switchTo(k); if (doc) this.loadFloor(doc); return; }
-        const r = btn.getBoundingClientRect(), s = this.stage.getBoundingClientRect();
-        this.ask({ x: r.left - s.left, y: r.bottom - s.top + 6 }, f.name, 'text', (v) => {
+        // Une maison dessinée ou importée depuis sa cave se remet ici à sa place.
+        let street: HTMLElement | undefined;
+        if (k > 0) {
+          const go = this.pill(t('planFloorStreet'), () => { this.closePopup(); const doc = api.street(k); if (doc) this.loadFloor(doc); }, false, 'home');
+          go.dataset.floorStreet = '';
+          go.title = t('planFloorStreetHelp');
+          street = el('div', 'display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:240px;');
+          street.append(go, el('div', 'font-size:11.5px;line-height:1.4;color:#94a3b8;', t('planFloorStreetHelp')));
+        }
+        this.ask(under(btn), f.name, 'text', (v) => {
           const name = v.trim();
           if (name && name !== f.name) { api.rename(k, name); this.renderFloorBar(); }
-        }, t('planFloorName'));
+        }, t('planFloorName'), street);
       });
       b.setAttribute('role', 'tab');
       b.setAttribute('aria-selected', String(k === active));
       b.dataset.floor = String(k);
     });
-    const add = chip('', false, t('planFloorAdd'), () => { const doc = api.add(); if (doc) this.loadFloor(doc); });
+    const add = chip('', false, t('planFloorAdd'), (btn) => {
+      const box = el('div', `position:absolute;background:${C.chrome};border:1px solid ${C.line};border-radius:12px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,0.3);display:flex;flex-direction:column;gap:4px;z-index:5;`);
+      for (const below of [false, true]) {
+        const b = this.pill(t(below ? 'planFloorBelow' : 'planFloorAbove'), () => { this.closePopup(); const doc = api.add(below); if (doc) this.loadFloor(doc); }, false, below ? 'floorDown' : 'floorUp');
+        b.style.justifyContent = 'flex-start';
+        b.dataset.floorNew = below ? 'below' : 'above';
+        box.append(b);
+      }
+      this.placePopup(box, under(btn));
+    });
     add.append(icon('plus', 15));
     add.dataset.floorAdd = '';
     if (active > 0) {
       const del = chip('', false, t('planFloorRemove'), () => {
-        const name = api.list()[api.active()]?.name ?? '';
+        const name = api.list().find((f) => f.index === api.active())?.name ?? '';
         this.confirmBox(t('planFloorRemoveConfirm').replace('{name}', name), t('planFloorRemove'), () => {
           const doc = api.remove(api.active());
           if (doc) this.loadFloor(doc);
@@ -1480,7 +1506,7 @@ export class PlanEditor {
   }
 
   /** Une petite question posée sur le plan (un nom, une longueur). */
-  private ask(at: { x: number; y: number }, value: string, type: 'text' | 'number', done: (v: string) => void, label?: string) {
+  private ask(at: { x: number; y: number }, value: string, type: 'text' | 'number', done: (v: string) => void, label?: string, extra?: HTMLElement) {
     const box = el('div', `position:absolute;background:${C.chrome};border-radius:12px;padding:10px;box-shadow:0 10px 30px rgba(0,0,0,0.3);display:flex;flex-direction:column;gap:8px;z-index:5;`);
     if (label) box.append(el('div', 'font-size:12px;color:#cbd5e1;max-width:220px;', label));
     const row = el('div', 'display:flex;gap:6px;align-items:center;');
@@ -1492,6 +1518,7 @@ export class PlanEditor {
     if (type === 'number') row.append(el('span', 'color:#94a3b8;', 'm'));
     row.append(ok);
     box.append(row);
+    if (extra) box.append(extra);
     input.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.key === 'Enter') { this.closePopup(); done(input.value); }
@@ -2516,7 +2543,7 @@ export class PlanEditor {
         house.show(plan, build);
       },
       reset: () => { shown = false; house.end(false); house.begin(); this.setMode(was); },
-      ...(api ? { floors: { names: () => api.list().map((f) => f.name), active: api.active, go: (k) => void api.switchTo(k) } } : {}),
+      ...(api ? { floors: { list: api.list, active: api.active, go: (k) => void api.switchTo(k) } } : {}),
       close: (kept) => {
         this.magic = null;
         const doc = shown ? house.end(kept) : null;

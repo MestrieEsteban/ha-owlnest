@@ -255,3 +255,21 @@ test('une limite qui ne ferait qu’un liseré le long d’un mur est refusée',
   assert.equal(tiny.length, 0);
   assert.equal(closeOpenAreas(plan), 0);
 });
+
+test('un niveau sous le terrain devient un sous-sol, le rez-de-chaussée reste à la rue', () => {
+  const lv = (id, name, e) => `<level id='${id}' name='${name}' elevation='${e}' floorThickness='12' height='250'/>`;
+  const sq = (id) => [[0, 0, 400, 0], [400, 0, 400, 300], [400, 300, 0, 300], [0, 300, 0, 0]]
+    .map(([a, b, c, d], i) => `<wall id='${id}${i}' level='${id}' xStart='${a}' yStart='${b}' xEnd='${c}' yEnd='${d}' height='250' thickness='10'/>`).join('');
+  const chair = (id, x) => `<pieceOfFurniture level='${id}' name='${id}' model='1' x='${x}' y='150' width='50' depth='50' height='90'/>`;
+  const xml = `<home version='7400' wallHeight='250'>${lv('c', 'Cave', -262)}${lv('r', 'Rue', 0)}${lv('h', 'Haut', 262)}${sq('c')}${sq('r')}${sq('h')}${chair('c', 100)}${chair('r', 200)}${chair('h', 300)}</home>`;
+  const house = homeToHouse(readHome(xml), names());
+  assert.equal(house.plan.groundName, 'Rue');
+  assert.equal(house.ground.name, 'Rue');
+  assert.deepEqual(house.plan.floors.map((f) => [f.name, f.elevation]), [['Cave', -2.62], ['Haut', 2.62]]);
+  // Chaque meuble suit son niveau : 0 pour la rue, puis dans l'ordre des étages.
+  assert.deepEqual(house.items.map((i) => [i.x, i.floor]).sort(), [[1, 1], [2, 0], [3, 2]]);
+  // Toute la maison enterrée (un plan mal calé) : le niveau du haut est à la rue.
+  const deep = homeToHouse(readHome(xml.replace("elevation='0'", "elevation='-300'").replace("elevation='262'", "elevation='-150'").replace("elevation='-262'", "elevation='-600'")), names());
+  assert.equal(deep.plan.groundName, 'Haut');
+});
+

@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import type { PlanDoc } from './types';
 import { PLAN_COLORS } from './types';
 import { buildPlan, prism, facadePiece } from './build';
-import { floorViews, SLAB } from './floors';
+import { floorViews, isBasement, nextFloor, shownFloors, SLAB } from './floors';
 import { WALL_ATTR } from './low-walls';
 import { faces, isBoundary, wallEnds, wallLength, thicknessOf, enclosed } from './graph';
 import { wallFootprints } from './footprint';
@@ -251,41 +251,53 @@ function underSlab(doc: PlanDoc, id: string): THREE.Group | null {
   return slabMesh(`plan_under_${id}`, polys.map((p) => prism(p, -SLAB + 0.005, -0.02)), slabMaterial());
 }
 
-/** Construit le rez-de-chaussée et les étages jusqu'à `active` (0 : le rez-de-chaussée seul). */
+/**
+ * Construit le niveau `active` et ceux qui le portent, depuis la rue (0 : le
+ * rez-de-chaussée seul). Un sous-sol se construit seul.
+ */
 export function buildHouse(plan: PlanDoc, active: number): BuiltHouse {
-  const root = buildPlan(plan);
-  root.updateMatrixWorld(true);
-  const groundBox = new THREE.Box3().setFromObject(root);
-  const views = floorViews(plan);
-  const top = Math.min(Math.max(active, 0), views.length - 1);
-  if (top > 0) stripWallTags(root);
-  const groups: THREE.Object3D[] = [root];
-  for (const v of views.slice(1, top + 1)) {
+  const street = buildPlan(plan);
+  street.updateMatrixWorld(true);
+  const groundBox = new THREE.Box3().setFromObject(street);
+  const shown = shownFloors(plan, active), last = shown[shown.length - 1];
+  let root = street;
+  if (isBasement(shown[0])) {
+    // Le rez-de-chaussée n'a servi qu'à donner la place de la maison.
+    root = new THREE.Group();
+    root.name = street.name;
+  }
+  if (last.index !== 0) stripWallTags(root);
+  const groups = new Map<number, THREE.Object3D>([[0, root]]);
+  for (const v of shown) {
+    if (!v.index) continue;
     // La façade est celle de la maison : un étage la reprend, sauf la sienne.
     const g = buildPlan({ ...v.doc, outside: v.doc.outside ?? plan.outside, facade: v.doc.facade ?? plan.facade, plinth: false });
     g.name = `${FLOOR_PREFIX}${v.id}`;
     g.position.y = v.elevation;
     g.userData.owlnestFloor = v.index;
-    if (v.index < top) stripWallTags(g);
-    const under = underSlab(v.doc, v.id);
+    if (v !== last) stripWallTags(g);
+    const under = isBasement(v) ? null : underSlab(v.doc, v.id);
     if (under) g.add(under);
     root.add(g);
-    groups.push(g);
+    groups.set(v.index, g);
   }
   // Chaque niveau sous l'étage montré reçoit sa dalle, jusqu'au sol du suivant.
-  for (let k = 0; k < top; k++) {
-    const look = { outside: views[k].doc.outside ?? plan.outside, facade: views[k].doc.facade ?? plan.facade };
-    const slab = roofSlab(views[k].doc, views[k + 1].elevation - views[k].elevation, views[k].id, footprintOf(views[k + 1].doc), look);
-    if (slab) groups[k].add(slab);
-  }
+  shown.slice(0, -1).forEach((v, k) => {
+    const up = shown[k + 1];
+    const look = { outside: v.doc.outside ?? plan.outside, facade: v.doc.facade ?? plan.facade };
+    const slab = roofSlab(v.doc, up.elevation - v.elevation, v.id, footprintOf(up.doc), look);
+    if (slab) groups.get(v.index)!.add(slab);
+  });
   // Les escaliers : chacun monte jusqu'au niveau suivant (s'il existe), dont
   // le sol est percé au-dessus de lui, avec un garde-corps autour du trou.
-  for (let k = 0; k <= top; k++) {
-    const stairs = views[k].doc.stairs ?? [];
+  for (const v of shown) {
+    const stairs = v.doc.stairs ?? [];
     if (!stairs.length) continue;
-    const rise = views[k + 1] ? views[k + 1].elevation - views[k].elevation : stairRise(views[k].doc);
-    for (const st of stairs) groups[k].add(buildStair(st, rise));
-    if (k >= top) continue;
+    const from = groups.get(v.index)!, next = nextFloor(plan, v.index, 1);
+    const rise = next ? next.elevation - v.elevation : stairRise(v.doc);
+    for (const st of stairs) from.add(buildStair(st, rise));
+    const to = next && groups.get(next.index);
+    if (!next || !to || v === last) continue;
     // Le sol de l'étage, son épaisseur, et la dalle du niveau de départ.
     const own = (g: THREE.Object3D, keep: (name: string) => boolean) => {
       const out: THREE.Mesh[] = [];
@@ -297,11 +309,15 @@ export function buildHouse(plan: PlanDoc, active: number): BuiltHouse {
       visit(g);
       return out;
     };
-    const above = own(groups[k + 1], (n) => n.startsWith('room_') || n.startsWith(`plan_under_${views[k + 1].id}_`));
-    const below = own(groups[k], (n) => n.startsWith(`plan_slab_${views[k].id}_`) && !n.includes('_wall_'));
+    const above = own(to, (n) => n.startsWith('room_') || n.startsWith(`plan_under_${next.id}_`));
+    const below = own(from, (n) => n.startsWith(`plan_slab_${v.id}_`) && !n.includes('_wall_'));
     cutStairHoles([...above, ...below], stairs, rise);
-    for (const st of stairs) groups[k + 1].add(buildStairWell(st, rise));
+    for (const st of stairs) to.add(buildStairWell(st, rise));
   }
+  // Vu de la rue, l'escalier de la cave est un trou sombre avec son garde-corps :
+  // la cave elle-même n'est pas construite, et l'herbe s'y verrait.
+  const cellar = isBasement(shown[0]) ? null : nextFloor(plan, shown[0].index, -1);
+  for (const st of cellar?.doc.stairs ?? []) groups.get(shown[0].index)!.add(buildStairWell(st, shown[0].elevation - cellar!.elevation, true));
   root.updateMatrixWorld(true);
   // Un rez-de-chaussée vide (effacé, les étages gardés) : on centre sur ce qui existe.
   if (groundBox.isEmpty()) groundBox.setFromObject(root);

@@ -77,7 +77,10 @@ import { separateCoplanarSlabs } from './coplanar';
 import { StaticBatch } from './batching';
 import { buildPlan } from './plan/build';
 import { buildHouse, floorGroup, buildRoof, ROOF_NAME, ROOF_COLORS } from './plan/house';
-import { floorViews, floorDoc, withFloorDoc, addFloor, removeFloor, renameFloor, allOpenings, hasWalls, type FloorView } from './plan/floors';
+import {
+  floorViews, floorDoc, withFloorDoc, addFloor, addBasement, removeFloor, renameFloor, setStreetLevel, allOpenings, hasWalls,
+  byHeight, shownFloors, nextFloor, topFloor, levelAt, isBasement, type FloorView,
+} from './plan/floors';
 import { LowWalls, WALL_VIEWS, type WallView } from './plan/low-walls';
 import { cardPinLook, hostMargin, resolvePinLook } from './pin-look';
 import { htmlHoverNameShown, offsetTowardCamera, pinDepthFlags, pixelsForWorldSize, worldSizeForPixels } from './pin-sprite';
@@ -647,6 +650,7 @@ export class Ha3dFloorplan extends HTMLElement {
     }
     this._roomsCache = null;
     this.applyPlan(plan);
+    this._layGround();
     if (this._plan) this._frameEditor();
   }
 
@@ -670,10 +674,12 @@ export class Ha3dFloorplan extends HTMLElement {
     if (!on) {
       this._fair!();
       this._fair = null;
+      this._layGround();
       this._updateSky();
       return;
     }
     this._fair = env.remember();
+    this._layGround();
     env.removeWeatherParticles();
     env.weatherType = 'none';
     env.applyWeather('sunny');
@@ -769,7 +775,7 @@ export class Ha3dFloorplan extends HTMLElement {
    * Une fois posés, les lampes reliées à Home Assistant deviennent des ancres.
    */
   private _placeFurniture(root: THREE.Object3D, plan: PlanDoc) {
-    const levels = floorViews(plan).slice(0, this._floorIndex() + 1);
+    const levels = shownFloors(plan, this._floorIndex());
     if (!levels.some((v) => v.doc.items?.length)) { this._syncLampAnchors(root, plan); return; }
     for (const v of levels) {
       if (!v.doc.items?.length) continue;
@@ -993,14 +999,17 @@ export class Ha3dFloorplan extends HTMLElement {
         previewTimer = window.setTimeout(() => requestAnimationFrame(flushPreview), wait);
       },
       floors: {
-        list: () => this._floors().map((f) => ({ name: f.name })),
+        list: () => this._levelList(),
         active: () => this._floorIndex(),
         switchTo: (k) => { this._setFloor(k); return levelDoc(); },
-        add: () => {
+        add: (below) => {
           const root = this._planDoc();
           // Un étage se pose sur une maison : il faut d'abord un rez-de-chaussée.
           if (!root || !hasWalls(root) || fromDemo) return null;
-          const { plan, index } = addFloor(root, `${t('floorUpper')} ${this._floors().length}`);
+          const cellars = this._floors().filter(isBasement).length, ups = this._floors().length - 1 - cellars;
+          const { plan, index } = below
+            ? addBasement(root, cellars ? `${t('floorBasement')} ${cellars + 1}` : t('floorBasement'))
+            : addFloor(root, `${t('floorUpper')} ${ups + 1}`);
           saveHouse(plan);
           this._setFloor(index);
           return levelDoc();
@@ -1012,14 +1021,23 @@ export class Ha3dFloorplan extends HTMLElement {
         remove: (k) => {
           const root = this._planDoc();
           if (!root || k <= 0) return null;
-          saveHouse(removeFloor(root, k));
-          this._setFloor(k - 1);
+          // On descend d'un niveau ; d'un sous-sol, on remonte à la rue.
+          const next = isBasement(this._floors()[k]) ? null : nextFloor(root, k, -1);
+          const after = removeFloor(root, k);
+          saveHouse(after);
+          this._setFloor(floorViews(after).find((v) => v.id === next?.id)?.index ?? 0);
+          return levelDoc();
+        },
+        street: (k) => {
+          const root = this._planDoc();
+          if (!root || k <= 0) return null;
+          this._setStreetLevel(root, k);
+          this._schedulePlanSave(400);
           return levelDoc();
         },
         under: () => {
           const root = this._scene?.plan;
-          const k = this._floorIndex();
-          return root && k > 0 ? floorDoc(root, k - 1) : null;
+          return root ? nextFloor(root, this._floorIndex(), -1)?.doc ?? null : null;
         },
         all: () => { const root = this._planDoc(); return root ? floorViews(root).map((f) => f.doc) : []; },
       },
@@ -1038,8 +1056,8 @@ export class Ha3dFloorplan extends HTMLElement {
           leaveDemo(plan);
           // Pendant la construction on voit toute la maison, étages compris ;
           // après une correction, on reste au niveau qu'on regardait.
-          const top = floorViews(plan).length - 1;
-          this._goFloor(build || top !== this._floors().length - 1 ? top : Math.min(this._floorIndex(), top));
+          const count = floorViews(plan).length;
+          this._goFloor(build || count !== this._floors().length ? topFloor(plan) : Math.min(this._floorIndex(), count - 1));
           this._replaceHouse(plan);
           this._ui?.refreshFloors();
           this._setFairWeather(true);
@@ -1431,7 +1449,7 @@ export class Ha3dFloorplan extends HTMLElement {
         const v = normalizeViews(this._effectiveConfig.camera_views ?? []).find((x) => x.id === id);
         if (v) this._viewMgr?.flyTo(v);
       },
-      getFloors: () => this._floors().map((f) => ({ index: f.index, name: f.name })),
+      getFloors: () => this._levelList(),
       getActiveFloor: () => this._floorIndex(),
       setFloor: (k) => this._setFloor(k),
       getRooms: () => this._hudRooms(),
@@ -2516,6 +2534,11 @@ export class Ha3dFloorplan extends HTMLElement {
     return p ? floorViews(p, t('floorGround')) : [];
   }
 
+  /** Les niveaux à proposer, du plus bas au plus haut. */
+  private _levelList(): { index: number; name: string }[] {
+    return byHeight(this._floors()).map((f) => ({ index: f.index, name: f.name }));
+  }
+
   /** L'étage montré, borné aux étages qui existent. */
   private _floorIndex(): number {
     return Math.min(this._activeFloor, Math.max(0, this._floors().length - 1));
@@ -2532,9 +2555,9 @@ export class Ha3dFloorplan extends HTMLElement {
     return this._floors()[this._floorIndex()]?.elevation ?? 0;
   }
 
-  /** Le sol du rez-de-chaussée, dans la scène. */
+  /** Le sol du rez-de-chaussée, dans la scène, même quand on ne montre que la cave. */
   private get _groundY(): number {
-    return this._modelBox.min.y + 0.02;
+    return this._modelBox.min.y + 0.02 - Math.min(0, this._floorLift());
   }
 
   /** Les hauteurs de sol des niveaux, recalculées seulement quand le plan change. */
@@ -2548,10 +2571,7 @@ export class Ha3dFloorplan extends HTMLElement {
     const p = this._plan;
     if (!p?.floors?.length) return 0;
     if (this._levelsCache?.plan !== p) this._levelsCache = { plan: p, tops: floorViews(p).map((v) => v.elevation) };
-    const h = y - this._groundY;
-    let k = 0;
-    this._levelsCache.tops.forEach((e, i) => { if (h >= e - 0.1) k = i; });
-    return k;
+    return levelAt(this._levelsCache.tops, y - this._groundY);
   }
 
   /** Après une construction : le groupe de l'étage montré, l'éclairage des étages, le toit. */
@@ -2583,7 +2603,7 @@ export class Ha3dFloorplan extends HTMLElement {
     }
     const plan = this._plan;
     const want = this._roofKind() === 'hip';
-    if (plan && want && this._floorIndex() === this._floors().length - 1) {
+    if (plan && want && this._floorIndex() === topFloor(plan)) {
       const doc = this._activeDoc() ?? plan;
       const cover = plan.roof ? plan.roofColor ?? 'tile' : this._effectiveConfig?.rendering?.roof_color ?? 'tile';
       const roof = buildRoof(doc, ROOF_COLORS[cover] ?? ROOF_COLORS.tile);
@@ -2653,10 +2673,10 @@ export class Ha3dFloorplan extends HTMLElement {
    * une seule oubliée, et l'allumer recompilait tous les shaders.
    */
   private _setLightSlots(slots: Set<AnchorEntry>) {
-    const k = this._floorIndex();
+    const plan = this._plan, built = plan?.floors?.length ? new Set(shownFloors(plan, this._floorIndex()).map((v) => v.index)) : null;
     this.anchors.forEach((a) => {
       const real = slots.has(a);
-      const off = this._floorOfY(a.worldPos.y) > k;
+      const off = !!built && !built.has(this._floorOfY(a.worldPos.y));
       for (const light of this._lightsOf(a)) {
         light.userData.owlnestFloorOff = off;
         light.userData.owlnestReal = real;
@@ -2735,6 +2755,7 @@ export class Ha3dFloorplan extends HTMLElement {
     this._ui?.setActiveRoom(null);
     this._roomsCache = null;
     this.applyPlan(this._scene.plan!);
+    if (Math.min(0, before) !== Math.min(0, this._floorLift())) this._layGround();
     this._compileInBackground();
     const dy = this._floorLift() - before;
     if (dy && this.camera && this.controls) {
@@ -2754,6 +2775,42 @@ export class Ha3dFloorplan extends HTMLElement {
     }
     this._requestShadowUpdate();
     this._requestRender();
+  }
+
+  /** La pelouse se pose sous ce qui est construit : avec une cave, elle descend jusqu'à elle. */
+  private _layGround() {
+    const ec = this._effectiveConfig;
+    if (!this._env?.hasGround || !this._modelRoot || !ec) return;
+    // Pendant qu'on montre une maison neuve, l'herbe va jusqu'à l'horizon.
+    this._env.addGround(this._modelBox, this._fair ? { ...ec, rendering: { ...ec.rendering, ground_style: 'infinite' } } : ec);
+  }
+
+  /**
+   * Ce niveau devient celui de la rue. La maison entière change de hauteur dans
+   * la scène ; les ancres et les vues enregistrées suivent.
+   */
+  private _setStreetLevel(plan: PlanDoc, index: number) {
+    const root = this._modelRoot, scene = this._scene;
+    if (!root || !scene) return;
+    const lift = floorViews(plan)[index]?.elevation ?? 0;
+    const next = setStreetLevel(plan, index, t('floorGround'));
+    const y = -buildHouse(next, 0).groundBox.getCenter(new THREE.Vector3()).y;
+    const dy = y - lift - root.position.y;
+    const up = (p: [number, number, number]): [number, number, number] => [p[0], p[1] + dy, p[2]];
+    this._scene = {
+      ...scene,
+      anchors: scene.anchors?.map((a) => ({ ...a, position: up(a.position) })),
+      camera_views: scene.camera_views?.map((v) => ({ ...v, position: up(v.position), target: up(v.target) })),
+    };
+    root.position.y = y;
+    this._goFloor(0);
+    this._roomsCache = null;
+    this.applyPlan(next);
+    this._layGround();
+    this._rebuildAnchors();
+    if (this.camera && this.controls) { this.camera.position.y += dy; this.controls.target.y += dy; this._camAnimTo = null; }
+    this._ui?.refreshFloors();
+    this._ui?.refreshRooms();
   }
 
   // ── La maison habitée, le soir ──────────────────────────────────────────
@@ -3481,7 +3538,7 @@ export class Ha3dFloorplan extends HTMLElement {
         return k !== null && k !== this._floorIndex() ? this._floors()[k]?.name ?? null : null;
       };
       this._editPanel.floors = {
-        list: () => this._floors().map((f) => f.name),
+        list: () => this._levelList(),
         active: () => this._floorIndex(),
         set: (k) => this._setFloor(k),
       };
@@ -5881,7 +5938,8 @@ export class Ha3dFloorplan extends HTMLElement {
 
   /** Visibles : pas en édition (sauf aperçu de règle), et pas masquées d'un tap. */
   private _pinsShown(): boolean {
-    return this._overlaysVisible && (!this._editMode || this._previewingRule);
+    // Pendant la construction, elles flotteraient au-dessus de murs qui n'existent pas encore.
+    return this._overlaysVisible && !this._construction && (!this._editMode || this._previewingRule);
   }
 
   private _updateOverlayPositions(w: number, h: number) {

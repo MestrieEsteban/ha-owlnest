@@ -56,7 +56,9 @@ export class Construction {
 
   constructor(private root: THREE.Object3D) {
     root.updateMatrixWorld(true);
-    const levels: THREE.Object3D[] = [root, ...root.children.filter((c) => c.name.startsWith(FLOOR_PREFIX))];
+    // Un sous-sol se construit seul : la maison elle-même est alors vide.
+    const levels: THREE.Object3D[] = [root, ...root.children.filter((c) => c.name.startsWith(FLOOR_PREFIX))]
+      .filter((l) => l.children.some((c) => !c.name.startsWith(FLOOR_PREFIX)));
     // La vague part d'un coin et traverse la maison en diagonale.
     const box = new THREE.Box3().setFromObject(root).applyMatrix4(root.matrixWorld.clone().invert());
     this.from.set(box.min.x + box.min.z, box.max.x + box.max.z);

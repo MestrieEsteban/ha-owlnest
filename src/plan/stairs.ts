@@ -250,11 +250,12 @@ export function buildStair(s: PlanStair, rise: number): THREE.Group {
 
 /**
  * À l'étage d'arrivée : l'épaisseur de la dalle autour du trou, et un
- * garde-corps partout sauf là où l'on arrive.
+ * garde-corps partout sauf là où l'on arrive. `dark` : ce qu'il y a dessous
+ * n'est pas construit, le trou se peint sur le sol.
  */
-export function buildStairWell(s: PlanStair, rise: number): THREE.Group {
+export function buildStairWell(s: PlanStair, rise: number, dark = false): THREE.Group {
   const w = layout(s, rise).well, t = 0.02, r = 0.02;
-  const lining = [
+  const lining = dark ? [block(w.x0, w.x1, 0, 0.004, w.z0, w.z1)] : [
     block(w.x0 - t, w.x0, -SLAB, 0, w.z0, w.z1),
     block(w.x1, w.x1 + t, -SLAB, 0, w.z0, w.z1),
     block(w.x0, w.x1, -SLAB, 0, w.z0 - t, w.z0),
@@ -262,7 +263,7 @@ export function buildStairWell(s: PlanStair, rise: number): THREE.Group {
   ];
   const g = new THREE.Group();
   g.name = `plan_stairwell_${s.id}`;
-  g.add(solid(`plan_stairwell_${s.id}_edge`, lining, '#9c988f', 0.95));
+  g.add(solid(`plan_stairwell_${s.id}_edge`, lining, dark ? '#17191d' : '#9c988f', 0.95));
   const guard: THREE.BufferGeometry[] = [];
   // Un côté : lisse et poteaux sur les morceaux qui ne sont pas l'arrivée.
   const side = (name: StairWell['exit']['side'], a: number, b: number, at: number, xSide: boolean) => {

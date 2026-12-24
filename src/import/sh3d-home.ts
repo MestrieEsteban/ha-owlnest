@@ -423,9 +423,11 @@ export interface Sh3dHouse {
 }
 
 /**
- * Toute la maison : chaque niveau qui a des murs devient un étage, à sa
- * hauteur au-dessus du plus bas. Sweet Home 3D place tous les niveaux dans le
- * même repère : les étages tombent pile au-dessus les uns des autres.
+ * Toute la maison : chaque niveau qui a des murs devient un étage, à sa hauteur
+ * au-dessus du rez-de-chaussée. Dans Sweet Home 3D, le terrain est à la hauteur
+ * 0 : le rez-de-chaussée est le premier niveau qui n'est pas dessous, les autres
+ * sont des sous-sols. Tous partagent le même repère : ils tombent pile les uns
+ * au-dessus des autres.
  */
 export function homeToHouse(home: Sh3dHome, names: { room: () => string; floor: () => string }): Sh3dHouse {
   const choices = levelChoices(home);
@@ -433,8 +435,10 @@ export function homeToHouse(home: Sh3dHome, names: { room: () => string; floor: 
     const conv = homeToPlan(home, names, choices[0]?.id);
     return { plan: conv.plan, items: conv.items, ground: conv.level, levels: 1, skipped: conv.skipped };
   }
-  const convs = choices.map((c) => homeToPlan(home, names, c.id));
-  const [ground, ...ups] = convs;
+  const all = choices.map((c) => homeToPlan(home, names, c.id));
+  // Un demi-niveau d'écart : un seuil un peu plus bas que le terrain n'est pas une cave.
+  const ground = all.find((c) => (c.level?.elevation ?? 0) > -100) ?? all[all.length - 1];
+  const ups = all.filter((c) => c !== ground), convs = [ground, ...ups];
   const base = ground.level?.elevation ?? 0;
   const skipped = { curvedWalls: 0, slopedWalls: 0, openings: 0 };
   for (const c of convs) {

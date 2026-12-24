@@ -390,7 +390,7 @@ export class EditPanel {
   setPlanLook?: (patch: HouseLook) => void;
 
   /** Les niveaux du logement, l'étage regardé, et en changer (vide : pas d'étages). */
-  floors?: { list: () => string[]; active: () => number; set: (k: number) => void };
+  floors?: { list: () => { index: number; name: string }[]; active: () => number; set: (k: number) => void };
   private _floorsEl: HTMLDivElement | null = null;
 
   /**
@@ -399,8 +399,8 @@ export class EditPanel {
    * appareil à l'étage sans passer par la liste.
    */
   refreshFloors() {
-    const names = this.floors?.list() ?? [];
-    if (names.length < 2 || !this._bar) { this._floorsEl?.remove(); this._floorsEl = null; return; }
+    const levels = this.floors?.list() ?? [];
+    if (levels.length < 2 || !this._bar) { this._floorsEl?.remove(); this._floorsEl = null; return; }
     if (!this._floorsEl) {
       const el = document.createElement('div');
       el.className = 'ow-ed ow-ed-floors';
@@ -412,7 +412,7 @@ export class EditPanel {
     const el = this._floorsEl;
     el.innerHTML = '';
     const active = this.floors!.active();
-    names.forEach((name, k) => {
+    levels.forEach(({ index: k, name }) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = `ow-tab${k === active ? ' ow-on' : ''}`;

@@ -56,7 +56,7 @@ export interface MagicOptions {
   /** Remet la maison d'avant, la feuille restant ouverte. */
   reset: () => void;
   /** Les niveaux de la maison montrée, pour passer de l'un à l'autre. */
-  floors?: { names: () => string[]; active: () => number; go: (k: number) => void };
+  floors?: { list: () => { index: number; name: string }[]; active: () => number; go: (k: number) => void };
   /** La feuille se ferme : garder cette maison, ou revenir à celle d'avant. */
   close: (kept: boolean) => void;
 }
@@ -708,7 +708,7 @@ export class Magic {
     const levels = this.opts.floors;
     if (levels && r.floors > 1) {
       const row = el('div', `display:flex;gap:3px;padding:3px;margin-bottom:14px;border-radius:11px;background:${C.field};border:1px solid ${C.line};overflow-x:auto;`);
-      levels.names().forEach((name, k) => {
+      levels.list().forEach(({ index: k, name }) => {
         const on = k === levels.active();
         const b = el('button', `flex:1;padding:7px 10px;border:none;border-radius:8px;cursor:pointer;white-space:nowrap;font:600 12.5px ${FONT};background:${on ? '#0ea5e9' : 'transparent'};color:${on ? '#fff' : C.muted};`, name);
         b.addEventListener('click', () => { if (!on) { levels.go(k); this.result(); } });
