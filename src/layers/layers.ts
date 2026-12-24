@@ -9,14 +9,13 @@
 import * as THREE from 'three';
 import type { Hass } from '../types';
 import type { FloorView } from '../plan/floors';
-import { faces } from '../plan/graph';
-import { insetRoom } from '../plan/inset';
 import { planRooms, type RoomView } from '../plan/room-views';
-import { type Pt, centroid, pointInPolygon } from '../plan/geometry';
+import { type Pt, pointInPolygon } from '../plan/geometry';
 import { t, getLang, type StringKey } from '../i18n';
 import { icon } from '../ui/icons';
 import { askHistory } from '../replay/past';
 import { sunAt } from '../replay/sun';
+import { followRoom, mistMaterial, mistRooms } from './mist';
 import {
   DAY, LAYERS, STEP, type DayTable, type Insight, type LayerId, type LayerSpec, type Source, at, colorAt, cssAt, dayOf, extremes, feeds, insightOf, reading, sliced, valuesNow,
 } from './measures';
@@ -47,8 +46,6 @@ const FACE: Record<LayerId, { icon: string; title: StringKey }> = {
 };
 const LAST_KEY = 'owlnest_layer';
 const SLICES = Math.round(DAY / STEP) + 1;
-/** Hauteur de la brume, en mètres. */
-const MIST = 1.15;
 
 interface RoomArt { key: string; name: string; view: RoomView; mesh: THREE.Mesh; tint: THREE.Color; goal: THREE.Color; force: number; label: HTMLButtonElement; at: THREE.Vector3; big: HTMLElement }
 interface Column { source: Source; mesh: THREE.Mesh; v: number; shown: number }
@@ -89,7 +86,7 @@ export class Layers {
   private closed = false;
   private readonly off: (() => void)[] = [];
 
-  constructor(private readonly host: LayersHost, private readonly all: LayerId[]) {
+  constructor(private readonly host: LayersHost, private readonly all: LayerId[], first?: LayerId) {
     this.group.name = 'owlnest_layers';
     this.group.userData.owlnestLive = true;
     host.scene.add(this.group);
@@ -100,7 +97,7 @@ export class Layers {
     this.off.push(() => window.removeEventListener('keydown', key, true));
     let last: string | null = null;
     try { last = localStorage.getItem(LAST_KEY); } catch { /* stockage bloqué */ }
-    this.choose(this.all.find((x) => x === last) ?? this.all[0]);
+    this.choose(this.all.find((x) => x === (first ?? last)) ?? this.all[0]);
     host.raise(this.bar.offsetHeight + 12);
   }
 
@@ -207,37 +204,16 @@ export class Layers {
     this.labels.replaceChildren();
   }
 
-  private static mist(alpha = 1): THREE.MeshBasicMaterial {
-    return new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: alpha, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
-  }
-
-  /** Une pièce remplie de brume : un sol plein, des bords qui montent et s'effacent. */
+  /** Les pièces de l'étage montré, et leurs étiquettes. */
   private rebuild() {
     this.clear();
     const { host } = this, k = host.level(), v = host.levels()[k];
     if (!v) return;
-    const o = host.origin(), all = faces(v.doc);
+    const o = host.origin();
     this.group.position.set(-o.x, host.groundY() + v.elevation, -o.y);
-    for (const view of planRooms(v.doc)) {
-      const face = all.find((f) => f.poly.length === view.poly.length && f.poly.every((p) => view.poly.some((q) => q.x === p.x && q.y === p.y)));
-      if (!face) continue;
-      const poly = insetRoom(v.doc, face.nodes, face.poly, 0.015), pos: number[] = [], col: number[] = [];
-      for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(poly.map((p) => new THREE.Vector2(p.x, p.y)), [])) {
-        for (const i of [a, b, c]) { pos.push(poly[i].x, 0.03, poly[i].y); col.push(1, 1, 1, 0.66); }
-      }
-      poly.forEach((a, i) => {
-        const b = poly[(i + 1) % poly.length], quad: [Pt, number, number][] = [[a, 0.03, 0.62], [b, 0.03, 0.62], [b, MIST, 0], [a, 0.03, 0.62], [b, MIST, 0], [a, MIST, 0]];
-        for (const [p, y, alpha] of quad) { pos.push(p.x, y, p.y); col.push(1, 1, 1, alpha); }
-      });
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
-      const mesh = new THREE.Mesh(geo, Layers.mist());
-      mesh.raycast = () => {};
-      mesh.renderOrder = 3;
-      mesh.visible = false;
+    for (const { view, mesh, at: c } of mistRooms(v.doc)) {
       this.group.add(mesh);
-      const label = document.createElement('button'), big = document.createElement('b'), small = document.createElement('small'), key = `${k}:${view.id}`, c = middle(poly);
+      const label = document.createElement('button'), big = document.createElement('b'), small = document.createElement('small'), key = `${k}:${view.id}`;
       label.type = 'button';
       label.className = 'ow-level';
       small.textContent = view.name;
@@ -260,7 +236,7 @@ export class Layers {
       for (let i = 0; i < n; i++) col.set([1, 1, 1, geo.attributes.position.getY(i) > 0 ? 0.25 : 1], i * 4);
       geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
       geo.translate(0, 0.5, 0);
-      const mesh = new THREE.Mesh(geo, Layers.mist());
+      const mesh = new THREE.Mesh(geo, mistMaterial());
       mesh.raycast = () => {};
       mesh.renderOrder = 4;
       mesh.position.set(p.x + o.x, 0.03, p.z + o.y);
@@ -333,21 +309,9 @@ export class Layers {
     this.paintChart();
   }
 
-  private readonly spare = new THREE.Vector3();
-
-  /** Les étiquettes suivent leurs pièces ; une pièce trop petite à l'écran ne garde que sa valeur. */
+  /** Les étiquettes suivent leurs pièces. */
   private place() {
-    const { camera, canvas } = this.host, w = canvas.clientWidth, h = canvas.clientHeight;
-    for (const r of this.rooms) {
-      if (!r.force) continue;
-      const p = this.spare.copy(r.at).project(camera), x = ((p.x + 1) / 2) * w, y = ((1 - p.y) / 2) * h;
-      const size = (Math.sqrt(r.view.area) * h) / (2 * Math.tan((camera.fov * Math.PI) / 360) * camera.position.distanceTo(r.at));
-      const next = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`;
-      if (r.label.style.transform !== next) r.label.style.transform = next;
-      const small = size < 74, out = p.z > 1 || x < 0 || x > w || y < 0 || y > h;
-      if (r.label.classList.contains('ow-small') !== small) r.label.classList.toggle('ow-small', small);
-      if (r.label.hidden !== out) r.label.hidden = out;
-    }
+    for (const r of this.rooms) if (r.force) followRoom(r.label, r.at, r.view.area, this.host.camera, this.host.canvas);
   }
 
   // ── Les gestes ───────────────────────────────────────────────────────────
@@ -603,19 +567,4 @@ export class Layers {
     this.bar.remove();
     this.host.raise(0);
   }
-}
-
-/** Où poser l'étiquette d'une pièce : son centre, ou, dans une pièce en L, le point le plus au large. */
-function middle(poly: readonly Pt[]): Pt {
-  const c = centroid(poly as Pt[]);
-  const room = (p: Pt) => {
-    let d = Infinity;
-    poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length], L = Math.hypot(b.x - a.x, b.y - a.y) || 1, k = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (L * L))); d = Math.min(d, Math.hypot(p.x - a.x - (b.x - a.x) * k, p.y - a.y - (b.y - a.y) * k)); });
-    return pointInPolygon(p, poly as Pt[]) ? d : -d;
-  };
-  if (room(c) > 0.6) return c;
-  const xs = poly.map((p) => p.x), ys = poly.map((p) => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  let best = c, far = room(c);
-  for (let i = 1; i < 12; i++) for (let j = 1; j < 12; j++) { const p = { x: x0 + ((x1 - x0) * i) / 12, y: y0 + ((y1 - y0) * j) / 12 }, d = room(p); if (d > far) { far = d; best = p; } }
-  return best;
 }

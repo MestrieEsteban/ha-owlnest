@@ -70,6 +70,21 @@ export function roomTypeOf(name: string | undefined): RoomType | undefined {
   return (type === 'kitchen' || type === 'dining' || !type) && LOUNGE.test(s) ? 'living' : type;
 }
 
+/** Le premier nom de pièce d'une phrase déjà mise à plat par `normalizeName`, en mots entiers. */
+export function roomIn(s: string): { type: RoomType; word: string } | null {
+  for (const [type, re] of CALLED) {
+    const m = re.exec(s);
+    if (!m || !m[0]) continue;
+    let from = m.index, to = m.index + m[0].length;
+    while (from > 0 && s[from - 1] !== ' ') from--;
+    while (to < s.length && s[to] !== ' ') to++;
+    // « living room », « laundry room » : le mot entier.
+    if (/^ rooms?\b/.test(s.slice(to))) to = s.indexOf('m', to + 4) + 1 + Number(s[s.indexOf('m', to + 4) + 1] === 's');
+    return { type, word: s.slice(from, to).trim() };
+  }
+  return null;
+}
+
 /** Couleurs de murs : blancs cassés, pastels, et quelques teintes franches. */
 /** Teintes de façade : enduits, terre cuite, bois, pierre, gris. */
 export const FACADE_COLORS = [

@@ -357,6 +357,39 @@ input.ow-pick { width: 92px; cursor: text; }
 .ow-legend span { display: inline-flex; align-items: center; gap: 5px; margin-left: 4px; }
 .ow-legend span i { width: 9px; height: 9px; border-radius: 50%; }
 .ow-legend-strip { width: 92px; height: 8px; border-radius: 4px; }
+/* Parler à sa maison */
+.ow-talk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; padding: 12px; max-width: 640px; }
+.ow-talk > [hidden], .ow-talk-line > [hidden] { display: none; }
+.ow-talk-said { justify-self: end; max-width: 88%; padding: 6px 12px; border-radius: 14px 14px 4px 14px; background: var(--ow-chrome2); font-size: 13.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.ow-talk-reply { font-size: 21px; font-weight: 750; letter-spacing: -.012em; line-height: 1.25; white-space: pre-line; overflow-wrap: anywhere; }
+.ow-talk-reply.ow-long { font-size: 15px; font-weight: 500; letter-spacing: 0; line-height: 1.45; max-height: min(190px, 30vh); overflow-y: auto; }
+.ow-talk-detail { font-size: 13px; line-height: 1.4; color: var(--ow-muted); }
+.ow-talk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ow-talk-chips:empty { display: none; }
+.ow-say { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 13px; border: 1px solid var(--ow-line); border-radius: 999px; background: transparent; color: var(--ow-text); font: 600 13px ${FONT}; cursor: pointer; }
+.ow-say:hover { background: var(--ow-chrome2); }
+.ow-say:focus-visible { outline: 2px solid var(--ow-acc); }
+.ow-say.ow-undo { color: var(--ow-muted); }
+.ow-talk-line { display: flex; align-items: center; gap: 8px; }
+.ow-talk-input { flex: 1; min-width: 0; height: 44px; padding: 0 15px; border: 1px solid var(--ow-line); border-radius: 999px; background: var(--ow-chrome2); color: var(--ow-text); font: 500 16px ${FONT}; }
+.ow-talk-input::placeholder { color: var(--ow-muted); opacity: 1; }
+.ow-talk-input:focus { outline: 2px solid var(--ow-acc); outline-offset: -1px; }
+.ow-talk .ow-ib { flex: none; width: 44px; height: 44px; border-radius: 50%; }
+.ow-talk .ow-go { background: var(--ow-acc); color: var(--ow-acc-ink); }
+.ow-talk .ow-go:not(.ow-ready) { display: none; }
+.ow-talk .ow-mic { position: relative; background: var(--ow-acc); color: var(--ow-acc-ink); }
+.ow-talk .ow-mic::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--ow-acc); opacity: .35; transform: scale(calc(1 + var(--level, 0) * .75)); transition: transform .12s; z-index: -1; }
+.ow-talk.ow-busy .ow-talk-reply { animation: ow-think 1.4s ease-in-out infinite; }
+@keyframes ow-think { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .ow-talk.ow-busy .ow-talk-reply { animation: none; } .ow-talk .ow-mic::before { transition: none; } }
+.ow-level.ow-still { pointer-events: none; }
+@container (max-width: 560px) {
+  .ow-talk { padding: 10px; gap: 6px; }
+  .ow-talk-reply { font-size: 18.5px; }
+  .ow-talk-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 0 10px; }
+  .ow-talk-chips::-webkit-scrollbar { display: none; }
+  .ow-say { flex: none; }
+}
 .ow-levels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 6; }
 .ow-level { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 11px 6px; border: 0; border-radius: 13px; pointer-events: auto; cursor: pointer;
   background: color-mix(in srgb, var(--ow-chrome) 86%, transparent); color: var(--ow-text); font: inherit; line-height: 1.15; white-space: nowrap; box-shadow: inset 0 -2.5px 0 var(--ink); }

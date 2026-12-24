@@ -63,6 +63,13 @@ export function dayWindow(back: number, now: number): { from: number; to: number
   return { from, to: new Date(d.getFullYear(), d.getMonth(), d.getDate() - back + 1).getTime() };
 }
 
+/** La dernière fois qu'il était cette heure-là, dans la fenêtre montrée. */
+export function momentIn(w: { from: number; to: number }, hour: number): number {
+  const d = new Date(w.to - 1), at = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hour).getTime();
+  const last = at <= w.to ? at : new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1, hour).getTime();
+  return Math.max(w.from, last);
+}
+
 export class Replay {
   /** Le direct, qui continue d'arriver pendant qu'on regarde le passé. */
   live: Hass;
@@ -93,9 +100,14 @@ export class Replay {
   private readonly resize: ResizeObserver | null;
   private closed = false;
 
-  constructor(private readonly host: ReplayHost, live: Hass) {
+  /** L'heure demandée à l'ouverture (« qu'est-ce qui s'est passé cette nuit ? »). */
+  private hour: number | null;
+
+  constructor(private readonly host: ReplayHost, live: Hass, start: { back?: number; hour?: number } = {}) {
     this.live = live;
-    this.window = dayWindow(0, Date.now());
+    this.back = Math.max(0, start.back ?? 0);
+    this.hour = start.hour ?? null;
+    this.window = dayWindow(this.back, Date.now());
     this.at = this.window.to;
     this.sun = this.sunOf(this.at);
     this.bar = this.build();
@@ -145,7 +157,8 @@ export class Replay {
     // Un lever ou un coucher de soleil se regarde, même quand la maison dort.
     this.pace = new Pace(from, to, past.happenings.map((h) => h.t), (at) => Math.max(0, 1.6 - Math.abs(this.sunOf(at).elevation - 2) / 6));
     this.shownAt = null;
-    this.seek(0);
+    this.seek(this.hour === null ? 0 : this.pace.partOf(momentIn(this.window, this.hour)));
+    this.hour = null;
     if (past.empty) { this.say(t('replayEmpty')); return; }
     this.setPlaying(true);
   }

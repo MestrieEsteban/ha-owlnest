@@ -69,7 +69,11 @@ import { exploreMenu, type ExploreItem } from './card/explore';
 import { Visit } from './walk/visit';
 import { Autos } from './auto/autos';
 import { Layers, availableLayers, type LayersHost } from './layers/layers';
-import { isOutside, type Source } from './layers/measures';
+import { Talk } from './talk/talk';
+import type { SeeOrder, TalkHome } from './talk/understand';
+import type { Measure, Source as TalkSource } from './talk/answers';
+import { RoomMarks } from './card/room-marks';
+import { LAYERS, cssAt, feeds, isOutside, layerOf, valuesNow, type LayerId, type Source } from './layers/measures';
 import { Replay } from './replay/replay';
 import { EditPanel, editorTabs } from './card/edit-panel';
 import { SceneCardRenderer } from './cards/renderer';
@@ -790,13 +794,149 @@ export class Ha3dFloorplan extends HTMLElement {
     this._closeVisit(true);
     this._closeAutos();
     this._closeLayers();
+    this._closeTalk();
+  }
+
+  // ── Parler à sa maison (voir talk/talk.ts) ──────────────────────────────
+
+  private _talk: Talk | null = null;
+  private _marks: RoomMarks | null = null;
+  /** La vue d'avant la conversation, pour y revenir si personne n'a bougé entre-temps. */
+  private _talkFrom: { pos: THREE.Vector3; target: THREE.Vector3; floor: number; moved: boolean } | null = null;
+
+  private _openTalk(listen = false) {
+    const root = this.overlayContainer, { scene, camera, controls, canvas } = this;
+    if (!root || !this._hass || !scene || !camera || !controls || !canvas || !this.modelLoaded) return;
+    this._leaveModes();
+    this._ui?.setMode(true);
+    this._talkFrom = { pos: camera.position.clone(), target: controls.target.clone(), floor: this._floorIndex(), moved: false };
+    this._marks = new RoomMarks({
+      root, scene, camera, canvas,
+      origin: () => (this._plan ? this._planOrigin(this._plan) : { x: 0, y: 0 }),
+      groundY: () => this._groundY,
+      levels: () => this._floors(),
+      level: () => this._floorIndex(),
+      redraw: () => this._requestRender(),
+    });
+    this._talk = new Talk({
+      root,
+      hass: () => this._hass!,
+      ready: async () => { await loadRegistry(this._hass!).catch((e) => console.warn('[Owlnest] registry', e)); },
+      home: () => this._talkHome(),
+      source: (home) => this._talkSource(home),
+      layers: () => (this._plan ? availableLayers({ hass: () => this._hass!, sources: (keep, outside) => this._roomSources(keep, outside) }) : []),
+      marks: this._marks,
+      look: (entities, rooms) => this._lookAt(entities, rooms),
+      pulse: (ids) => { for (const id of ids.slice(0, 40)) { const name = this._findPin(id); if (name) this._pulsePin(name, 2600); } },
+      see: (o) => this._talkSee(o),
+      call: (c) => this._hass?.callService(c.domain, c.service, c.data),
+      raise: (px) => this._raiseView(px),
+      close: () => this._closeTalk(),
+    }, listen);
+  }
+
+  private _closeTalk() {
+    const talk = this._talk, from = this._talkFrom;
+    if (!talk) return;
+    this._talk = null;
+    this._talkFrom = null;
+    talk.dispose();
+    this._marks?.dispose();
+    this._marks = null;
+    this._ui?.setMode(false);
+    // La maison revient comme on l'avait laissée, sauf si on a tourné autour depuis.
+    if (from && !from.moved) {
+      if (from.floor !== this._floorIndex()) this._setFloor(from.floor);
+      this._ui?.setActiveRoom(null);
+      this._camAnimTo = { pos: from.pos, target: from.target };
+    }
+    this._requestRender();
+  }
+
+  /** Les pièces, les étages et les appareils, avec les mots qu'on emploie pour en parler. */
+  private _talkHome(): TalkHome {
+    const plan = this._plan, hass = this._hass!, reg = cachedRegistry(), views = plan ? this._floors() : [];
+    const rooms: TalkHome['rooms'] = views.flatMap((v, k) => planRooms(v.doc).map((r) => ({ key: `${k}:${r.id}`, name: r.name, floor: k })));
+    const named = new Map(rooms.map((r) => [normalizeName(r.name), r]));
+    const areas = new Map<string, string>();
+    for (const a of reg.areas.values()) {
+      const known = named.get(normalizeName(a.name));
+      if (known) { if (a.aliases?.length) known.also = [...(known.also ?? []), ...a.aliases]; areas.set(a.area_id, known.key); continue; }
+      // Une pièce de Home Assistant qui n'est pas dessinée se commande quand même.
+      const key = `area:${a.area_id}`;
+      rooms.push({ key, name: a.name, floor: null, also: a.aliases });
+      areas.set(a.area_id, key);
+    }
+    const origin = plan ? this._planOrigin(plan) : { x: 0, y: 0 }, drawn = views.map((v) => planRooms(v.doc)), things: TalkHome['things'] = [];
+    for (const [entity, s] of Object.entries(hass.states)) {
+      if (isTechnical(reg, entity) || reg.entities.get(entity)?.hidden) continue;
+      const p = this._deviceSpot(entity), k = p ? this._floorOfY(p.y) : 0, r = p ? roomOfPoint(drawn[k] ?? [], origin, p.x, p.z) : null, area = areaOf(reg, entity);
+      const room = r ? `${k}:${r.id}` : area ? areas.get(area.area_id) ?? null : null;
+      const pin = p ? this._findPin(entity) : null, label = pin ? this._pinName(this.anchors.get(pin)!) : null, name = displayName(reg, hass, entity);
+      things.push({ entity, name: label ?? name, also: label && label !== name ? [name] : undefined, room, floor: r ? k : rooms.find((x) => x.key === room)?.floor ?? null, cls: s.attributes?.device_class as string | undefined, on: s.state === 'on' || s.state === 'playing' });
+    }
+    const here = this._ui?.activeRoomId ?? null;
+    return { rooms, floors: views.map((v) => ({ index: v.index, name: v.name, level: v.index === 0 ? 0 : v.elevation > 0 ? views.filter((x) => x.elevation > 0 && x.elevation <= v.elevation).length : -views.filter((x) => x.elevation < 0 && x.elevation >= v.elevation).length })), things, here: here ? `${this._floorIndex()}:${here}` : null };
+  }
+
+  private _talkSource(home: TalkHome): TalkSource {
+    const hass = this._hass!, states = hass.states;
+    return {
+      home, states,
+      measure: (layer) => this._measure(layer),
+      text: (id) => { const s = states[id], unit = s?.attributes?.unit_of_measurement, x = describeEntity(id).stateText(s); return typeof unit === 'string' && unit && /^-?[\d.,]+$/.test(x) ? `${_formatSensorValue(x, undefined, id, hass)} ${unit}` : x; },
+      weather: () => {
+        const id = this._effectiveConfig.weather_entity ?? Object.keys(states).find((x) => x.startsWith('weather.')), s = id ? states[id] : undefined, key = s && WEATHER_LABEL[s.state];
+        if (!id || !s) return null;
+        const temp = Number(s.attributes?.temperature), unit = String(s.attributes?.temperature_unit ?? '°');
+        return { entity: id, text: [Number.isFinite(temp) ? `${formatSensor(String(temp), getLang(), 1)}${unit.startsWith('°') ? '°' : ` ${unit}`}` : '', key ? t(key) : ''].filter(Boolean).join(' · ') };
+      },
+    };
+  }
+
+  /** Ce que mesure une vue de l'invisible, pour une réponse. */
+  private _measure(layer: LayerId): Measure {
+    const states = this._hass!.states, spec = layerOf(layer), keep = (id: string, tech: boolean) => feeds(layer, id, states[id], tech), sources = this._roomSources(keep, false);
+    const air = layer === 'heat' ? this._roomSources((id, tech) => id.startsWith('weather.') || keep(id, tech), true).slice(0, 1) : [];
+    const hot = layer === 'heat' && sources.some((s) => /F/.test(String(states[s.entity]?.attributes?.unit_of_measurement ?? ''))), out = valuesNow(spec, air, states).get('outside') ?? null;
+    return {
+      values: valuesNow(spec, sources, states), outside: out,
+      show: (v) => `${new Intl.NumberFormat(getLang(), { maximumFractionDigits: spec.digits, minimumFractionDigits: spec.digits }).format(hot ? (v * 9) / 5 + 32 : v)}${spec.unit}`,
+      ink: (v) => cssAt(spec, v),
+    };
+  }
+
+  /** La caméra va où est la réponse : la pièce, ou toute la maison s'il y en a plusieurs. */
+  private _lookAt(entities: string[], rooms: string[]) {
+    if (!this._plan || !this.camera || !this.controls) return;
+    const drawn = rooms.filter((r) => /^\d+:/.test(r)), floors = new Map<number, number>();
+    for (const r of drawn) { const k = Number(r.split(':')[0]); floors.set(k, (floors.get(k) ?? 0) + 1); }
+    for (const id of drawn.length ? [] : entities) { const p = this._deviceSpot(id); if (p) { const k = this._floorOfY(p.y); floors.set(k, (floors.get(k) ?? 0) + 1); } }
+    if (!floors.size) return;
+    if (!floors.has(this._floorIndex())) this._setFloor([...floors].sort((a, b) => b[1] - a[1])[0][0]);
+    const here = drawn.filter((r) => r.startsWith(`${this._floorIndex()}:`));
+    if (drawn.length === 1 && here.length === 1) { const id = here[0].slice(here[0].indexOf(':') + 1); this._ui?.setActiveRoom(id); this._flyToRoom(id); }
+    else { this._ui?.setActiveRoom(null); this._frameModel(true); }
+  }
+
+  private _talkSee(o: SeeOrder): boolean {
+    const room = o.place.rooms.find((r) => /^\d+:/.test(r)), id = room ? room.slice(room.indexOf(':') + 1) : null;
+    switch (o.what) {
+      case 'room': if (room) this._lookAt([], [room]); return true;
+      case 'floor': this._setFloor(o.place.floors[0]); this._ui?.setActiveRoom(null); this._frameModel(true); return true;
+      case 'home': this._ui?.setActiveRoom(null); this._frameModel(true); return true;
+      case 'visit': if (room) { this._setFloor(Number(room.split(':')[0])); this._ui?.setActiveRoom(id); } this._openVisit(); return false;
+      case 'replay': this._openReplay(o.back ?? 0, o.hour); return false;
+      case 'autos': this._openAutos(); return false;
+      default: void this._openLayers(o.what); return false;
+    }
   }
 
   // ── Voir l'invisible (voir layers/layers.ts) ────────────────────────────
 
   private _layers: Layers | null = null;
 
-  private async _openLayers() {
+  private async _openLayers(first?: LayerId) {
     const root = this.overlayContainer, { scene, camera, canvas } = this;
     if (!root || !this._hass || !scene || !camera || !canvas || !this._plan || !this.modelLoaded) return;
     await loadRegistry(this._hass).catch((e) => console.warn('[Owlnest] registry', e));
@@ -819,7 +959,7 @@ export class Ha3dFloorplan extends HTMLElement {
     if (!all.length) { this._showToast(t('layerNone')); return; }
     this._leaveModes();
     this._ui?.setMode(true);
-    this._layers = new Layers(host, all);
+    this._layers = new Layers(host, all, first);
     if (this._pinGroup) this._pinGroup.visible = this._pinsShown();
     this._requestRender();
   }
@@ -1008,7 +1148,7 @@ export class Ha3dFloorplan extends HTMLElement {
     return [...ids].filter((id) => !!live?.states[id] && !id.startsWith('sun.')).slice(0, 200);
   }
 
-  private _openReplay() {
+  private _openReplay(back = 0, hour?: number) {
     const root = this.overlayContainer, live = this._hass;
     if (!root || !live || !this._env || !this.modelLoaded) return;
     this._leaveModes();
@@ -1047,7 +1187,7 @@ export class Ha3dFloorplan extends HTMLElement {
       toast: (message, warn) => this._showToast(message, warn),
       close: () => this._closeReplay(),
       sunStep: () => step,
-    }, live);
+    }, live, { back, hour });
     this._ui?.setMode(true);
     this._raiseView(this._replay.height + 12);
   }
@@ -2908,6 +3048,7 @@ export class Ha3dFloorplan extends HTMLElement {
         visible: () => this.modelLoaded,
         onClick: (btn: HTMLButtonElement) => this._toggleExplore(btn),
       },
+      { id: 'talk', icon: 'chat', label: () => t('talkTitle'), visible: () => this.modelLoaded && !this._isDemo, onClick: () => { this._closeWallMenu(); this._openTalk(); } },
       {
         id: 'walls', icon: 'walls', label: () => `${t('wallViewTitle')} : ${t(WALL_VIEW_LABELS[this._lowWalls.view])}`,
         visible: () => !!this._plan,
@@ -3490,8 +3631,10 @@ export class Ha3dFloorplan extends HTMLElement {
     if (!plan || !room || !this.camera) return;
     const visible = this.canvas?.clientWidth ? 1 - Math.abs(this._viewShift) / this.canvas.clientWidth : 1;
     const doc = this._activeDoc() ?? plan;
+    // Une barre couvre le bas de la carte : la pièce tient au-dessus.
+    const { low, top } = this._liftTo ?? { low: this._viewLift, top: this._viewTop }, above = Math.max(0.3, 1 - (low + top) / (this.canvas?.clientHeight || 1));
     const pose = roomCamera(room, this._planOrigin(plan), {
-      fovDeg: this.camera.fov, aspect: this.camera.aspect, wallHeight: doc.wallHeight ?? 2.5, visible,
+      fovDeg: (Math.atan(Math.tan((this.camera.fov * Math.PI) / 360) * above) * 360) / Math.PI, aspect: this.camera.aspect / above, wallHeight: doc.wallHeight ?? 2.5, visible,
       // Le centre du rez-de-chaussée est à mi-hauteur de ses murs (y = 0) : les étages s'y ajoutent.
       lift: this._floorLift(),
     });
@@ -5109,7 +5252,7 @@ export class Ha3dFloorplan extends HTMLElement {
     this.controls.addEventListener('change', () => this._requestRender());
     // Toucher la caméra (doigt, souris, molette, clavier) prend la main : un
     // vol en cours vers une vue s'arrête là où il en est.
-    this.controls.addEventListener('start', () => { this._crane = null; });
+    this.controls.addEventListener('start', () => { this._crane = null; if (this._talkFrom) this._talkFrom.moved = true; });
     this.controls.addEventListener('start', () => {
       this._camAnimTo = null;
     });
@@ -5201,6 +5344,7 @@ export class Ha3dFloorplan extends HTMLElement {
     if (!this._compiling) this._visit?.step(dt);
     this._autos?.step(dt);
     this._layers?.step(dt);
+    this._marks?.step(dt);
 
     // Camera fly-to animation
     if (this._camAnimTo && this.camera && this.controls) {
