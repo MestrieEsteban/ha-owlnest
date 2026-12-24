@@ -7,6 +7,11 @@ import { buildGarden } from './garden';
 import { SkyDome, SkyClouds, skyHorizon, skyUnder, skyPhase, skyLook } from './sky-paint';
 
 /** Sol infini, en multiples de la plus grande dimension de la maison : plein jusqu'ici, puis il s'efface jusque-là. */
+/** Sans choix : une pelouse qui se fond dans l'horizon, plutôt qu'un carré dont on finit par voir le bord. */
+export function groundStyleOf(r: { ground_style?: GroundStyle; ground_scale?: number } | undefined): GroundStyle {
+  return r?.ground_style ?? (r?.ground_scale !== undefined && r.ground_scale !== 1 ? 'square' : 'infinite');
+}
+
 const INFINITE_SOLID = 8;
 const INFINITE_EDGE = 15;
 
@@ -999,7 +1004,7 @@ export class EnvironmentController {
     const groundHex = config?.rendering?.ground_color
       ? parseInt(config.rendering.ground_color.replace('#', ''), 16)
       : 0x4a6741;
-    const style: GroundStyle = config?.rendering?.ground_style ?? 'square';
+    const style: GroundStyle = groundStyleOf(config?.rendering);
     const scale = config?.rendering?.ground_scale ?? 1.0;
 
     if (style === 'none') return;

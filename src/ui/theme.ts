@@ -39,6 +39,8 @@ export interface UiPrefs {
    * la maison (comportement d'origine). `opacity` 1 : disque opaque.
    */
   pins: { throughWalls: boolean; opacity: number };
+  /** Mode veille : après combien de minutes sans y toucher (0 : jamais), et le détecteur qui réveille la carte. */
+  idle: { after: number; wake: string | null };
 }
 
 export const DEFAULT_UI: UiPrefs = {
@@ -48,7 +50,11 @@ export const DEFAULT_UI: UiPrefs = {
   show: { rooms: true, views: true, status: true, names: false },
   autohide: true,
   pins: { throughWalls: true, opacity: 1 },
+  idle: { after: 0, wake: null },
 };
+
+/** Les attentes proposées avant la veille, en minutes. */
+export const IDLE_STEPS = [0, 1, 5, 15];
 
 /** Les préférences enregistrées, complétées par les valeurs par défaut. */
 export function uiPrefs(saved?: Partial<UiPrefs> | null): UiPrefs {
@@ -66,6 +72,10 @@ export function uiPrefs(saved?: Partial<UiPrefs> | null): UiPrefs {
     pins: {
       throughWalls: s.pins?.throughWalls !== false,
       opacity: typeof s.pins?.opacity === 'number' ? clampPinOpacity(s.pins.opacity) : DEFAULT_UI.pins.opacity,
+    },
+    idle: {
+      after: typeof s.idle?.after === 'number' && s.idle.after >= 0 ? Math.min(s.idle.after, 240) : 0,
+      wake: typeof s.idle?.wake === 'string' && s.idle.wake ? s.idle.wake : null,
     },
   };
 }
@@ -147,6 +157,8 @@ export const STYLES = `
   .ow-ui .ow-status { gap: 6px; padding: 7px 10px; }
   .ow-ui:has(> .ow-slot[data-slot="tr"]:not(:empty)) > .ow-slot[data-slot="tl"] { max-width: calc(100% - 128px); }
   .ow-ui:has(> .ow-slot[data-slot="tl"]:not(:empty)) > .ow-slot[data-slot="tr"] { max-width: 110px; }
+  .ow-ui:has(.ow-alert):has(> .ow-slot[data-slot="tr"]:not(:empty)) > .ow-slot[data-slot="tl"] { max-width: calc(100% - 154px); }
+  .ow-ui:has(.ow-alert):has(> .ow-slot[data-slot="tl"]:not(:empty)) > .ow-slot[data-slot="tr"] { max-width: 136px; }
   /* Les vues du bas passent au-dessus des coins plutôt que de les chevaucher. */
   /* Préfixé : les règles de base des emplacements viennent plus bas et gagneraient sinon. */
   .ow-ui > .ow-slot[data-slot="bc"] { bottom: 62px; max-width: calc(100% - 24px); }
@@ -357,6 +369,44 @@ input.ow-pick { width: 92px; cursor: text; }
 .ow-legend span { display: inline-flex; align-items: center; gap: 5px; margin-left: 4px; }
 .ow-legend span i { width: 9px; height: 9px; border-radius: 50%; }
 .ow-legend-strip { width: 92px; height: 8px; border-radius: 4px; }
+/* Le mode veille */
+.ow-idle { position: absolute; inset: 0; z-index: 60; opacity: 0; transition: opacity .45s ease; cursor: none; touch-action: none; user-select: none; -webkit-user-select: none;
+  background: linear-gradient(to top, rgba(2,6,14,.62), rgba(2,6,14,.14) 40%, transparent 60%), rgba(2,6,14,var(--shade, 0)); }
+.ow-idle.ow-on { opacity: 1; transition-duration: 1.6s; }
+.ow-idle-face { position: absolute; left: clamp(18px, 4cqw, 56px); bottom: clamp(18px, 4cqw, 48px); right: 18px; display: grid; justify-items: start; gap: 2px; color: #fff; transform: translate(var(--dx, 0), var(--dy, 0)); transition: transform 3s;
+  opacity: calc(1 - var(--dark, 0) * .28); text-shadow: 0 1px 14px rgba(2,6,14,.7); }
+.ow-idle time { font-size: clamp(64px, 15cqw, 168px); font-weight: 200; line-height: .95; letter-spacing: -.045em; font-variant-numeric: tabular-nums; margin-left: -.04em; }
+.ow-idle span { font-size: clamp(16px, 2.3cqw, 26px); font-weight: 500; line-height: 1.35; }
+.ow-idle span:first-letter { text-transform: uppercase; }
+.ow-idle span:empty { display: none; }
+.ow-idle time + span + span { color: rgba(255,255,255,.78); }
+.ow-idle .ow-idle-line { display: inline-flex; align-items: center; gap: 9px; margin-top: 10px; padding: 7px 15px 7px 11px; border-radius: 999px; background: rgba(8,14,26,.72); font-size: clamp(14px, 1.7cqw, 19px); font-weight: 600; text-shadow: none; }
+.ow-idle-line svg { color: var(--ink); flex: none; }
+@media (prefers-reduced-motion: reduce) { .ow-idle, .ow-idle.ow-on, .ow-idle-face { transition: none; } }
+
+/* À voir */
+.ow-alert { display: inline-flex; align-items: center; gap: 6px; margin: -7px -12px -7px 0; padding: 7px 12px; min-height: 34px; border: 0; border-radius: 0 13px 13px 0; background: transparent; color: var(--ow-text); font: 600 12px ${FONT}; cursor: pointer; }
+.ow-alert svg { color: var(--ink); }
+.ow-alert:hover { background: var(--ow-chrome2); }
+.ow-glance { display: grid; gap: 8px; padding: 11px 12px 12px; max-width: 620px; }
+.ow-glance-head { display: flex; align-items: center; justify-content: space-between; min-height: 32px; padding-left: 4px; }
+.ow-glance-head b { font-size: 16.5px; font-weight: 750; letter-spacing: -.01em; }
+.ow-glance-list { display: grid; gap: 4px; max-height: min(300px, 40vh); overflow-y: auto; }
+.ow-notice { display: flex; align-items: center; gap: 6px; border-radius: 12px; padding-right: 6px; }
+.ow-notice.ow-on { background: var(--ow-chrome2); }
+.ow-notice-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ow-notice-go:hover { background: var(--ow-chrome2); }
+.ow-notice-go i { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; color: var(--ink); background: color-mix(in srgb, var(--ink) 19%, transparent); }
+.ow-notice-go span { min-width: 0; display: grid; gap: 1px; line-height: 1.3; }
+.ow-notice-go b { font-size: 14px; font-weight: 700; }
+.ow-notice-go small { font-size: 12.5px; color: var(--ow-muted); }
+.ow-notice .ow-ib { flex: none; width: 34px; height: 34px; color: var(--ow-muted); }
+.ow-notice .ow-btn { flex: none; }
+.ow-idle-opts { display: grid; gap: 10px; }
+.ow-idle-opts label { display: grid; gap: 5px; font-size: 13px; }
+.ow-idle-opts select { width: 100%; min-height: 38px; padding: 6px 10px; border: 1px solid var(--ow-line); border-radius: 10px; background: var(--ow-chrome2); color: var(--ow-text); font: 500 13.5px ${FONT}; }
+.ow-idle-opts select option { color: #0f172a; background: #fff; }
+
 /* Parler à sa maison */
 .ow-talk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; padding: 12px; max-width: 640px; }
 .ow-talk > [hidden], .ow-talk-line > [hidden] { display: none; }

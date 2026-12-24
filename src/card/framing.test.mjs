@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { fitBox } from './framing.mjs';
+import { fitBox, turnRadius } from './framing.mjs';
 
 const box = new THREE.Box3(new THREE.Vector3(-3, -0.2, -9), new THREE.Vector3(11, 5.4, 2));
 const up = new THREE.Vector3(0, 1, 0);
@@ -26,5 +26,21 @@ test('toute la maison tient dans l’image, et la remplit, quelle que soit la fo
     assert.ok(Math.abs(Math.max(x[1] - x[0], y[1] - y[0]) - 2) < 1e-6, 'un des deux sens va d’un bord à l’autre');
     // Dans l'autre sens, elle est au milieu.
     assert.ok(Math.abs(x[0] + x[1]) < 0.12 && Math.abs(y[0] + y[1]) < 0.12, `${x} ${y}`);
+  }
+});
+
+test('on tourne autour de la maison sans qu’un coin sorte de l’image', () => {
+  for (const aspect of [0.5, 1.6]) {
+    const fov = 45, v = Math.tan((fov * Math.PI) / 360), from = (a) => new THREE.Vector3(Math.sin(a) * 0.8, 0.6, Math.cos(a) * 0.8);
+    const far = turnRadius(box, from, up, v * aspect, v), centre = box.getCenter(new THREE.Vector3());
+    let widest = 0;
+    for (let k = 0; k < 24; k++) {
+      const cam = new THREE.PerspectiveCamera(fov, aspect, 0.1, 500);
+      cam.position.copy(centre).addScaledVector(from((k * Math.PI) / 12).normalize(), far);
+      cam.lookAt(centre);
+      cam.updateMatrixWorld();
+      for (let i = 0; i < 8; i++) { const p = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(cam); widest = Math.max(widest, Math.abs(p.x), Math.abs(p.y)); }
+    }
+    assert.ok(widest <= 1 + 1e-6 && widest > 0.99, `${widest}`);
   }
 });

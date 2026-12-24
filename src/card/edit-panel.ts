@@ -6,6 +6,7 @@ import type { OwlnestRule } from '../rules/types';
 import { normalizeRule } from '../rules/types';
 import { makeDraggable, type WindowPos } from './draggable';
 import { t, tn, setLang, type StringKey } from '../i18n';
+import { groundStyleOf } from './environment';
 import { icon } from '../ui/icons';
 import { entityIconName } from '../ui/entity-icon';
 import { Tour, type TourStep } from '../ui/tour';
@@ -2322,7 +2323,7 @@ export class EditPanel {
       ['podium', t('cfgGroundPodium')],
       ['infinite', t('cfgGroundInfinite')],
       ['none', t('cfgGroundNone')],
-    ], rendering.ground_style ?? 'square', (v) => {
+    ], groundStyleOf(rendering), (v) => {
       this.onSceneSettingsChange?.({ rendering: { ground_style: v as 'square' | 'disc' | 'infinite' | 'podium' | 'none' } });
     });
 
@@ -2330,7 +2331,7 @@ export class EditPanel {
       (c) => this.onSceneSettingsChange?.({ rendering: { ground_color: c } }));
 
     {
-      const currentStyle = rendering.ground_style ?? 'square';
+      const currentStyle = groundStyleOf(rendering);
       if (currentStyle !== 'infinite' && currentStyle !== 'none') {
         sliderWithHelp(t('cfgGroundScale'), t('helpGroundScale'), 0.5, 3, 0.1, rendering.ground_scale ?? 1.0,
           (v) => '\u00d7' + v.toFixed(1), (v) => this.onSceneSettingsChange?.({ rendering: { ground_scale: v } }));

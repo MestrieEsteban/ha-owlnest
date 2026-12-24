@@ -7,12 +7,12 @@
  * La carte fournit les boutons et les données ; ce module ne connaît ni
  * Three.js ni Home Assistant.
  */
-import { t, type StringKey } from '../i18n';
+import { t, tn, getLang, type StringKey } from '../i18n';
 import { enableMouseDragScroll } from '../ui/drag-scroll';
 import { icon, iconHtml } from '../ui/icons';
 import { deviceTint } from '../ui/device-tint';
 import {
-  ACCENTS, MODULES, SKINS, SLOTS, applyTheme, uiPrefs,
+  ACCENTS, IDLE_STEPS, MODULES, SKINS, SLOTS, applyTheme, uiPrefs,
   type ModuleId, type Skin, type Slot, type UiPrefs,
 } from '../ui/theme';
 import { PIN_DISC, pinDiscStep, type PinDiscStep } from '../pin-look';
@@ -55,6 +55,8 @@ export interface HudStatus {
   /** Météo en clair. */
   weather?: string;
   lightsOn: number;
+  /** Ce qui mérite un coup d'œil : combien, et la couleur du plus pressant. */
+  notices?: { count: number; ink: string } | null;
 }
 
 const SKIN_LABEL: Record<Skin, StringKey> = { night: 'uiSkinNight', paper: 'uiSkinPaper', glass: 'uiSkinGlass', ha: 'uiSkinHa' };
@@ -106,6 +108,10 @@ export class CardHud {
       roomAllOff: (roomId: string) => void;
       getStatus: () => HudStatus | null;
       onPrefs: (p: UiPrefs) => void;
+      openNotices: () => void;
+      /** Les détecteurs qui peuvent réveiller la carte. */
+      getWakers: () => { id: string; name: string }[];
+      tryIdle: () => void;
       /** Pour les messages d'aide : la carte affiche-t-elle un plan ? */
       startTour: () => void;
     },
@@ -513,6 +519,17 @@ export class CardHud {
     }
     parts.push(`${iconHtml('bulb', 17)}<b>${s.lightsOn}</b><span class="ow-muted">${s.lightsOn > 1 ? t('uiLightsOnMany') : t('uiLightsOn')}</span>`);
     this.statusEl.innerHTML = parts.join('<span class="ow-sep"></span>');
+    if (!s.notices?.count) return;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ow-alert';
+    b.style.setProperty('--ink', s.notices.ink);
+    b.setAttribute('aria-label', tn('glanceCount', s.notices.count));
+    b.innerHTML = `${iconHtml('bell', 17)}<b>${s.notices.count}</b><span class="ow-muted">${escapeHtml(t('glanceTitle').toLocaleLowerCase(getLang()))}</span>`;
+    b.addEventListener('click', (e) => { e.stopPropagation(); this.opts.openNotices(); });
+    const sep = document.createElement('span');
+    sep.className = 'ow-sep';
+    this.statusEl.append(sep, b);
   }
 
   // ── Invitation au tutoriel ───────────────────────────────────────────────
@@ -563,6 +580,7 @@ export class CardHud {
       sheet.className = 'ow-surface ow-sheet';
       sheet.setAttribute('aria-label', t('uiCustomize'));
       sheet.addEventListener('click', this.onSheetClick);
+      sheet.addEventListener('change', (e) => { const s = e.target as HTMLSelectElement; if (s.dataset.wake === undefined) return; this.prefs.idle.wake = s.value || null; this.save(); });
       sheet.addEventListener('pointerdown', (e) => e.stopPropagation());
       this.host.appendChild(sheet);
       this.sheet = sheet;
@@ -623,6 +641,13 @@ export class CardHud {
           <div class="ow-steps">${(Object.keys(PIN_DISC) as PinDiscStep[]).map((step) =>
             `<button type="button" class="${pinDiscStep(p.pins.opacity) === step ? 'ow-on' : ''}" data-pin="${step}">${t(PIN_STEP_LABEL[step])}</button>`).join('')}</div>
           <div class="ow-hint" style="margin-top:8px">${t('uiPinOpacityHint')}</div></div>
+        <div><div class="ow-h5">${t('idleTitle')}</div>
+          <div class="ow-idle-opts"><div class="ow-steps">${[...new Set([...IDLE_STEPS, p.idle.after])].sort((a, b) => a - b).map((m) =>
+            `<button type="button" class="${p.idle.after === m ? 'ow-on' : ''}" data-idle="${m}">${m ? `${m} min` : t('idleNever')}</button>`).join('')}</div>
+          <div class="ow-hint">${t('idleHint')}</div>
+          ${p.idle.after ? `<label>${t('idleWake')}<select data-wake><option value="">${t('idleWakeTouch')}</option>${this.opts.getWakers().map((w) =>
+            `<option value="${escapeHtml(w.id)}"${w.id === p.idle.wake ? ' selected' : ''}>${escapeHtml(w.name)}</option>`).join('')}</select></label>` : ''}
+          <button type="button" class="ow-btn ow-ghost" data-act="idle">${t('idleTry')}</button></div></div>
       </div>
       <footer><button type="button" class="ow-btn ow-ghost" data-act="reset">${t('uiReset')}</button><button type="button" class="ow-btn ow-primary" data-act="close">${t('planDone')}</button></footer>`;
   }
@@ -651,6 +676,8 @@ export class CardHud {
       else this.prefs.show[k as Toggleable] = !this.prefs.show[k as Toggleable];
       this.save(); this.render(); this.renderSheet(); return;
     }
+    if (b.dataset.idle !== undefined) { this.prefs.idle.after = Number(b.dataset.idle); this.save(); this.renderSheet(); return; }
+    if (b.dataset.act === 'idle') { this.closeSheet(); this.opts.tryIdle(); return; }
     if (b.dataset.act === 'close') { this.closeSheet(); return; }
     if (b.dataset.act === 'reset') { this.prefs = uiPrefs(null); this.save(); this.render(); this.renderSheet(); }
   };

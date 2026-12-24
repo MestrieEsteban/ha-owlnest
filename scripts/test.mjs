@@ -59,6 +59,7 @@ const ENTRIES = [
   'src/talk/act.ts',
   'src/talk/answers.ts',
   'src/talk/assist.ts',
+  'src/glance/glance.ts',
   'src/light-fields.ts',
   'src/light-emissive.ts',
   'src/light-mesh.ts',

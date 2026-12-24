@@ -17,6 +17,8 @@ export interface Source {
   /** Un état, en clair : « Ouvert », « 21,3 °C ». */
   text: (entity: string) => string;
   weather: () => { text: string; entity: string } | null;
+  /** Ce qui mérite un coup d'œil en ce moment (voir glance/glance.ts). */
+  news: () => { text: string; detail: string; entities: string[]; rooms: string[]; fix?: { label: string; order: DoOrder } }[];
 }
 
 export interface Tag { room: string; text: string; ink: string }
@@ -100,6 +102,11 @@ export function answer(o: AskOrder, src: Source): Answer {
       return { text: home2.length ? andList(home2.map((x) => x.name), 5) : t('talkNobodyHome'), detail: home2.length < people.length && home2.length ? t('talkOut').replace('{x}', andList(people.filter((x) => !home2.includes(x)).map((x) => x.name))) : undefined, entities: home2.map((x) => x.entity), rooms: [] };
     }
     case 'weather': { const w = src.weather(); return w ? { text: w.text, entities: [w.entity], rooms: [] } : { text: t('talkNoWeather'), entities: [], rooms: [] }; }
+    case 'news': {
+      const [first, ...more] = src.news();
+      if (!first) return { text: t('glanceFine'), entities: [], rooms: [] };
+      return { text: first.text, detail: [first.detail, ...more.map((n) => n.text)].filter(Boolean).join(' · '), entities: first.entities, rooms: first.rooms, offer: [first, ...more].flatMap((n) => (n.fix ? [n.fix] : [])).slice(0, 3) };
+    }
     case 'battery': {
       const all = home.things.filter((x) => x.cls === 'battery' && domain(x.entity) === 'sensor').map((x) => ({ x, v: Number(states[x.entity]?.state) })).filter((y) => Number.isFinite(y.v)).sort((a, b) => a.v - b.v);
       if (!all.length) return { text: t('talkNoBattery'), entities: [], rooms: [] };

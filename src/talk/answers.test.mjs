@@ -22,8 +22,9 @@ const states = {
 const src = (values, outside = null) => ({
   home, states,
   measure: () => ({ values: new Map(values), outside, show: (v) => `${v}°`, ink: () => '#fff' }),
-  text: (id) => ({ open: 'Ouvert', on: 'Allumé' }[states[id].state] ?? states[id].state), weather: () => ({ text: '4° · Pluie', entity: 'weather.x' }),
+  text: (id) => ({ open: 'Ouvert', on: 'Allumé' }[states[id].state] ?? states[id].state), weather: () => ({ text: '4° · Pluie', entity: 'weather.x' }), news: () => news,
 });
+let news = [];
 const NOWHERE = { rooms: [], floors: [], all: false };
 const ask = (about, more = {}) => ({ type: 'ask', about, kind: null, entities: [], place: NOWHERE, ...more });
 const say = (a) => [a.text, a.detail].filter(Boolean).join(' | ');
@@ -60,6 +61,15 @@ test('qui est là, la météo, les piles, un appareil', () => {
   assert.equal(say(answer(ask('weather'), src([]))), '4° · Pluie');
   assert.equal(say(answer(ask('battery'), src([]))), '1 pile à changer bientôt | Fenêtre 12 %');
   assert.equal(say(answer(ask('state', { entities: ['cover.v'] }), src([]))), 'Volet salon : ouvert | changé il y a 3 h');
+});
+
+test('« tout va bien ? »', () => {
+  assert.equal(say(answer(ask('news'), src([]))), 'Tout va bien');
+  news = [{ text: 'Il pleut, fenêtre ouverte', detail: 'Cuisine', entities: ['binary_sensor.f'], rooms: ['0:b'], fix: { label: 'Fermer', order: { type: 'do' } } }, { text: 'Pile à changer', detail: 'Porte 8 %', entities: [], rooms: [] }];
+  const a = answer(ask('news'), src([]));
+  assert.equal(say(a), 'Il pleut, fenêtre ouverte | Cuisine · Pile à changer');
+  assert.deepEqual([a.rooms, a.offer.map((x) => x.label)], [['0:b'], ['Fermer']]);
+  news = [];
 });
 
 test('ce qui vient d’être fait se dit simplement', () => {

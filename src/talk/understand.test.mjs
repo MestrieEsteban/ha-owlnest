@@ -106,7 +106,7 @@ test('demander', () => table([
   ['la porte d’entrée est fermée ?', 'ask state porte'], ['is the front door locked?', null],
   ['qui est à la maison ?', 'ask who'], ['où est Cindie ?', 'ask who cindie'], ['who is home?', 'ask who'],
   ['qu’est-ce qui consomme le plus ?', 'ask power'], ['combien on consomme ?', 'ask power'], ['quel temps fait-il ?', 'ask weather'], ['météo', 'ask weather'],
-  ['quelles piles sont faibles ?', 'ask battery'], ['le lampadaire est allumé ?', 'ask state lampadaire'],
+  ['quelles piles sont faibles ?', 'ask battery'], ['tout va bien ?', 'ask news'], ['quoi de neuf à la maison ?', 'ask news'], ['Is everything ok?', 'ask news'], ['what’s up?', 'ask news'], ['le lampadaire est allumé ?', 'ask state lampadaire'],
 ]));
 
 test('regarder', () => table([
