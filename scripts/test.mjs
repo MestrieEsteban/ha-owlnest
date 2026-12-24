@@ -16,6 +16,7 @@
 import { execFileSync } from 'node:child_process';
 import { rmSync, readdirSync, copyFileSync, mkdirSync, statSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
+import { build } from 'esbuild';
 
 /** Modules compilés vers le dossier de test, avec leurs dépendances internes. */
 const ENTRIES = [
@@ -62,6 +63,10 @@ const ENTRIES = [
   'src/plan/templates.ts',
   'src/scene.ts',
   'src/plan/furniture.ts',
+  'src/plan/catalog.ts',
+  'src/plan/procedural.ts',
+  'src/plan/sizes.ts',
+  'src/plan/furnish.ts',
   'src/import/sh3d-home.ts',
   'src/import/sh3d-furniture.ts',
   'src/import/sh3d-migrate.ts',
@@ -103,20 +108,22 @@ function findTests(dir) {
 }
 
 try {
-  for (const entry of ENTRIES) {
-    const dest = join(out, relative('src', entry).replace(/\.ts$/, '.mjs'));
-    mkdirSync(dirname(dest), { recursive: true });
-    execFileSync('npx', [
-      'esbuild', entry,
-      '--bundle', '--format=esm', '--platform=node',
-      // `three` reste externe : embarquer une seconde copie dans le bundle
-      // ferait cohabiter deux jeux de classes, et un objet construit par le
-      // test ne serait plus reconnu par le module testé.
-      '--external:three',
-      '--log-level=warning',
-      `--outfile=${dest}`,
-    ], { stdio: 'inherit', shell: process.platform === 'win32' });
-  }
+  // Tout en une seule passe : lancer esbuild module par module prenait
+  // l'essentiel du temps des tests.
+  await build({
+    entryPoints: [...new Set(ENTRIES)],
+    outbase: 'src',
+    outdir: out,
+    outExtension: { '.js': '.mjs' },
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    // `three` reste externe : embarquer une seconde copie dans le bundle
+    // ferait cohabiter deux jeux de classes, et un objet construit par le
+    // test ne serait plus reconnu par le module testé.
+    external: ['three'],
+    logLevel: 'warning',
+  });
 
   const tests = findTests('src');
   const copied = [];

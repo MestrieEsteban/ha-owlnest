@@ -53,11 +53,21 @@ const CALLED: [RoomType, RegExp][] = [
   ['living', /salon|sejour|living|lounge|wohn|\bsala\b|soggiorno|woonkamer|family room|great room|piece a vivre|piece principale|sitting room|\bstue\b|vardagsrum|\bestar\b/],
 ];
 
+/** Un salon, même quand son nom parle aussi de cuisine ou de repas (« séjour cuisine », « Wohnküche »). */
+const LOUNGE = /salon|sejour|living|lounge|wohn|soggiorno|woonkamer|family room|great room|piece a vivre|piece principale|studio\b(?! photo)/;
+
+/** Ce nom évoque-t-il aussi cette sorte de pièce ? « Séjour cuisine » : salon et cuisine. */
+export function evokes(name: string, type: RoomType): boolean {
+  const s = normalizeName(name);
+  return !!CALLED.find(([t]) => t === type)?.[1].test(s);
+}
+
 /** La sorte d'une pièce d'après son nom : « Chambre de Léa » → chambre. */
 export function roomTypeOf(name: string | undefined): RoomType | undefined {
   if (!name) return undefined;
   const s = normalizeName(name);
-  return CALLED.find(([, re]) => re.test(s))?.[0];
+  const type = CALLED.find(([, re]) => re.test(s))?.[0];
+  return (type === 'kitchen' || type === 'dining' || !type) && LOUNGE.test(s) ? 'living' : type;
 }
 
 /** Couleurs de murs : blancs cassés, pastels, et quelques teintes franches. */

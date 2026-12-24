@@ -16,6 +16,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { PlanDoc, PlanItem } from './types';
 import { catalogItem, modelUrl, catalogScale } from './catalog';
 import { buildProcedural } from './procedural';
+import { SIZES } from './sizes';
 
 /**
  * Les matières qu'on laisse recolorer : les tissus et les bois. Les modèles
@@ -110,10 +111,16 @@ export function furnitureTints(model: string): string[] {
   return ready.get(model)?.tints ?? [];
 }
 
-/** Taille d'origine d'un modèle, en mètres : largeur, profondeur, hauteur. */
+/**
+ * Taille d'origine d'un modèle, en mètres : largeur, profondeur, hauteur.
+ * Celle du catalogue est connue d'avance : une lampe se pose à la bonne
+ * hauteur même si la table dessous n'est pas encore chargée.
+ */
 export function baseSize(model: string): { w: number; d: number; h: number } | null {
   const s = furnitureSize(model);
-  return s ? { w: s.x, d: s.z, h: s.y } : null;
+  if (s) return { w: s.x, d: s.z, h: s.y };
+  const known = SIZES[model];
+  return known ? { w: known[0], d: known[1], h: known[2] } : null;
 }
 
 /** Emprise d'un meuble posé, en mètres : largeur (x local), profondeur, hauteur. */

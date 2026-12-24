@@ -39,6 +39,7 @@ test('le nom d’une pièce dit ce qu’elle est, en plusieurs langues', () => {
     'Master bedroom': 'bedroom', Wohnzimmer: 'living', Küche: 'kitchen', Flur: 'corridor', Hallway: 'corridor', Hall: 'entrance',
     Garage: 'garage', 'Cave à vin': 'storage', Baño: 'bathroom', Cocina: 'kitchen', Balcon: 'terrace', Bureau: 'office', Dégagement: 'corridor',
     'Bed 2': 'bedroom', Slaapkamer: 'bedroom', Buanderie: 'laundry',
+    'Séjour cuisine': 'living', 'Salle à manger / salon': 'living', Wohnküche: 'living', 'Sala da pranzo': 'dining', Studio: 'living',
   };
   for (const [name, type] of Object.entries(cases)) assert.equal(roomTypeOf(name), type, name);
   assert.equal(roomTypeOf('Pièce 3'), undefined);
@@ -239,6 +240,17 @@ test('deux niveaux dessinés côte à côte se superposent', () => {
   near(xs(plan.floors[0].doc)[0], 0);
   assert.equal(plan.stairs.length, 1);
   assert.equal(plan.stairs[0].rotation, 90);
+});
+
+test('la porte d’entrée ne donne pas sur le flanc de l’escalier', () => {
+  const { plan } = planFromBrief({ floors: [
+    { name: 'Rez-de-chaussée', rooms: [{ name: 'Salon', box: [0, 0, 7, 5] }], stairs: [{ at: [2.5, 0.7], rotation: 0 }] },
+    { name: 'Étage', rooms: [{ name: 'Chambre', box: [0, 0, 7, 5] }] },
+  ] });
+  const door = plan.openings.find((o) => o.kind === 'door');
+  const [a, b] = wallEnds(plan, plan.walls.find((w) => w.id === door.wall));
+  const l = Math.hypot(b.x - a.x, b.y - a.y), at = { x: a.x + ((b.x - a.x) * door.offset) / l, y: a.y + ((b.y - a.y) * door.offset) / l };
+  assert.ok(at.y > 1.5 || at.x > 5, JSON.stringify(at));
 });
 
 test('un mur en biais est gardé tel quel', () => {

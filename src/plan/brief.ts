@@ -20,7 +20,7 @@
 
 import { t } from '../i18n';
 import { type Pt, sub, add, mul, norm, perp, dist, project, area, pointInPolygon, insidePoint, centroid, round3 } from './geometry';
-import type { PlanDoc, PlanFloor, PlanOpening, PlanWall, PlanItem, OpeningKind } from './types';
+import type { PlanDoc, PlanFloor, PlanOpening, PlanWall, PlanItem, PlanStair, OpeningKind } from './types';
 import { emptyPlan, OPENING_DEFAULTS } from './types';
 import {
   newId, faces, wallEnds, wallLength, wallAt, addWall, settle, closeGaps, cleanup, isBoundary, reconcileRooms, polygonArea, type Face,
@@ -28,6 +28,7 @@ import {
 import { ROOM_TYPES, roomTypeOf, normalizeName, type RoomType } from './rooms';
 import { SLAB, floorViews } from './floors';
 import { catalogItem } from './catalog';
+import { stairRise, wellCorners } from './stairs';
 import {
   readBrief, type HomeBrief, type BriefFloor, type BriefOpening, type BriefRoom, type Side,
 } from './brief-read';
@@ -574,7 +575,7 @@ const DAYLIGHT = new Set<RoomType | undefined>(['living', 'kitchen', 'dining', '
  * fenêtres : ce qu'une description ne dit pas toujours (« un salon de 5 par 4
  * avec la cuisine à droite »), mais sans quoi la maison ne ressemble à rien.
  */
-export function completeOpenings(plan: PlanDoc, want: { doors: boolean; windows: boolean; entry: boolean }): number {
+export function completeOpenings(plan: PlanDoc, want: { doors: boolean; windows: boolean; entry: boolean }, blocked: Pt[][] = []): number {
   const placer = new OpeningPlacer(plan);
   const byId = new Map(plan.walls.map((w) => [w.id, w]));
   let added = 0;
@@ -601,7 +602,13 @@ export function completeOpenings(plan: PlanDoc, want: { doors: boolean; windows:
     const width = entry ? 0.9 : OPENING_DEFAULTS.door.width;
     const gap = free(w, width);
     if (!gap) return false;
-    const offset = gap.to - gap.from > 1.8 ? gap.from + 0.25 + width / 2 : (gap.from + gap.to) / 2;
+    const [a, b] = wallEnds(plan, w), u = norm(sub(b, a)), n = perp(u);
+    // Jamais face à un escalier.
+    const clear = (s: number) => !blocked.some((p) => [0.3, 0.6, 0.9].some((d) => [-0.35, 0, 0.35].some((e) =>
+      [1, -1].some((side) => pointInPolygon(add(add(a, mul(u, s + e)), mul(n, side * d)), p)))));
+    const wide = gap.to - gap.from > 1.8, mid = (gap.from + gap.to) / 2;
+    const offset = [...(wide ? [gap.from + 0.25 + width / 2, gap.to - 0.25 - width / 2] : []), mid].find(clear);
+    if (offset === undefined) return false;
     plan.openings.push(placer.make('door', { wall: w, offset, width }, entry));
     added++;
     return true;
@@ -692,7 +699,7 @@ function finish(name: string | undefined, type: RoomType | undefined, old: PlanD
 interface BuiltFloor { doc: PlanDoc; dropped: number; added: number }
 
 /** Le plan d'un niveau, ses pièces déjà en mètres. */
-function buildFloor(floor: BriefFloor, old: PlanDoc | undefined, exact: boolean, guides: Guides | undefined, complete: boolean): BuiltFloor {
+function buildFloor(floor: BriefFloor, old: PlanDoc | undefined, exact: boolean, guides: Guides | undefined, complete: boolean, stairs: PlanStair[], below: PlanDoc | undefined): BuiltFloor {
   const start = emptyPlan();
   const doc: PlanDoc = {
     ...start,
@@ -806,7 +813,9 @@ function buildFloor(floor: BriefFloor, old: PlanDoc | undefined, exact: boolean,
   let added = 0;
   if (complete) {
     const doors = wishes.some((o) => o.kind !== 'window'), windows = wishes.some((o) => o.kind === 'window' || o.kind === 'slider');
-    added = completeOpenings(doc, { doors: !doors, entry: !doors && (floor.level ?? 0) === 0, windows: !windows && (floor.level ?? 0) >= 0 });
+    added = completeOpenings(doc, { doors: !doors, entry: !doors && (floor.level ?? 0) === 0, windows: !windows && (floor.level ?? 0) >= 0 }, [
+      ...stairs.map((q) => wellCorners(q, stairRise(doc))), ...(below?.stairs ?? []).map((q) => wellCorners(q, stairRise(below!))),
+    ]);
   }
   return { doc, dropped, added };
 }
@@ -923,6 +932,8 @@ export function planFromBrief(input: HomeBrief | string | Record<string, unknown
   const image: BriefResult['image'] = [];
   const lights: BriefResult['lights'] = [];
   const wanted = new Map<string, string[]>();
+  /** Le niveau construit juste avant : son escalier perce celui-ci. */
+  let lower: PlanDoc | undefined;
   const built = levels.map((f) => {
     let shift = home;
     if (f !== ground) {
@@ -944,16 +955,17 @@ export function planFromBrief(input: HomeBrief | string | Record<string, unknown
     };
     const old = oldViews.find((v) => Math.sign(v.elevation) === Math.sign(f.level) && (f.level === 0 || normalizeName(v.name) === normalizeName(f.name ?? '')))?.doc
       ?? (base && f.level > 0 ? oldViews.filter((v) => v.elevation > 0)[f.level - 1]?.doc : undefined);
-    const out = buildFloor(real, old, exact, guides, opts.complete !== false);
+    // Un escalier monte : au dernier niveau, celui qu'on voit est la fin de celui du dessous.
+    const stairs: PlanStair[] = f.level < levels[levels.length - 1].level && real.stairs.length ? real.stairs.map((s) => ({
+      id: newId('s'), x: round3(s.at.x), y: round3(s.at.y), rotation: s.rotation ?? 0, width: s.width ?? (s.shape === 'spiral' ? 0.8 : 0.9),
+      ...(s.shape && s.shape !== 'straight' ? { shape: s.shape } : {}),
+    })) : old?.stairs ?? [];
+    const out = buildFloor(real, old, exact, guides, opts.complete !== false, stairs, lower);
     dropped += out.dropped;
     added += out.added;
     const doc = out.doc;
-    if (f.level < levels[levels.length - 1].level && real.stairs.length) {
-      doc.stairs = real.stairs.map((s) => ({
-        id: newId('s'), x: round3(s.at.x), y: round3(s.at.y), rotation: s.rotation ?? 0, width: s.width ?? (s.shape === 'spiral' ? 0.8 : 0.9),
-        ...(s.shape && s.shape !== 'straight' ? { shape: s.shape } : {}),
-      }));
-    } else if (old?.stairs?.length) doc.stairs = old.stairs;
+    lower = doc;
+    if (stairs.length) doc.stairs = stairs;
     if (old?.items?.length) doc.items = keepItems(old, doc);
     if (old?.background) doc.background = old.background;
     image.push({ x: shift.x, y: shift.y, width: 1000 * unit, height: 1000 * unit * aspect });
