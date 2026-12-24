@@ -275,7 +275,7 @@ export function understand(text: string, home: TalkHome, memory: Memory | null =
   s = s.replace(/ +/g, ' ').trim();
   if (!s) return null;
   if (UNDO.test(s)) return { orders: [{ type: 'undo' }] };
-  if (NEWS.test(s)) return { orders: [{ type: 'ask', about: 'news', kind: null, entities: [], place: EMPTY() }] };
+  if (NEWS.test(s) || NEWS.test(plain(text).trim())) return { orders: [{ type: 'ask', about: 'news', kind: null, entities: [], place: EMPTY() }] };
   const scene = sceneNamed(s, home);
   if (scene) return { orders: [{ type: 'run', entity: scene }] };
   const orders: Order[] = [];
