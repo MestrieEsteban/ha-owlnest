@@ -5544,6 +5544,7 @@ export class Ha3dFloorplan extends HTMLElement {
     centre.y = 0;
     if (animate) {
       this._camAnimTo = { pos: centre.clone().add(dir.multiplyScalar(dist)), target: centre };
+      this._overview = { pos: this._camAnimTo.pos.clone(), target: centre.clone(), aspect: this.camera.aspect };
       this._ui?.setActiveView(null);
       this._ui?.setActiveRoom(null);
       this._requestRender();
@@ -5553,6 +5554,22 @@ export class Ha3dFloorplan extends HTMLElement {
     this.camera.position.copy(centre).add(dir.multiplyScalar(dist));
     this.camera.lookAt(centre);
     this.controls.update();
+    this._overview = { pos: this.camera.position.clone(), target: this.controls.target.clone(), aspect: this.camera.aspect };
+  }
+
+  /**
+   * La vue d'ensemble que la carte a choisie. Tant que personne n'y a touché,
+   * elle suit la forme de la carte : une maison dessinée se charge souvent
+   * avant que la page ait donné sa taille à la carte, et restait sinon cadrée
+   * pour une autre, deux fois trop loin.
+   */
+  private _overview: { pos: THREE.Vector3; target: THREE.Vector3; aspect: number } | null = null;
+
+  private _keepOverview() {
+    const o = this._overview;
+    if (!o || !this.camera || !this.controls || this._planEditor || Math.abs(o.aspect / this.camera.aspect - 1) < 0.02) return;
+    const still = this._modelSpan * 1e-3;
+    if (o.pos.distanceTo(this.camera.position) < still && o.target.distanceTo(this.controls.target) < still) this._frameModel();
   }
 
   private _fitOrbitLimits() {
@@ -7129,6 +7146,7 @@ export class Ha3dFloorplan extends HTMLElement {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this._applyViewShift();
+    this._keepOverview();
     this._requestRender();
   }
 
