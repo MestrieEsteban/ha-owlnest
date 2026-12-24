@@ -358,6 +358,19 @@ export class CardHud {
     const order = MODULES.indexOf(k);
     const after = Array.from(slot.children).find((c) => MODULES.indexOf((c as HTMLElement).dataset.module as ModuleId) > order);
     slot.insertBefore(el, after ?? null);
+    this.fitter?.observe(el);
+  }
+
+  private readonly fitter = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => this.fit());
+
+  /** Deux modules face à face : la barre des pièces défile, elle prend la place que l'autre lui laisse, ni plus ni moins. */
+  private fit() {
+    for (const [a, b] of [['tl', 'tr'], ['tr', 'tl'], ['bl', 'br'], ['br', 'bl']] as const) {
+      const own = this.slots.get(a), other = this.slots.get(b);
+      if (!own || !other) continue;
+      const w = this.roomsEl?.parentElement === own ? Math.max(0, ...Array.from(other.children, (c) => (c as HTMLElement).offsetWidth)) : 0;
+      own.style.maxWidth = w && this.host.clientWidth - w > 150 ? `calc(100% - ${w + 36}px)` : '';
+    }
   }
 
   private renderDock() {
@@ -735,6 +748,7 @@ export class CardHud {
   destroy() {
     this.closeSheet();
     this.hideHello();
+    this.fitter?.disconnect();
     for (const [, el] of this.slots) el.remove();
     this.slots.clear();
   }
