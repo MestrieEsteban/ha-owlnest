@@ -103,6 +103,8 @@ export interface PlanEditorOptions {
   pickEntity?: (current: string | undefined, done: (entityId: string) => void) => void;
   /** Le nom d'une entité tel que l'utilisateur le connaît, avec sa pièce. */
   entityLabel?: (entityId: string) => string;
+  /** Les volets, stores et rideaux de la maison. `on` : celui qui habille cette ouverture en ce moment. */
+  covers?: { any: () => boolean; on: (openingId: string) => string | undefined; pick: (done: (entityId: string) => void) => void };
   /** Ouvre le choix d'un fichier Sweet Home 3D, qui remplacera le plan. */
   importSh3d?: () => void;
   /** Envoie un meuble importé (GLB, ou OBJ et ses fichiers) et rend son adresse. */
@@ -2900,7 +2902,32 @@ export class PlanEditor {
       this.actions(...buttons);
       this.small(t('planOpeningHelp'));
     }
+    if (o.kind !== 'passage' && this.opts.covers?.any()) this.coverRow(o);
     this.actions(this.pill(t('planDelete'), () => this.remove({ type: 'opening', id }), false, 'trash', true));
+  }
+
+  /** Le volet, store ou rideau de cette fenêtre : le plus proche dans la pièce, un autre, ou aucun. */
+  private coverRow(o: PlanOpening) {
+    const name = (entity: string) => this.opts.entityLabel?.(entity) ?? entity, near = o.cover === undefined ? this.opts.covers!.on(o.id) : undefined;
+    const set = (cover: string | undefined) => {
+      this.commit();
+      if (cover === undefined) delete o.cover; else o.cover = cover;
+      this.changed();
+      // La maison vient de se redessiner : c'est elle qui sait quel volet est le plus proche.
+      this.renderBubble();
+    };
+    this.bubble.append(el('div', 'color:#cbd5e1;margin:10px 0 6px;', t('planCover')));
+    const row = el('div', 'display:flex;gap:6px;align-items:center;margin-bottom:6px;');
+    const pick = el('button', `flex:1;min-width:0;display:flex;align-items:center;gap:8px;text-align:left;background:${C.chrome2};border:1px solid rgba(255,255,255,0.14);border-radius:9px;color:${o.cover || near ? '#fff' : C.muted};padding:8px 10px;font-size:13px;font-family:${FONT};cursor:pointer;`);
+    pick.dataset.act = 'cover';
+    pick.append(icon('window', 16), el('span', 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', o.cover ? name(o.cover) : o.cover === '' ? t('planCoverNone') : near ? name(near) : t('planCoverAuto')));
+    pick.title = o.cover || near || '';
+    pick.addEventListener('click', () => this.opts.covers!.pick(set));
+    row.append(pick);
+    if (o.cover !== '') row.append(this.iconButton('close', t('planCoverNone'), () => set('')));
+    this.bubble.append(row);
+    if (o.cover !== undefined) this.actions(this.pill(t('planCoverAuto'), () => set(undefined), false, 'sparkle'));
+    this.small(t(o.cover ? 'planCoverHelp' : 'planCoverAutoHelp'));
   }
 
   private generalBubble() {

@@ -81,6 +81,9 @@ import { GlancePanel } from './glance/panel';
 import { Idle, type IdleFacts } from './idle/idle';
 import { Moods } from './moods/moods';
 import { COVER_DAYS, readSky } from './season/cover';
+import { OrderFeed, type OrderHass } from './shades/orders';
+import { Shades, type ShadeFloor } from './shades/shades';
+import { dress, facadesOf, shadeKind, type CoverPin, type ShadeKind } from './shades/spots';
 import { driftMaterial, driftsOf } from './season/drifts';
 import { poolMaterial, windowPools } from './season/window-light';
 import { Christmas, decorated, inSeason, treeNear, type ChristmasLook } from './season/christmas';
@@ -540,6 +543,7 @@ export class Ha3dFloorplan extends HTMLElement {
       liveDirty = true;
     }
     if (liveDirty) this._requestRender();
+    this._followShades(hass);
 
     if (this.modelLoaded && !this._editMode) {
       syncLights(this.anchors, hass, this._effectiveConfig, this._modelSpan);
@@ -811,6 +815,86 @@ export class Ha3dFloorplan extends HTMLElement {
       this._env?.knowPast(readSky(raw?.[id], hass.states[id]?.attributes?.temperature_unit));
       if (!this._replay && !this._moods) this._updateSky();
     }).catch(() => { /* Pas d'historique : le temps du moment suffit. */ });
+  }
+
+  // ── Volets, stores et rideaux (voir shades/shades.ts) ───────────────────
+
+  private readonly _shades = new Shades(() => this._lowWalls.uniforms);
+  /** Ce que sont les volets de la maison, une fois connu : un appareil absent un moment ne change pas de nature. */
+  private readonly _shadeKinds = new Map<string, ShadeKind | null>();
+  private _shadeKey = '';
+  private _shadeShadows = false;
+  private readonly _orders = new OrderFeed(() => {
+    if (this._hass && this._shades.apply(this._hass.states, this._orders.orders)) { this._updateWindowGlow(); this._requestRender(); }
+  });
+
+  private _shadeKind(entity: string): ShadeKind | null {
+    const a = this._hass?.states[entity]?.attributes, known = this._shadeKinds.get(entity);
+    if (known !== undefined && !a?.device_class) return known;
+    const kind = shadeKind(entity, a?.device_class as string | undefined, String(a?.friendly_name ?? ''));
+    if (a?.device_class) this._shadeKinds.set(entity, kind);
+    return kind;
+  }
+
+  /** Habille les fenêtres de la maison construite : un volet posé dans une pièce va à sa fenêtre, sans rien régler. */
+  private _syncShades() {
+    const root = this._modelRoot, plan = this._plan;
+    if (!root || !plan || !hasWalls(plan) || root.name !== 'owlnest_plan') { this._shades.build([]); this._shadeKey = ''; return; }
+    const origin = this._planOrigin(plan), pins: (CoverPin & { floor: number })[] = [];
+    this.anchors.forEach((a) => {
+      const kind = a.domain === 'cover' && a.entityId ? this._shadeKind(a.entityId) : null;
+      if (kind) pins.push({ entity: a.entityId, kind, at: { x: a.worldPos.x + origin.x, y: a.worldPos.z + origin.y }, floor: this._floorOfY(a.worldPos.y) });
+    });
+    const floors = shownFloors(plan, this._floorIndex()).flatMap((v) => {
+      const group = floorGroup(root, plan, v.index);
+      return group ? [{ doc: v.doc, group, cut: v.index === this._floorIndex(), spots: dress(v.doc, pins.filter((p) => p.floor === v.index), (id) => this._shadeKind(id)) }] : [];
+    });
+    this._shadeFloors = floors;
+    this._shades.build(floors);
+    this._shades.visible = !this._construction;
+    this._shadeKey = this._coverKinds();
+    if (this._hass) this._shades.apply(this._hass.states, this._orders.orders);
+    if (this._batch && !this._planPreviewing) {
+      const plain = this._plainCurtains(floors);
+      if (plain.some(([o, on]) => o.visible !== on)) { this._batch.unmerge(); for (const [o, on] of plain) o.visible = on; this._mergeStatic(); }
+    }
+    this._glowKey = '';
+    this._updateWindowGlow();
+    this._requestShadowUpdate();
+    this._requestRender();
+  }
+
+  /** Les rideaux du décor, maille par maille, et s'ils se montrent : un vrai rideau motorisé prend la place du leur. */
+  private _plainCurtains(floors: readonly ShadeFloor[]): [THREE.Object3D, boolean][] {
+    return floors.flatMap(({ doc, group, spots }) => {
+      const drawn = (doc.items ?? []).filter((i) => /curtains/i.test(i.model));
+      if (!drawn.length) return [];
+      const real = facadesOf(doc).filter((f) => spots.some((s) => s.kind === 'curtain' && s.opening === f.o.id));
+      return drawn.flatMap((i): [THREE.Object3D, boolean][] => {
+        const on = !real.some((f) => Math.hypot(i.x - f.mid.x, i.y - f.mid.y) < f.half + 0.45), out: [THREE.Object3D, boolean][] = [];
+        group.getObjectByName(`plan_item_${i.id}`)?.traverse((o) => { if ((o as THREE.Mesh).isMesh) out.push([o, on]); });
+        return out;
+      });
+    });
+  }
+
+  private _shadeFloors: ShadeFloor[] = [];
+
+  /** Les volets posés dans la maison et leur nature : à refaire si Home Assistant les découvre après coup. */
+  private _coverKinds(): string {
+    let key = '';
+    this.anchors.forEach((a) => { if (a.domain === 'cover') key += `${a.entityId}:${this._shadeKind(a.entityId)},`; });
+    return key;
+  }
+
+  /** Les volets rejoignent l'état de la maison. */
+  private _followShades(hass: Hass) {
+    if (!this.modelLoaded || !this._plan) return;
+    if (this._coverKinds() !== this._shadeKey) this._syncShades();
+    if (!this._shades.any) return;
+    // Un moteur muet : l'intégration sait le dernier ordre qu'il a reçu.
+    if (this._shades.entities.some((id) => hass.states[id]?.state === 'unknown')) this._orders.attach(hass as unknown as OrderHass);
+    if (this._shades.apply(hass.states, this._orders.orders)) this._requestRender();
   }
 
   // ── La neige posée sur la maison (voir season/drifts.ts) ────────────────
@@ -1699,6 +1783,7 @@ export class Ha3dFloorplan extends HTMLElement {
     this._batch?.unmerge();
     const show = new Construction(root);
     this._construction = show;
+    this._shades.visible = false;
     // Les lampes attendent la fin, puis s'allument l'une après l'autre.
     this._lampsInTurn = true;
     if (this._lampStage) this._lampStage.hold = true;
@@ -1743,6 +1828,7 @@ export class Ha3dFloorplan extends HTMLElement {
     this._crane = null;
     if (!show) return;
     this._construction = null;
+    this._shades.visible = true;
     show.finish();
     if (this._planEditor?.asking) this._fairSun(1);
     else this._setFairWeather(false);
@@ -1783,6 +1869,7 @@ export class Ha3dFloorplan extends HTMLElement {
         if (this._scene?.effects?.length) {
           try { this._mountEffects(); } catch (err) { console.error('[Owlnest] effects setup failed:', err); }
         }
+        for (const [o, on] of this._plainCurtains(this._shadeFloors)) o.visible = on;
         this._mergeStatic();
         this._syncLampAnchors(root, plan);
         this._requestShadowUpdate();
@@ -2087,6 +2174,13 @@ export class Ha3dFloorplan extends HTMLElement {
         const reg = cachedRegistry();
         const area = areaOf(reg, entity)?.name;
         return `${displayName(reg, this._hass, entity)}${area ? ` · ${area}` : ''}`;
+      },
+      covers: {
+        any: () => Object.keys(this._hass?.states ?? {}).some((id) => !!this._shadeKind(id)),
+        on: (opening) => this._shades.on(opening),
+        pick: (done) => {
+          if (this._hass && this.overlayContainer) openEntityPicker({ container: this.overlayContainer, hass: this._hass, only: (id) => !!this._shadeKind(id), onPick: (entity) => done(entity) });
+        },
       },
       importFurniture: async (files) => (await importModel(this._hass as unknown as UploadHass, files, () => {})).url,
       importSh3d: () => pickFiles((files) => void this._importModel(files)),
@@ -3384,6 +3478,7 @@ export class Ha3dFloorplan extends HTMLElement {
     this._ui?.refreshStatus();
     this._ui?.refreshRooms();
     this._applyFloorLights();
+    this._syncShades();
     this._requestRender();
   }
 
@@ -3721,6 +3816,7 @@ export class Ha3dFloorplan extends HTMLElement {
       }
     }
     this._syncDrifts();
+    this._syncShades();
     this._updateRoofVisibility();
   }
 
@@ -3950,10 +4046,10 @@ export class Ha3dFloorplan extends HTMLElement {
         if (r) lit.add(`${k}:${r.id}`);
       });
     }
-    const key = `${root.uuid}|${root.children.length}|${night}|${[...lit].sort().join(',')}`;
+    const key = `${root.uuid}|${root.children.length}|${night}|${[...lit].sort().join(',')}|${lit.size ? this._shades.closed.join(',') : ''}`;
     if (key === this._glowKey) return;
     this._glowKey = key;
-    const street = new Set<string>();
+    const street = new Set<string>(), shining = new Set<string>();
     root.traverse((o) => {
       if (!o.name.startsWith('plan_opening_')) return;
       let floor = 0;
@@ -3961,15 +4057,17 @@ export class Ha3dFloorplan extends HTMLElement {
         if (typeof q.userData.owlnestFloor === 'number') { floor = q.userData.owlnestFloor; break; }
       }
       const ids = (o.userData.owlnestRooms as string[] | undefined) ?? [];
-      const on = night && ids.some((id) => lit.has(`${floor}:${id}`));
+      const on = night && ids.some((id) => lit.has(`${floor}:${id}`)), id = o.name.slice('plan_opening_'.length);
+      if (on) shining.add(id);
       o.traverse((m) => {
         const mesh = m as THREE.Mesh;
         if (!mesh.isMesh || !mesh.name.endsWith('_pane')) return;
-        if (on && !floor) street.add(o.name.slice('plan_opening_'.length));
+        if (on && !floor && this._shades.shut(id) < 0.75) street.add(id);
         if (!mesh.userData.owlnestGlass) mesh.userData.owlnestGlass = mesh.material;
         mesh.material = on ? litGlass() : mesh.userData.owlnestGlass;
       });
     });
+    this._shades.glow(shining);
     this._layWindowLight(root, plan, street);
     this._requestRender();
   }
@@ -5796,7 +5894,7 @@ export class Ha3dFloorplan extends HTMLElement {
     );
 
     this._env.onSnow = () => this._syncDrifts();
-    this._env.onSunMoved = () => { this._shadows.sunMoved(); this._dirty = true; this._updateWindowGlow(); };
+    this._env.onSunMoved = () => { this._shadows.sunMoved(); this._dirty = true; this._shades.day.value = this._env!.daylight; this._updateWindowGlow(); };
 
     // Set initial sky position
     if (useSky) {
@@ -5867,6 +5965,14 @@ export class Ha3dFloorplan extends HTMLElement {
     if (this._parts.built && this._parts.update(dt)) this._dirty = true;
     // Effets en fondu (teinte / opacité) : même contrainte de redraw.
     if (this._effects.built && this._effects.update(dt)) this._dirty = true;
+    // Un volet qui descend coupe le soleil : l'ombre le suit, ou l'attend en bas sur une petite tablette.
+    if (this._shades.any && this._shades.step(dt, !!this._replay)) {
+      this._dirty = this._shadeShadows = true;
+      if (this._quality.anchorShadows) this._requestShadowUpdate();
+    } else if (this._shadeShadows) {
+      this._shadeShadows = false;
+      this._requestShadowUpdate();
+    }
 
     // En visite, la caméra est celle du visiteur.
     const moved = this._visit ? false : this.controls?.update() ?? false;
@@ -8348,6 +8454,7 @@ export class Ha3dFloorplan extends HTMLElement {
 
   disconnectedCallback() {
     this._feed.close();
+    this._orders.close();
     this._teardown();
   }
 }

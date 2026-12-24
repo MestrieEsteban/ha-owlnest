@@ -139,6 +139,8 @@ export class EnvironmentController {
   private _night = false;
   /** Fait-il nuit (soleil réel ou simulé sous l'horizon) ? Faux sans soleil. */
   get isNight() { return this._night; }
+  /** La clarté du ciel : 0 la nuit, 1 en plein jour. */
+  get daylight() { return this._night ? 0 : (this.outdoor.shine.value - 1.05) / 1.25; }
 
   private _resetLights(): { hemi: number; sun: number } {
     const rl = this.getConfig()?.rendering ?? {};

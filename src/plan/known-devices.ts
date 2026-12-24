@@ -18,6 +18,7 @@ import { matchAreas, type HomeDevice, type KnownHome } from './known-home';
 import { planRooms } from './room-views';
 import { normalizeName, roomTypeOf } from './rooms';
 import type { PlanDoc, PlanItem } from './types';
+import { shadeKind } from '../shades/spots';
 
 export interface PlacedDevice { entity: string; name: string; floor: number; /** Sur le plan, en mètres. */ at: Pt; /** Au-dessus du sol de son étage. */ height: number }
 export interface LinkedDoor { entity: string; name: string; opening: string; /** Ses battants. */ leaves: number }
@@ -129,8 +130,15 @@ export function placeDevices(plan: PlanDoc, home: KnownHome, taken: ReadonlySet<
         continue;
       }
       if (domainOf(d) === 'cover') {
-        const pane = doorsOf(plan).find((o) => o.floor === floor && o.rooms.includes(id) && o.rooms.length === 1 && o.opening.kind !== 'door' && !used.has(o.opening.id));
-        if (pane) { used.add(pane.opening.id); pin(d, inward(pane, 0.25), 1.7); continue; }
+        // Au-dessus de la vitre : on voit le volet descendre. Un rideau partage la fenêtre d'un volet, à côté de lui.
+        const layer = shadeKind(d.entity, d.kind, d.name) ?? 'shutter', panes = doorsOf(plan).filter((o) => o.floor === floor && o.rooms.includes(id) && o.rooms.length === 1 && o.opening.kind !== 'door');
+        const bare = (o: Door) => ![...used].some((u) => u.startsWith(`${o.opening.id}:`)), pane = panes.find(bare) ?? panes.find((o) => !used.has(`${o.opening.id}:${layer}`));
+        if (pane) {
+          const beside = bare(pane) ? 0 : 0.42;
+          used.add(`${pane.opening.id}:${layer}`);
+          pin(d, add(inward(pane, 0.2), mul({ x: -pane.n.y, y: pane.n.x }, beside)), Math.min(2.35, pane.opening.sill + pane.opening.height + 0.2));
+          continue;
+        }
       }
       const name = said(d), wanted = ON.find(([words]) => words.test(name))?.[1] ?? { media_player: /^television/, climate: /radiator/ }[domainOf(d)];
       const on = wanted && items.find((it) => wanted.test(it.model) && !used.has(it.id));

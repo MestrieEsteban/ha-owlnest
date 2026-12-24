@@ -36,6 +36,8 @@ export interface PickerOptions {
   onPickNone?: () => void;
   /** Entités déjà posées dans la scène — signalées, et masquables. */
   placed?: Set<string>;
+  /** Ne propose que celles-ci : les volets, pour une fenêtre. */
+  only?: (entityId: string) => boolean;
   onPick: (entityId: string, label: string) => void;
   /**
    * Active la selection multiple. Cliquer une ligne la coche au lieu de valider,
@@ -297,6 +299,7 @@ export function openEntityPicker(opts: PickerOptions): () => void {
       // Une entité désactivée n'a normalement pas d'état, mais on ne prend pas
       // le risque de l'afficher si elle en a un.
       if (info?.disabled || info?.hidden) continue;
+      if (opts.only && !opts.only(entityId)) continue;
       if (hideTechnical && isTechnical(reg, entityId)) continue;
       if (hidePlaced && placed.has(entityId)) continue;
 

@@ -75,6 +75,11 @@ export interface PlanOpening {
   style?: DoorStyle | WindowStyle;
   /** Couleur du vantail (porte) ou du cadre (fenêtre, baie). */
   color?: string;
+  /**
+   * Le volet, store ou rideau qui l'habille (`cover.…`) ; vide : rien. Absent,
+   * c'est le plus proche de ceux posés dans la pièce.
+   */
+  cover?: string;
 }
 
 /** Un meuble posé sur le plan. */
