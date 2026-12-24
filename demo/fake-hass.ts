@@ -141,7 +141,7 @@ export class FakeHass {
       services: { light: {}, switch: {}, climate: {}, notify: { mobile_app_phone: {} } },
       ...this.registries,
       callService(domain: string, service: string, data: Record<string, unknown>) {
-        self.callService(domain, service, data);
+        self.byHand(domain, service, data);
       },
       callWS: <T>(msg: Record<string, unknown>) => self.callWS(msg) as Promise<T>,
       callApi: <T>(method: string, path: string, data?: Bag) => self.callApi(method, path, data) as Promise<T>,
@@ -150,9 +150,16 @@ export class FakeHass {
     for (const fn of this.listeners) fn(this.current);
   }
 
+  private readonly idsOf = (data: Record<string, unknown>) => ([] as string[]).concat((data.entity_id as string | string[]) ?? []);
+
+  /** Un geste du visiteur : la visite guidée le remarque. Une automatisation, elle, agit sans se faire féliciter. */
+  private byHand(domain: string, service: string, data: Record<string, unknown>) {
+    for (const fn of this.serviceListeners) fn(domain, service, this.idsOf(data));
+    this.callService(domain, service, data);
+  }
+
   private callService(domain: string, service: string, data: Record<string, unknown>) {
-    const ids = ([] as string[]).concat((data.entity_id as string | string[]) ?? []);
-    for (const fn of this.serviceListeners) fn(domain, service, ids);
+    const ids = this.idsOf(data);
     if (domain === 'notify' || domain === 'persistent_notification') { for (const fn of this.noteListeners) fn(String(data.message ?? '')); return; }
     for (const id of ids) {
       const d = id.split('.')[0];
@@ -267,7 +274,7 @@ export class FakeHass {
   }
 
   private answer(text: string): Said { return assistant(text, this.lang, (id) => this.states[id]); }
-  private act(said: Said) { for (const [domain, service, data] of said.calls ?? []) this.callService(domain, service, data); }
+  private act(said: Said) { for (const [domain, service, data] of said.calls ?? []) this.byHand(domain, service, data); }
   private output(said: Said) { return { response: { response_type: 'action_done', speech: { plain: { speech: said.text } }, data: { success: [] } }, conversation_id: 'demo' }; }
 
   private async callWS(msg: Record<string, unknown>): Promise<unknown> {
