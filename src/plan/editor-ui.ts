@@ -27,11 +27,12 @@ import {
   polygonArea, settle, roomShapes, reseedRooms,
 } from './graph';
 import { wallFootprints } from './footprint';
-import { TEMPLATES, templatePlan, templateModels, type TemplateId } from './templates';
+import { TEMPLATES, templatePlan, type TemplateId } from './templates';
 import { CATALOG, CATEGORIES, catalogItem, itemLabel, thumbUrl, hasThumb, type ItemCategory } from './catalog';
 import {
   loadFurniture, itemSize, topView, isoView, furnitureTints, tintKind, overItem, baseSize, itemElevation, supportOf, isFlat,
 } from './furniture';
+import { furnishRoom, furnishFloor, itemsIn, roomTypes } from './furnish';
 import {
   ROOM_TYPES, FLOOR_COLORS, WALL_COLORS, DOOR_COLORS, FRAME_COLORS, FLOOR_MATERIALS, type RoomType,
 } from './rooms';
@@ -124,6 +125,8 @@ export interface PlanFloorsApi {
   remove: (index: number) => PlanDoc | null;
   /** Le niveau du dessous, montré en filigrane pour dessiner pile au-dessus. */
   under: () => PlanDoc | null;
+  /** Tous les niveaux : meubler un salon dépend de ce qu'il y a dans les autres pièces. */
+  all: () => PlanDoc[];
 }
 
 // ── Petits outils DOM ─────────────────────────────────────────────────────
@@ -251,6 +254,8 @@ export class PlanEditor {
   private showSettings = false;
   private doneBtn: HTMLButtonElement | null = null;
   private tour: Tour | null = null;
+  /** La disposition proposée à chaque pièce : en redemander une donne la suivante. */
+  private layouts = new Map<string, number>();
   private floorBar: HTMLDivElement | null = null;
 
   /**
@@ -1394,11 +1399,7 @@ export class PlanEditor {
     input.click();
   }
 
-  private async useTemplate(id: TemplateId) {
-    // Les meubles du modèle se posent d'après leurs vraies dimensions : on les
-    // charge d'abord (une fraction de seconde, puis ils sont en cache).
-    this.hintEl.textContent = t('planTemplateLoading');
-    await Promise.all(templateModels(id).map((m) => loadFurniture(m).catch(() => null)));
+  private useTemplate(id: TemplateId) {
     this.commit();
     const bg = this.plan.background;
     this.plan = templatePlan(id, this.plan, baseSize);
@@ -1484,6 +1485,8 @@ export class PlanEditor {
     if (h?.type === 'room') {
       this.sel = h;
       items.push(['pencil', t('planRename'), () => this.rename(h.id)]);
+      const full = this.movable(h.id).length > 0;
+      items.push([full ? 'shuffle' : 'wand', t(full ? 'planFurnishAgain' : 'planFurnishRoom'), () => this.furnish(h.id)]);
       items.push(['trash', t('planDeleteRoom'), () => this.remove(h), true]);
     } else if (h?.type === 'wall') {
       this.sel = h;
@@ -2177,6 +2180,12 @@ export class PlanEditor {
       b.addEventListener('click', () => { this.shelf = c; this.renderDrawer(); });
       cats.append(b);
     }
+    if (this.plan.rooms.length) {
+      const magic = this.pill(t('planFurnishAll'), () => this.furnishAll(), true, 'wand');
+      magic.style.cssText += ';width:100%;justify-content:center;margin-bottom:8px;';
+      magic.dataset.furnishAll = '';
+      head.append(magic);
+    }
     head.append(search, cats);
     if (this.opts.importFurniture) {
       const imp = this.pill(t('planFurnitureImport'), () => this.importFurniture(), false, 'plus');
@@ -2407,6 +2416,51 @@ export class PlanEditor {
     );
   }
 
+  // ── Meubler tout seul ────────────────────────────────────────────────────
+
+  /** Ce qu'une nouvelle disposition remplace : pas une lampe reliée, ni un meuble importé. */
+  private movable(room: string): PlanItem[] {
+    return itemsIn(this.plan, room).filter((it) => !it.entity && !!catalogItem(it.model));
+  }
+
+  private furnishing() {
+    return { below: this.opts.floors?.under() ?? undefined, house: roomTypes(this.plan, ...(this.opts.floors?.all() ?? [])) };
+  }
+
+  /** Meuble une pièce ; déjà meublée, lui propose une autre disposition. */
+  private furnish(id: string) {
+    const old = new Set(this.movable(id));
+    const bare: PlanDoc = { ...this.plan, items: (this.plan.items ?? []).filter((it) => !old.has(it)) };
+    const variant = (this.layouts.get(id) ?? (old.size ? 0 : -1)) + 1;
+    const added = furnishRoom(bare, id, { ...this.furnishing(), variant });
+    if (!added.length) { this.flash(t('planFurnishNothing')); return; }
+    this.layouts.set(id, variant);
+    this.commit();
+    this.plan.items = [...bare.items!, ...added];
+    this.sel = { type: 'room', id };
+    this.changed();
+  }
+
+  /** Meuble d'un coup toutes les pièces encore vides de ce niveau. */
+  private furnishAll() {
+    this.hintEl.textContent = t('planFurnishWorking');
+    // Le message s'affiche avant le calcul, qui dure un instant sur une tablette.
+    setTimeout(() => {
+      const added = furnishFloor(this.plan, this.furnishing());
+      if (!added.length) { this.flash(t('planFurnishFull')); return; }
+      this.commit();
+      this.plan.items = [...(this.plan.items ?? []), ...added];
+      this.changed();
+    }, 30);
+  }
+
+  private emptyRoom(id: string) {
+    const old = new Set(this.movable(id));
+    this.commit();
+    this.plan.items = (this.plan.items ?? []).filter((it) => !old.has(it));
+    this.changed();
+  }
+
   // ── Écran d'accueil ──────────────────────────────────────────────────────
 
   private renderEmpty() {
@@ -2570,6 +2624,15 @@ export class PlanEditor {
       chips.append(b);
     }
     this.bubble.append(chips);
+
+    const full = this.movable(id).length > 0;
+    const magic = this.pill(t(full ? 'planFurnishAgain' : 'planFurnishRoom'), () => this.furnish(id), !full, full ? 'shuffle' : 'wand');
+    magic.style.cssText += ';flex:1;justify-content:center;';
+    magic.dataset.furnish = '';
+    const row = el('div', 'display:flex;gap:6px;margin-bottom:14px;');
+    row.append(magic);
+    if (full) row.append(this.iconButton('trash', t('planFurnishClear'), () => this.emptyRoom(id)));
+    this.bubble.append(row);
 
     if (f) {
       this.bubble.append(el('div', 'display:flex;justify-content:space-between;color:#cbd5e1;margin-bottom:10px;', ''));

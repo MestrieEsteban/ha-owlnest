@@ -37,6 +37,8 @@ export const ICONS: Record<string, string> = {
   split: '<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M12 5v14"/>',
   plan: '<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 12h9v7M12 5v4"/>',
   sparkle: '<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>',
+  wand: '<path d="M4 20L14 10"/><path d="M17 3l.9 2.6L20.5 6.5l-2.6.9L17 10l-.9-2.6-2.6-.9 2.6-.9z" fill="currentColor"/><path d="M7 4v3M5.5 5.5h3M19 14v3M17.5 15.5h3"/>',
+  shuffle: '<path d="M4 7h3.5c5 0 5 10 10 10H20M4 17h3.5c2 0 3.1-1.6 4-3.5M20 7h-2.5c-2 0-3.1 1.6-4 3.5"/><path d="M17.5 4.5L20 7l-2.5 2.5M17.5 14.5L20 17l-2.5 2.5"/>',
   sofa: '<path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3"/><path d="M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3z"/><path d="M5 18v2M19 18v2"/>',
   rotl: '<path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v4h4"/>',
   rotr: '<path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M20 4v4h-4"/>',

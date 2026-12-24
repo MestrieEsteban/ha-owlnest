@@ -259,18 +259,6 @@ const SPECS: Record<TemplateId, Spec> = {
 
 export const TEMPLATES: TemplateId[] = ['studio', 't2', 't3', 'house'];
 
-/** Les meubles d'un modèle, pour les charger avant de le poser. */
-export function templateModels(id: TemplateId): string[] {
-  const out = new Set<string>();
-  for (const [, , , , , spots] of SPECS[id].rooms) {
-    for (const s of spots ?? []) {
-      if ('ms' in s) s.ms.forEach((m) => out.add(m));
-      else out.add(s.m);
-    }
-  }
-  return [...out];
-}
-
 /** L'avant d'un meuble contre ce mur regarde la pièce (même convention que l'aimant). */
 const FACING: Record<Side, number> = { n: 0, s: 180, w: -90, e: 90 };
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { templatePlan, templateModels, TEMPLATES } from './templates.mjs';
+import { templatePlan, TEMPLATES } from './templates.mjs';
 
 // Dimensions réelles des meubles (largeur, profondeur), relevées sur les modèles
 // chargés dans le navigateur : le test tient sans charger de GLB.
@@ -29,7 +29,7 @@ const support = (m) => /table|desk/i.test(m);
 
 for (const id of TEMPLATES) {
   test(`modèle ${id} : meublé, chaque meuble dans une pièce, sans chevauchement`, () => {
-    for (const m of templateModels(id)) assert.ok(SIZES[m], `dimensions connues pour ${m}`);
+    for (const { model: m } of templatePlan(id, undefined, () => ({ w: 0.5, d: 0.5 })).items) assert.ok(SIZES[m], `dimensions connues pour ${m}`);
     const plan = templatePlan(id, undefined, sizeOf);
     assert.ok(plan.items.length >= 5, 'des meubles sont posés');
     const t = 1e-6;

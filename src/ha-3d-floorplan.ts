@@ -871,6 +871,7 @@ export class Ha3dFloorplan extends HTMLElement {
           const k = this._floorIndex();
           return root && k > 0 ? floorDoc(root, k - 1) : null;
         },
+        all: () => { const root = this._planDoc(); return root ? floorViews(root).map((f) => f.doc) : []; },
       },
       // La même liste que pour poser une ancre : par étage et par pièce.
       pickEntity: (_current, done) => {
