@@ -6,7 +6,8 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import type { Hass, CardConfig, AnchorEntry, SavedView, EditableAnchor, OwlnestScene, OwlnestPart } from './types';
 import { syncLights, stepTransitions } from './lights';
-import { rankLightBudgetEntries } from './light-budget';
+import { rankLightBudgetEntries, reassignLightSlots } from './light-budget';
+import { mentionedEntities, StateWatch } from './state-watch';
 import {
   LightEmissiveController, resolveLightHosts, lightHostsCenter, hostIsOpeningPiece,
 } from './light-emissive';
@@ -459,22 +460,39 @@ export class Ha3dFloorplan extends HTMLElement {
       if (this._lightEmissive.sync(this._modelRoot, this.anchors, hass)) this._requestRender();
       this._updateOverlayStates();
       // Skip real-entity weather/sun when simulation is overriding
-      if (!this._sim?.isActive) this._env?.updateFromHass(hass);
-      const cards = this._scene?.cards ?? [];
-      if (cards.length > 0) {
-        this._cardRenderer?.updateStates(hass);
+      // Seulement si le soleil ou la météo ont bougé : chaque appel refait toutes les ombres.
+      const { sun_entity: sun, weather_entity: weather } = this._effectiveConfig;
+      if (!this._sim?.isActive && this._envWatch.changed(hass.states, [sun, weather].filter((id): id is string => !!id))) {
+        this._env?.updateFromHass(hass);
       }
+      const changed = this._sceneStatesChanged(hass);
+      if (changed && this._scene?.cards?.length) this._cardRenderer?.updateStates(hass);
       this._evaluateRules();
       this._evaluatePassiveConditions();
       this._ui?.refreshStatus();
       this._ui?.refreshRooms();
       this._updateWindowGlow();
-      this._requestRender();
+      if (changed) this._requestRender();
     } else if (this.modelLoaded && this._editMode) {
       // En édition, les lumières / l'émisivité suivent aussi l'état HA.
       syncLights(this.anchors, hass, this._effectiveConfig, this._modelSpan);
       if (this._lightEmissive.sync(this._modelRoot, this.anchors, hass)) this._requestRender();
     }
+  }
+
+  private _sceneWatch = new StateWatch();
+  private _envWatch = new StateWatch();
+  private _mentioned: { scene: unknown; config: unknown; ids: string[] } | null = null;
+
+  /** Une entité utilisée par la scène a-t-elle changé ? Sinon, rien à redessiner. */
+  private _sceneStatesChanged(hass: Hass): boolean {
+    if (this._mentioned?.scene !== this._scene || this._mentioned?.config !== this._config) {
+      this._mentioned = { scene: this._scene, config: this._config, ids: mentionedEntities(this._scene, this._config) };
+    }
+    // Les ancres à part : celles d'un GLB viennent du nom de leurs objets.
+    const ids = new Set(this._mentioned!.ids);
+    this.anchors.forEach((a) => { if (a.entityId) ids.add(a.entityId); });
+    return this._sceneWatch.changed(hass.states, ids);
   }
 
   static getStubConfig() {
@@ -2031,7 +2049,7 @@ export class Ha3dFloorplan extends HTMLElement {
   }
 
   private _showSetupOverlay() {
-    const card = this.querySelector('ha-card') as HTMLElement;
+    const card = this._haCard!;
     if (!card) return;
 
     const overlay = document.createElement('div');
@@ -2238,7 +2256,7 @@ export class Ha3dFloorplan extends HTMLElement {
 
   /** L'étage montré (0 : le rez-de-chaussée), retenu par appareil et par scène. */
   private _activeFloor = 0;
-  private _lightRank = '';
+  private _lightSlots = new Set<AnchorEntry>();
   /** Le groupe 3D de l'étage montré, après chaque construction. */
   private _activeGroup: THREE.Object3D | null = null;
   private get _floorKey() { return `owlnest_floor_${this._getActiveSceneId() ?? ''}`; }
@@ -2366,35 +2384,49 @@ export class Ha3dFloorplan extends HTMLElement {
    * recompile tout et des objets disparaissent.
    */
   private _applyFloorLights() {
-    const k = this._floorIndex();
     const lamps = [...this.anchors.values()].filter((a) => a.light);
-    const ranked = rankLightBudgetEntries(lamps, {
-      floorOf: (a) => this._floorOfY(a.worldPos.y),
-      activeFloor: k,
-      isOn: (a) => a.targetIntensity > 0.01,
-    });
-    const budget = this._quality.anchorLights;
-    ranked.forEach((a, i) => {
-      const light = a.light!;
-      light.userData.owlnestFloorOff = this._floorOfY(a.worldPos.y) > k;
-      light.userData.owlnestReal = i < budget;
-      light.visible = i < budget;
-    });
-    this._lightRank = this._lightRankKey();
-    this._dirty = true;
+    const ranked = rankLightBudgetEntries(lamps, this._lightSlotOpts());
+    this._setLightSlots(new Set(ranked.slice(0, this._quality.anchorLights)));
   }
 
-  /** Les lampes allumées et l'étage regardé : ce qui décide des places du budget. */
-  private _lightRankKey(): string {
+  private _lightSlotOpts() {
+    return {
+      floorOf: (a: AnchorEntry) => this._floorOfY(a.worldPos.y),
+      activeFloor: this._floorIndex(),
+      isOn: (a: AnchorEntry) => a.targetIntensity > 0.01,
+      shapeOf: (a: AnchorEntry) => this._lightsOf(a).map((l) => `${l.type}${l.castShadow ? '+' : ''}`).sort().join(),
+    };
+  }
+
+  /** Toutes les lumières d'une ancre : la principale, les spots et les surfaces. */
+  private _lightsOf(a: AnchorEntry): THREE.Light[] {
+    return [a.light, ...(a.extraLights ?? []), ...(a.meshLights ?? [])].filter((l) => !!l) as THREE.Light[];
+  }
+
+  /**
+   * Fige `visible` sur chaque lumière des ancres, spots et surfaces compris :
+   * une seule oubliée, et l'allumer recompilait tous les shaders.
+   */
+  private _setLightSlots(slots: Set<AnchorEntry>) {
     const k = this._floorIndex();
-    return [...this.anchors.values()].filter((a) => a.light)
-      .map((a) => `${a.targetIntensity > 0.01 ? 1 : 0}${this._floorOfY(a.worldPos.y) === k ? 1 : 0}`).join('');
+    this.anchors.forEach((a) => {
+      const real = slots.has(a);
+      const off = this._floorOfY(a.worldPos.y) > k;
+      for (const light of this._lightsOf(a)) {
+        light.userData.owlnestFloorOff = off;
+        light.userData.owlnestReal = real;
+        light.visible = real;
+      }
+    });
+    this._lightSlots = slots;
+    this._dirty = true;
   }
 
   /** Après un changement d'état : une lampe qui s'allume hors budget prend une place. */
   private _rerankLights() {
-    if (!this.modelLoaded || this._lightRankKey() === this._lightRank) return;
-    this._applyFloorLights();
+    const lamps = [...this.anchors.values()].filter((a) => a.light);
+    const next = reassignLightSlots(lamps, this._lightSlots, this._lightSlotOpts());
+    if ([...next].some((a) => !this._lightSlots.has(a))) this._setLightSlots(next);
   }
 
   /** L'étage d'un ouvrant construit depuis le plan (`null` pour un ouvrant d'un modèle importé). */
@@ -2985,7 +3017,7 @@ export class Ha3dFloorplan extends HTMLElement {
     if (this._sim?.isOpen) this._sim.toggle();
 
     // Instantiate EditPanel now (needs editor, hud refs, and card container)
-    const card = this.querySelector('ha-card') as HTMLElement;
+    const card = this._haCard!;
     this._editPanel = new EditPanel(
       this.overlayContainer!,
       this._hud!,
@@ -6060,18 +6092,20 @@ export class Ha3dFloorplan extends HTMLElement {
           cardsChanged = true;
         }
       }
-      if (cardsChanged) this._cardRenderer?.syncCards(cards, this._hass);
+      if (cardsChanged) {
+        this._cardRenderer?.syncCards(cards, this._hass);
+        this._requestRender();
+      }
     }
 
     // ── Anchors (only needs this.anchors) ────────────────────────────
     this.anchors.forEach((entry, key) => {
       const overlay = this.overlays.get(key);
       if (!overlay || !('conditionHidden' in overlay)) return;
-      if (!entry.visibleIf) {
-        overlay.conditionHidden = false;
-        return;
-      }
-      overlay.conditionHidden = !evalCondition(entry.visibleIf, this._hass!);
+      const hide = !!entry.visibleIf && !evalCondition(entry.visibleIf, this._hass!);
+      // Une condition d'horaire bascule sans qu'aucune entité ne change.
+      if (hide !== overlay.conditionHidden) this._requestRender();
+      overlay.conditionHidden = hide;
     });
   }
 

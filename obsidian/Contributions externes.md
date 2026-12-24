@@ -23,3 +23,12 @@ Octobre 2026 : neuf PR de Roberto (cacharritos), écrites sur la 1.5.4, intégr�
 - **#26** (lampes accrochées et budget) : intégrée, mais une lampe hors budget garde `owlnestReal = false`. La PR la laissait sans marque, donc elle redevenait visible en s'allumant et recompilait les shaders (gel sur tablette, et le profil bas à 0 lampe n'avait plus de sens). À la place, `_rerankLights` redonne les places du budget quand une lampe s'allume : le nombre de lumières visibles ne bouge pas.
 - **#28** (pastilles en sprites) : pas intégrée. Dans la démo, les icônes disparaissent (elles sont lues sur `ha-icon`, absent hors HA), les lampes allumées perdent leur teinte, et elle ajoute un réglage d'apparence plus un réglage par pastille.
 - **#25** (optimiseur de modèle) : pas intégrée. Près de 6 000 lignes, un second bundle, des dépendances natives (`sharp`), du Python, un catalogue A/B/C d'options. L'idée qui colle au cap (import sans effort) : une optimisation sans perte faite toute seule à l'import, sans écran de réglages.
+
+## Issues de décembre 2026 (#29 à #32, #24)
+
+- **#32** : en plein écran, `ha-card` quitte l'élément. Toujours passer par `_haCard`, jamais `this.querySelector('ha-card')`.
+- **#29** : le budget fige toutes les lumières d'une ancre (spots et surfaces compris). `reassignLightSlots` échange de préférence des lampes de même forme.
+- **#31** : `state-watch.ts` ne redessine que si une entité citée par la scène change, et ne refait les ombres que si le soleil ou la météo change. Restent à faire : couper les ombres des lampes pendant une rotation, réduire les draw calls.
+- **#30** : réglée par la #26.
+- **#24** : l'import Sweet Home 3D pose le niveau le plus bas au niveau du sol (`homeToHouse`, `base`). Un sous-sol enterré demande un niveau de rue dans le plan ; pas fait.
+- **#28** : l'essai avec les icônes réparées est sur la branche locale `try-28`. Restent les pastilles allumées, plus ternes qu'avant.

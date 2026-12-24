@@ -34,3 +34,29 @@ export function rankLightBudgetEntries<T>(
     })
     .map(({ entry }) => entry);
 }
+
+export interface LightSlotOpts<T> extends LightBudgetOpts<T> {
+  /** Ce que l'ancre apporte au rendu (types de lumières, ombres). */
+  shapeOf: (entry: T) => string;
+}
+
+/**
+ * Redonne les places quand des lampes s'allument, en bougeant le moins possible.
+ *
+ * Une lampe allumée sans place prend celle d'une lampe qui n'éclaire pas l'étage
+ * regardé, de préférence de la même forme : échanger un spot contre un point
+ * change le nombre de lumières de chaque type, et recompile tous les shaders.
+ */
+export function reassignLightSlots<T>(entries: readonly T[], held: ReadonlySet<T>, opts: LightSlotOpts<T>): Set<T> {
+  const next = new Set(held);
+  const useful = (e: T) => opts.isOn(e) && opts.floorOf(e) === opts.activeFloor;
+  for (const e of entries) {
+    if (next.has(e) || !useful(e)) continue;
+    const free = [...next].filter((h) => !useful(h));
+    const victim = free.find((h) => opts.shapeOf(h) === opts.shapeOf(e)) ?? free[0];
+    if (victim === undefined) break;
+    next.delete(victim);
+    next.add(e);
+  }
+  return next;
+}

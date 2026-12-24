@@ -36,6 +36,7 @@ const ENTRIES = [
   'src/coplanar.ts',
   'src/lights.ts',
   'src/light-budget.ts',
+  'src/state-watch.ts',
   'src/light-fields.ts',
   'src/light-emissive.ts',
   'src/light-mesh.ts',

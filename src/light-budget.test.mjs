@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rankLightBudgetEntries } from './light-budget.mjs';
+import { rankLightBudgetEntries, reassignLightSlots } from './light-budget.mjs';
 
 test('rankLightBudgetEntries : étage actif puis allumées puis ordre', () => {
   const lamps = [
@@ -56,4 +56,28 @@ test('rankLightBudgetEntries : sans isOn exact, les neuves perdent le budget', (
     isOn: (l) => l.id === 'new-on' || l.id === 'old-1',
   });
   assert.deepEqual(afterSync.slice(0, 2).map((l) => l.id), ['old-1', 'new-on']);
+});
+
+const slotOpts = { floorOf: (l) => l.floor ?? 0, activeFloor: 0, isOn: (l) => l.on, shapeOf: (l) => l.shape };
+
+test('reassignLightSlots : une lampe allumée prend la place d’une éteinte de même forme', () => {
+  const spot = { id: 'spot', on: false, shape: 'spot' };
+  const point = { id: 'point', on: false, shape: 'point' };
+  const added = { id: 'new', on: true, shape: 'point' };
+  const next = reassignLightSlots([spot, point, added], new Set([spot, point]), slotOpts);
+  assert.deepEqual([...next].map((l) => l.id).sort(), ['new', 'spot']);
+});
+
+test('reassignLightSlots : éteindre une lampe ne déplace aucune place', () => {
+  const a = { id: 'a', on: false, shape: 'point' };
+  const b = { id: 'b', on: true, shape: 'point' };
+  const c = { id: 'c', on: false, shape: 'point' };
+  assert.deepEqual([...reassignLightSlots([a, b, c], new Set([a, b]), slotOpts)], [a, b]);
+});
+
+test('reassignLightSlots : budget nul, ou toutes les places utiles : rien ne bouge', () => {
+  const a = { id: 'a', on: true, shape: 'point' };
+  const b = { id: 'b', on: true, shape: 'point' };
+  assert.equal(reassignLightSlots([a, b], new Set(), slotOpts).size, 0);
+  assert.deepEqual([...reassignLightSlots([a, b], new Set([a]), slotOpts)], [a]);
 });
