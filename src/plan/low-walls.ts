@@ -68,6 +68,13 @@ export const WALL_ATTR = 'owlnestWall';
 const GHOST_NAME = 'owlnest_wall_ghost';
 /** Au-delà, le code désigne un meuble adossé : il disparaît en entier avec son mur. */
 const ITEM_BASE = 10000;
+/**
+ * De combien un mur est plus près de la lampe dans le calcul de son ombre, en
+ * mètres. Une ombre se calcule sur la face arrière : dans l'angle de la pièce
+ * voisine, le mur et ce qu'il cache sont à la même distance, et la lumière
+ * passait en pointillés clairs. Bien moins que l'épaisseur d'une cloison.
+ */
+const TIGHT = 0.04;
 export const wallItemCode = (wall: number) => ITEM_BASE + wall + 1;
 
 /**
@@ -442,6 +449,15 @@ if (owlnestIndex >= 0.0) {
   }
 }
 vOwlnestY = (modelMatrix * vec4(transformed, 1.0)).y;`);
+    if (pass === 'depth') {
+      // Le soleil et les projecteurs lisent la profondeur, une ampoule la distance.
+      if (shader.fragmentShader.includes('referencePosition')) shader.fragmentShader = shader.fragmentShader.replace('length( vWorldPosition - referencePosition )', `( length( vWorldPosition - referencePosition ) - (vOwlnestKind > 0.5 && vOwlnestKind < 1.5 ? ${TIGHT} : 0.0) )`);
+      else shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+if (vOwlnestKind > 0.5 && vOwlnestKind < 1.5 && gl_Position.w > 0.05) {
+  vec4 owlnestNear = projectionMatrix * (mvPosition + vec4(0.0, 0.0, ${TIGHT}, 0.0));
+  gl_Position.z = owlnestNear.z / owlnestNear.w * gl_Position.w;
+}`);
+    }
 
     const wall = 'vOwlnestKind > 0.5 && vOwlnestKind < 1.5';
     const opening = 'vOwlnestKind > 1.5 && vOwlnestKind < 2.5';
