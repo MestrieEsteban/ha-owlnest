@@ -265,12 +265,15 @@ export class Visit {
     const outside = way && [3.4, 2.6, 1.9].map((d) => add(way.at, mul(way.out, d))).find((p) => g.passes(p) && g.path(p, add(way.at, mul(way.out, -1))));
     if (way && outside) {
       walker.put(outside, alt, yawTo(outside, way.at), -0.02);
-      const to = this.pose(), via = to.pos.clone().add(new THREE.Vector3(way.out.x * 7, 3.6, way.out.y * 7));
+      const to = this.pose(), via = to.pos.clone().add(new THREE.Vector3(way.out.x * 7, 3.6, way.out.y * 7)), ahead = mul(way.out, -1), hall = rooms.find((x) => x.id === way.room);
+      // Un pas passé la porte, qui se referme derrière soi, en regardant devant.
+      const p = [1.9, 1.7, 1.5, 1.3].map((d) => add(way.at, mul(ahead, d))).find((q) => g.passes(q) && g.path(outside, q)), arrival = p && { ...p, yaw: g.lookAhead(p, ahead) };
+      if (arrival && hall && hall.area < 14) this.spots.set(`${host.level()}:${hall.id}`, arrival);
       this.flyTo(() => this.pose(), via, 2.1, () => {
-        const r = rooms.find((x) => x.id === way.room), s = r && this.spot(r);
+        const s = arrival ?? (hall && this.spot(hall));
         if (this.tour) this.nextStop();
         else if (s) walker.go(g, s, { look: true, yaw: s.yaw });
-        else walker.go(g, add(way.at, mul(way.out, -1.4)), { look: true });
+        else walker.go(g, add(way.at, mul(ahead, 1.4)), { look: true });
       }, wait);
       return;
     }

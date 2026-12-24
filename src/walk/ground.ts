@@ -475,6 +475,19 @@ export class Ground {
     return far;
   }
 
+  /** Où porter le regard en arrivant ici : devant soi, là où il va le plus loin. */
+  lookAhead(from: Pt, ahead: Pt): number {
+    const straight = yawTo({ x: 0, y: 0 }, ahead);
+    let best = straight, most = -1;
+    for (let k = -5; k <= 5; k++) {
+      let sum = 0;
+      for (let q = -2; q <= 2; q++) sum += this.view(from, straight + k * 0.16 + q * 0.2);
+      sum *= 0.6 + 0.4 * Math.cos(k * 0.16);
+      if (sum > most) { most = sum; best = straight + k * 0.16; }
+    }
+    return best;
+  }
+
   /**
    * Le coin d'une pièce d'où on la voit le mieux, et la direction où regarder.
    * On ne juge que ce que la pièce montre d'elle-même : pas le jardin.

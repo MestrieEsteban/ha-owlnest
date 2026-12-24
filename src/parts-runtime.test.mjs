@@ -1035,7 +1035,8 @@ test('une porte s’ouvre devant le visiteur, puis revient à l’état de son c
   leaf.add(new THREE.Mesh(new THREE.BoxGeometry(0.9, 2, 0.04)));
   root.add(leaf);
   const c = new PartController(), shut = { 'binary_sensor.porte': { state: 'off' } };
-  assert.equal(c.build(root, [{ ...DOOR, node: 'porte_1', mesh: '', triangle: 0 }]).ok, 1);
+  const paint = leaf.children[0], plain = () => { const m = root.getObjectByProperty('isMesh', true).material; return m.color.getHexString(); }, before = paint.material.color.getHexString();
+  assert.equal(c.build(root, [{ ...DOOR, node: 'porte_1', mesh: '', triangle: 0, openColor: '#ff0000', tintStrength: 1 }]).ok, 1);
   c.applyStates(shut);
   assert.equal(c.openness('porte_1'), 0);
   assert.equal(c.openness('inconnue'), null);
@@ -1044,9 +1045,13 @@ test('une porte s’ouvre devant le visiteur, puis revient à l’état de son c
   assert.equal(c.hold(['porte_1'], shut), true);
   run();
   assert.equal(c.openness('porte_1'), 1);
+  assert.equal(plain(), before, 'le visiteur ne donne pas à la porte la couleur « ouverte »');
   // Un état qui arrive pendant ce temps ne la referme pas sur le visiteur.
   assert.equal(c.applyStates(shut), false);
   assert.equal(c.hold([], shut), true);
   run();
   assert.equal(c.openness('porte_1'), 0);
+  c.applyStates({ 'binary_sensor.porte': { state: 'on' } });
+  run();
+  assert.notEqual(plain(), before, 'la vraie porte ouverte, si');
 });

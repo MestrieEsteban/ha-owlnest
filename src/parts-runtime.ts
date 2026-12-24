@@ -160,6 +160,7 @@ interface LiveMesh {
   tilt?: { seat: THREE.Vector3; axis: THREE.Vector3; span: number } | null;
   tiltCurrent?: number;
   tiltGoal?: number;
+  guest?: boolean;
   /** Déroulant : repère de la toile, mesuré au repos. */
   ext: ExtendState | null;
   /** Déroulant : axe d'écrasement et arêtes, d'après les réglages. */
@@ -185,12 +186,13 @@ interface LiveClips {
   key: string;
   current: number;
   goal: number;
+  guest?: boolean;
 }
 
 const clipsKey = (cfg: OwlnestPart) => (cfg.clips ?? []).join('\n');
 
 /** Ce qui avance vers une fraction d'ouverture, quel que soit le mouvement. */
-type Moving = { cfg: OwlnestPart; current: number; goal: number; tiltGoal?: number };
+type Moving = { cfg: OwlnestPart; current: number; goal: number; tiltGoal?: number; /** Ouvert pour laisser passer un visiteur : il ne prend pas la couleur « ouvert », le vrai est fermé. */ guest?: boolean };
 
 const _tiltQ = new THREE.Quaternion();
 
@@ -969,7 +971,10 @@ export class PartController {
       const e = states[item.cfg.entity];
       let f = openFraction(item.cfg.entity, e?.state, e?.attributes, item.cfg.openWhen);
       if (item.cfg.invert) f = 1 - f;
-      f = Math.max(f, (item.cfg.node && this._held.get(item.cfg.node)) || 0);
+      const held = (item.cfg.node && this._held.get(item.cfg.node)) || 0;
+      if (f > 0) item.guest = false;
+      else if (held && !item.current) item.guest = true;
+      f = Math.max(f, held);
       // Basculée, la fenêtre n'est pas ouverte à la française : l'un ou l'autre.
       const tilted = isTilted(item.cfg, states);
       if (tilted) f = 0;
@@ -1045,7 +1050,7 @@ export class PartController {
     }
     // La position animée, pas la cible : la teinte fond avec le mouvement.
     // Une fenêtre basculée est ouverte, pour la teinte.
-    const open = Math.max(item.current, tilted);
+    const open = item.guest ? 0 : Math.max(item.current, tilted);
     item.tint.apply(item.cfg.closedColor, item.cfg.openColor, open, item.cfg.tintStrength);
     for (const f of item.followers) {
       f.tint?.apply(item.cfg.closedColor, item.cfg.openColor, open, item.cfg.tintStrength);

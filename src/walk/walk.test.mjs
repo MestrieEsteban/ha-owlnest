@@ -10,6 +10,7 @@ import { furnishHouse } from '../plan/furnish.mjs';
 import { planRooms } from '../plan/room-views.mjs';
 import { pointInPolygon } from '../plan/geometry.mjs';
 import { layout, toPlan } from '../plan/stairs.mjs';
+import { entranceOf } from './way-in.mjs';
 
 const NAMES = { living: 'Salon', kitchen: 'Cuisine', bedroom: 'Chambre', bathroom: 'Salle de bain', toilet: 'WC', entrance: 'Entrée', office: 'Bureau', corridor: 'Couloir', garage: 'Garage', laundry: 'Buanderie', dining: 'Salle à manger', terrace: 'Terrasse', storage: 'Rangement', landing: 'Palier', basement: 'Sous-sol', floor: 'Étage' };
 const home = (text, idea = 0) => furnishHouse(planFromBrief(arrange(readWords(text).wish, (k) => NAMES[k], idea).brief).plan);
@@ -116,6 +117,14 @@ test('le visiteur arrive, attend la porte, puis elle se referme derrière lui', 
   assert.ok(closest > 0.9, `trop près d’une porte fermée (${closest})`);
   assert.ok(t > 3 && t < 9, `${t} s`);
   assert.deepEqual(w.wants(g), []);
+});
+
+test('en entrant, on regarde devant soi, vers la maison', () => {
+  for (const text of ['T4 85 m² avec cellier', 'T2 45 m²', 'maison 5 chambres 140 m² avec étage']) {
+    const plan = home(text), g = groundOf(plan, floorViews(plan)[0]), way = entranceOf(floorViews(plan)[0].doc), ahead = { x: -way.out.x, y: -way.out.y };
+    const p = { x: way.at.x + ahead.x * 1.4, y: way.at.y + ahead.y * 1.4 }, yaw = g.lookAhead(p, ahead), d = aheadOf(yaw);
+    assert.ok(d.x * ahead.x + d.y * ahead.y > 0.65, `${text} : tourné vers la porte`);
+  }
 });
 
 test('au clavier, on glisse le long des murs sans jamais les traverser', () => {
