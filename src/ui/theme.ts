@@ -422,6 +422,25 @@ input.ow-pick { width: 92px; cursor: text; }
   .ow-xmas-links select { flex: 1; max-width: none; }
 }
 
+/* Imprimer */
+.ow-print { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px 12px 12px; max-width: 760px; }
+.ow-print .ow-chip { flex: none; }
+.ow-print .ow-chip small { opacity: .8; }
+.ow-print-end { display: flex; align-items: center; gap: 6px; flex: none; }
+.ow-print-end .ow-btn { display: inline-flex; align-items: center; gap: 7px; }
+.ow-print-cut { flex: none; width: 1px; margin: 7px 5px; background: var(--ow-line); }
+.ow-print-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; }
+.ow-print-foot .ow-moods-note { flex: 1 1 260px; }
+.ow-print-foot .ow-print-no { color: #fca5a5; font-weight: 600; }
+.ow-print-foot label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ow-muted); }
+.ow-print-foot select { width: auto; min-height: 38px; }
+@container (max-width: 640px) {
+  .ow-print .ow-layers-head { flex-wrap: wrap; }
+  .ow-print .ow-layers-head .ow-layers-row { flex: 1 1 100%; }
+  .ow-print-end { flex: 1; }
+  .ow-print-end .ow-primary { flex: 1; justify-content: center; }
+}
+
 /* À voir */
 .ow-alert { display: inline-flex; align-items: center; gap: 6px; margin: -7px -12px -7px 0; padding: 7px 12px; min-height: 34px; border: 0; border-radius: 0 13px 13px 0; background: transparent; color: var(--ow-text); font: 600 12px ${FONT}; cursor: pointer; }
 .ow-alert svg { color: var(--ink); }

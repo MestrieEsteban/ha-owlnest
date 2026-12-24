@@ -4,6 +4,8 @@
  * que la personne n'envoie pas elle-même le fichier.
  */
 
+import { saveFile } from '../ui/save-file';
+
 /** Du plus partageable au plus répandu. */
 const TYPES = ['video/mp4;codecs=avc1.42E01F', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
 
@@ -105,15 +107,7 @@ export class Film {
     if (!name || !this.chunks.length) return false;
     const plain = this.type.split(';')[0];
     const file = new File(this.chunks, `${name}.${plain === 'video/mp4' ? 'mp4' : 'webm'}`, { type: plain });
-    const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-    if (touch && navigator.canShare?.({ files: [file] })) {
-      try { await navigator.share({ files: [file] }); return true; } catch { /* refusé ou trop tard : on le télécharge */ }
-    }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(file);
-    a.download = file.name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+    await saveFile(file);
     return true;
   }
 }

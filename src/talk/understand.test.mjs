@@ -116,6 +116,7 @@ test('regarder', () => table([
   ['montre les automatisations', 'see autos'],
   ['une ambiance cinéma dans le salon', 'see moods 0:s cinema'], ['mets une lumière douce dans la chambre', 'see moods 2:a cozy'], ['ambiances', 'see moods'], ['ambiance de Noël', 'see moods christmas'], ['aurore boréale', 'see moods aurora'],
   ['a cosy mood in the bedroom', 'see moods 2:a cozy'], ['movie lights in the living room', 'see moods 0:s cinema'], ['allume une ambiance cosy dans la cave à vin', null],
+  ['imprime ma maison en 3D', 'see print'], ['3D print my home', 'see print'], ['imprime le salon', null],
   ['décore la maison pour Noël', 'see christmas'], ['montre-moi les décorations de Noël', 'see christmas'], ['decorate the house for Christmas', 'see christmas'], ['décore le salon en bleu', null], ['allume les décorations de Noël', null],
 ]));
 

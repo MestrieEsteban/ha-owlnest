@@ -82,6 +82,7 @@ import { driftMaterial, driftsOf } from './season/drifts';
 import { poolMaterial, windowPools } from './season/window-light';
 import { Christmas, decorated, inSeason, treeNear, type ChristmasLook } from './season/christmas';
 import { ChristmasMode } from './season/christmas-mode';
+import { PrintMode } from './export/print-mode';
 import { askHistory } from './replay/past';
 import { abilities, type Lamp as MoodLamp, type MoodId } from './moods/recipes';
 import { planOf } from './talk/act';
@@ -858,7 +859,8 @@ export class Ha3dFloorplan extends HTMLElement {
       ...(this._moodLamps(null).length ? [{ id: 'moods', icon: 'bulb', ink: '#f472b6', title: 'exploreMoods', text: 'exploreMoodsHint', run: () => this._openMoods() } as ExploreItem] : []),
       { id: 'autos', icon: 'link', ink: '#fbbf24', title: 'exploreAutos', text: 'exploreAutosHint', run: () => this._openAutos() },
       ...(this._plan && hasWalls(this._plan)
-        ? [{ id: 'layers', icon: 'layers', ink: '#c084fc', title: 'exploreLayers', text: 'exploreLayersHint', run: () => void this._openLayers() } as ExploreItem] : []),
+        ? [{ id: 'layers', icon: 'layers', ink: '#c084fc', title: 'exploreLayers', text: 'exploreLayersHint', run: () => void this._openLayers() } as ExploreItem,
+          { id: 'print', icon: 'printer', ink: '#fb923c', title: 'explorePrint', text: 'explorePrintHint', run: () => this._openPrint() } as ExploreItem] : []),
     ];
   }
 
@@ -872,6 +874,7 @@ export class Ha3dFloorplan extends HTMLElement {
     this._closeGlance();
     this._closeMoods();
     this._closeChristmas();
+    this._closePrint();
   }
 
   // ── Parler à sa maison (voir talk/talk.ts) ──────────────────────────────
@@ -1151,6 +1154,50 @@ export class Ha3dFloorplan extends HTMLElement {
     return true;
   }
 
+  // ── Imprimer sa maison (voir export/print-mode.ts) ──────────────────────
+
+  private _print: PrintMode | null = null;
+  /** Le plateau, montré et cadré à la place de la maison. */
+  private _printStage: { scene: THREE.Scene; box: THREE.Box3 } | null = null;
+
+  private _openPrint() {
+    const root = this.overlayContainer, { camera, controls } = this, plan = this._plan;
+    if (!root || !camera || !controls || !plan || !this.modelLoaded) return;
+    this._leaveModes();
+    this._ui?.setMode(true);
+    this._ui?.setHidden(true);
+    this._talkFrom = { pos: camera.position.clone(), target: controls.target.clone(), floor: this._floorIndex(), moved: false };
+    this._print = new PrintMode({
+      root,
+      stage: (scene, box) => {
+        const was = this._printStage;
+        this._printStage = scene && box ? { scene, box: box.clone() } : null;
+        // On garde l'angle choisi, sauf quand un plateau s'ajoute ou s'en va.
+        if (this._printStage && (!was || Math.abs(was.box.max.x - this._printStage.box.max.x) > 1e-6)) this._frameModel(!!was);
+      },
+      render: () => this._requestRender(),
+      raise: (px) => this._raiseView(px),
+      close: () => this._closePrint(),
+      span: this._modelSpan,
+      still: this._calm || this._quality.particleScale < 0.5,
+    }, plan);
+  }
+
+  private _closePrint() {
+    const mode = this._print;
+    if (!mode) return;
+    this._print = null;
+    mode.dispose();
+    this._printStage = null;
+    this._ui?.setHidden(false);
+    const from = this._talkFrom;
+    // On tournait autour du plateau, pas de la maison : elle revient telle qu'on l'avait laissée.
+    if (from && this.camera && this.controls) { this.camera.position.copy(from.pos); this.controls.target.copy(from.target); from.moved = true; }
+    this._camAnimTo = null;
+    this._leaveLook();
+    this._requestShadowUpdate();
+  }
+
   // ── À voir (voir glance/glance.ts) ──────────────────────────────────────
 
   private _glance: GlancePanel | null = null;
@@ -1216,7 +1263,7 @@ export class Ha3dFloorplan extends HTMLElement {
       after: () => this._ui?.prefs.idle.after ?? 0,
       patience: () => {
         if (!this.modelLoaded || this._paused || this._editMode || this._planEditor || this._construction || this._compiling) return Infinity;
-        return this._visit || this._replay || this._autos || this._layers || this._talk || this._glance || this._moods || this._xmasMode ? 4 : 1;
+        return this._visit || this._replay || this._autos || this._layers || this._talk || this._glance || this._moods || this._xmasMode || this._print ? 4 : 1;
       },
       facts: () => this._idleFacts(),
       begin: (turn) => this._beginIdle(turn),
@@ -1320,6 +1367,7 @@ export class Ha3dFloorplan extends HTMLElement {
       case 'replay': this._openReplay(o.back ?? 0, o.hour); return false;
       case 'autos': this._openAutos(); return false;
       case 'moods': this._openMoods({ room: room ?? null, mood: o.mood }); return false;
+      case 'print': if (!this._plan || !hasWalls(this._plan)) return true; this._openPrint(); return false;
       case 'christmas': if (!this._exploreItems().some((i) => i.id === 'christmas')) { this._showToast(t('xmasDates')); return true; } this._openChristmas(); return false;
       default: void this._openLayers(o.what); return false;
     }
@@ -2667,7 +2715,7 @@ export class Ha3dFloorplan extends HTMLElement {
         return;
       }
 
-      if (this._editMode || this._visit) return;
+      if (this._editMode || this._visit || this._print) return;
       if (isTap && this._christmas && this.camera && this.canvas) {
         const r = this.canvas.getBoundingClientRect(), ray = new THREE.Raycaster();
         ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
@@ -5852,7 +5900,8 @@ export class Ha3dFloorplan extends HTMLElement {
 
     this._sim?.step(dt);
     // Animate weather particles + lightning every frame regardless of simulation state
-    if (this._env?.needsStep) {
+    if (this._print?.step(dt)) this._dirty = true;
+    if (this._env?.needsStep && !this._print) {
       this._env.stepParticles(dt);
       this._dirty = true;
     }
@@ -5871,6 +5920,11 @@ export class Ha3dFloorplan extends HTMLElement {
     if (!this._dirty || this._compiling) return;
     this._dirty = false;
 
+    if (this._print && this._printStage && this.renderer && this.camera) {
+      if (this._print.shadow) { this.renderer.shadowMap.needsUpdate = true; this._print.shadow = false; }
+      this.renderer.render(this._printStage.scene, this.camera);
+      return;
+    }
     if (this.renderer?.shadowMap.enabled && this._shadows.prepare(this._sunLight ?? undefined, this._castingLamps(), busy)) this.renderer.shadowMap.needsUpdate = true;
     const t0 = this._perfEl ? performance.now() : 0;
     const unlit = this._visit && this._hemiLight && this.renderer ? this._visit.lit(this._hemiLight, this.renderer, !!this._env?.isNight) : null;
@@ -6543,7 +6597,7 @@ export class Ha3dFloorplan extends HTMLElement {
     // Un modèle Z-up (export brut de Blender) se regarde d'au-dessus de Z.
     if (verticalAxis(this._modelBox) === 2) dir.set(dir.x, -dir.z, dir.y);
 
-    const box = this._modelBox.isEmpty() ? new THREE.Box3(new THREE.Vector3(-5, 0, -4), new THREE.Vector3(5, 2.5, 4)) : this._modelBox;
+    const box = this._printStage ? this._printStage.box : this._modelBox.isEmpty() ? new THREE.Box3(new THREE.Vector3(-5, 0, -4), new THREE.Vector3(5, 2.5, 4)) : this._modelBox;
     const { pos, dist } = fitBox(box, dir, this.camera.up, across, tall);
     // On tourne autour du point du sol que la caméra regarde.
     const centre = pos.clone().addScaledVector(dir, -(dir.y > 0.2 ? pos.y / dir.y : dist));
@@ -7100,7 +7154,7 @@ export class Ha3dFloorplan extends HTMLElement {
   /** Visibles : pas en édition (sauf aperçu de règle), et pas masquées d'un tap. */
   private _pinsShown(): boolean {
     // Pendant la construction, elles flotteraient au-dessus de murs qui n'existent pas encore.
-    return this._overlaysVisible && !this._construction && !this._layers && !this._xmasMode && !this._idleFrom && (!this._editMode || this._previewingRule);
+    return this._overlaysVisible && !this._construction && !this._layers && !this._xmasMode && !this._print && !this._idleFrom && (!this._editMode || this._previewingRule);
   }
 
   private _updateOverlayPositions(w: number, h: number) {
