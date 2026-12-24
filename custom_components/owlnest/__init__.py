@@ -12,14 +12,17 @@ from .models import async_setup_models
 from .storage import OwlnestStorage
 from .websocket import async_setup_websocket
 
+DOMAIN = "owlnest"
+DRAFTS = "owlnest_drafts"
+_LOGGER = logging.getLogger(__name__)
+
 try:
     from .llm_api import async_register_assistant_tools
 except ImportError:  # Home Assistant before 2024.6 has no tools for assistants
     async_register_assistant_tools = None
-
-DOMAIN = "owlnest"
-DRAFTS = "owlnest_drafts"
-_LOGGER = logging.getLogger(__name__)
+except Exception:  # an extra must never keep the card from loading
+    _LOGGER.warning("The Owlnest tools for assistants do not work with this Home Assistant", exc_info=True)
+    async_register_assistant_tools = None
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

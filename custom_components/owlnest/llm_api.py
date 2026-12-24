@@ -139,6 +139,9 @@ class OwlnestTool(llm.Tool):
             return _result(await self.run(hass, dict(tool_input.tool_args or {})))
         except ToolError as err:
             return _result({"error": str(err)}, True)
+        except Exception:  # an odd plan must not break the conversation
+            _LOGGER.exception("The Owlnest tool %s failed", self.name)
+            return _result({"error": "Owlnest could not do this. The details are in the log of Home Assistant."}, True)
 
     async def run(self, hass: HomeAssistant, args: dict[str, Any]) -> dict[str, Any]:
         """The work of the tool."""

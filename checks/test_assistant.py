@@ -265,6 +265,12 @@ class ToolsTest(AssistantTest):
         self.assertIn('"rooms"', result.data["format"])
         json.dumps(result.data)
 
+    def test_an_odd_plan_does_not_break_the_conversation(self):
+        with self.assertLogs(level="ERROR"):
+            result = self.call("get_home_plan", scenes={"abimee": {"plan": {"walls": [{"id": "w"}], "nodes": 5}}})
+        self.assertTrue(result.error)
+        self.assertIn("log", result.data["error"])
+
     def test_no_home_yet(self):
         result = self.call("get_home_plan", scenes={"vide": {"anchors": []}})
         self.assertIsNone(result.data["home"])
