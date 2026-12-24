@@ -90,6 +90,7 @@ const ENTRIES = [
   'src/plan/construct.ts',
   'src/plan/looks.ts',
   'src/plan/share.ts',
+  'src/plan/follow-rooms.ts',
   'src/entities/registry.ts',
   'src/ai/ask.ts',
   'src/ai/home-ai.ts',

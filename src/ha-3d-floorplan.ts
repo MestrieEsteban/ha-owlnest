@@ -645,6 +645,31 @@ export class Ha3dFloorplan extends HTMLElement {
     try { localStorage.setItem(this._floorKey, String(this._activeFloor)); } catch { /* stockage bloqué */ }
   }
 
+  /**
+   * Une maison redessinée emporte ce qu'on y avait posé : chaque appareil dans
+   * sa pièce, chaque porte avec son capteur, chaque vue sur ce qu'elle
+   * montrait. On part toujours de la maison d'avant : essayer dix idées n'use
+   * pas les positions, et renoncer les rend telles quelles.
+   */
+  private _bringAlong(was: OwlnestScene | null, plan: PlanDoc) {
+    if (!this._scene || !was?.plan || !hasWalls(was.plan) || !was.anchors) return;
+    const hass = this._hass, reg = cachedRegistry();
+    const places = hass ? matchAreas(plan, knownHome(reg, hass).areas) : null;
+    const move = mover({
+      before: was.plan, after: plan, from: this._planOrigin(was.plan), to: this._planOrigin(plan), ground: this._groundY,
+      placeOf: (entity) => { const area = areaOf(reg, entity)?.area_id; return area ? places?.get(area) : undefined; },
+    });
+    const lamps = floorViews(plan).flatMap((v) => (v.doc.items ?? []).filter((i) => i.entity && catalogItem(i.model)?.light).map((i) => ({ id: i.id, entity: i.entity! })));
+    this._scene = {
+      ...this._scene,
+      anchors: followRooms(was.anchors, move, lamps),
+      camera_views: followViews(was.camera_views ?? [], move),
+      parts: followDoors(was.parts ?? [], was.plan, plan),
+    };
+    if (!this._editMode) this._rebuildAnchors();
+    this._ui?.refreshViews();
+  }
+
   /** Une autre maison à la place : la 3D se recentre sur elle, contrairement à une retouche. */
   private _replaceHouse(plan: PlanDoc) {
     const root = this._modelRoot;
@@ -1068,6 +1093,7 @@ export class Ha3dFloorplan extends HTMLElement {
           // après une correction, on reste au niveau qu'on regardait.
           const count = floorViews(plan).length;
           this._goFloor(build || count !== this._floors().length ? topFloor(plan) : Math.min(this._floorIndex(), count - 1));
+          this._bringAlong(kept?.scene ?? null, plan);
           this._replaceHouse(plan);
           this._ui?.refreshFloors();
           this._setFairWeather(true);
