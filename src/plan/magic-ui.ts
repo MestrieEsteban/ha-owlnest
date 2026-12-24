@@ -15,6 +15,8 @@
  * Et sans rien dire du tout : Home Assistant connaît déjà les pièces, leurs
  * étages et leurs lampes (`known-home.ts`). Ou en parlant à Claude ou ChatGPT,
  * avec son abonnement : ce qu'il dessine arrive ici en direct (`ai/drafts.ts`).
+ * Une maison déjà faite ailleurs tient dans un lien (`share.ts`) : le coller à
+ * la place de la phrase suffit, et la même feuille le donne pour la partager.
  *
  * Rien n'est perdu tant qu'on n'a pas dit « je la garde » : la maison d'avant
  * revient telle quelle.
@@ -34,6 +36,7 @@ import { readWords, type HomeWish, type Understood } from './describe';
 import { arrangeAnyway, type NameOf } from './arrange';
 import { adoptNames, areaType, lightsInRooms, placeLights, wishFromAreas, type KnownHome, type Lit } from './known-home';
 import { ROOM_TYPES, type RoomType } from './rooms';
+import { homeInText, homeLink } from './share';
 import { floorViews, hasWalls, withFloorDoc } from './floors';
 import { faces } from './graph';
 import { pointInPolygon } from './geometry';
@@ -165,6 +168,8 @@ export class Magic {
   private plan: PlanDoc | null = null;
   /** Dessinée ici, sans IA. */
   private own: Own | null = null;
+  /** Arrivée toute faite, par un lien. */
+  private given: PlanDoc | null = null;
   private furnished = true;
   /** Ce que Home Assistant connaît, une fois lu ; et les lampes qu'on a su placer. */
   private known: KnownHome | null = null;
@@ -183,7 +188,7 @@ export class Magic {
   private turn = 0;
   private timer = 0;
 
-  constructor(private opts: MagicOptions, private mode: 'create' | 'change' = 'create', proposal?: Proposal) {
+  constructor(private opts: MagicOptions, private mode: 'create' | 'change' | 'share' = 'create', proposal?: Proposal) {
     this.before = opts.current();
     this.veil = el('div');
     this.veil.dataset.magic = '';
@@ -216,6 +221,7 @@ export class Magic {
       if (this.asking && this.mode === 'create' && !this.photo && this.areas().length) this.ask();
     }).catch(() => { /* sans elles, il reste la photo et la phrase */ });
     if (proposal) this.offer(proposal);
+    else if (mode === 'share') this.share();
     else this.ask();
   }
 
@@ -255,6 +261,7 @@ export class Magic {
       this.photo = null;
       this.sample = false;
       this.own = null;
+      this.given = null;
       this.more = false;
       try {
         if (p.kind === 'lights') this.lightUp(base ?? this.before, p.lights ?? []);
@@ -359,6 +366,35 @@ export class Magic {
     return el('div', `font-size:12.5px;line-height:1.5;color:${color};`, text);
   }
 
+  // ── La donner ────────────────────────────────────────────────────────────
+
+  /** Toute la maison dans un lien : à envoyer, ou à coller dans une autre carte. */
+  private share() {
+    const link = homeLink(this.before, (window as { __OWLNEST_DEMO_PAGE?: string }).__OWLNEST_DEMO_PAGE);
+    const box = this.sheet(t('shareTitle'), t('shareText'));
+    const field = el('input', `width:100%;box-sizing:border-box;background:${C.field};border:1px solid ${C.line};border-radius:14px;color:#cbd5e1;padding:13px 14px;font:13px ${FONT};outline:none;text-overflow:ellipsis;`);
+    field.readOnly = true;
+    field.value = link;
+    field.dataset.shareLink = '';
+    field.setAttribute('aria-label', t('shareCopy'));
+    field.addEventListener('focus', () => field.select());
+    const row = el('div', 'display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 18px;');
+    const copy = this.button(t('shareCopy'), () => void copyText(link).then((ok) => {
+      // Sans presse-papiers, le lien est déjà sélectionné : il ne reste qu'à le copier.
+      if (!ok) { field.focus(); return; }
+      copy.textContent = '';
+      copy.append(icon('check', 18), document.createTextNode(t('magicRelayCopied')));
+    }), 'main', 'copy');
+    copy.style.flex = '1';
+    copy.dataset.shareCopy = '';
+    const open = this.link(t('shareOpen'), link);
+    open.style.padding = '9px 18px';
+    row.append(copy, open);
+    const what = this.note(t('shareWhat')), back = this.note(t('sharePaste'));
+    back.style.marginTop = '8px';
+    box.append(field, row, what, back);
+  }
+
   // ── 1. Montrer ou raconter ───────────────────────────────────────────────
 
   /** L'IA de Home Assistant qui convient, celle qui voit s'il y a une photo. */
@@ -419,7 +455,12 @@ export class Magic {
 
   /** Sous la phrase : ce qu'on en comprend, au fur et à mesure ; ou des exemples, tant qu'elle est vide. */
   private hear(row: HTMLElement) {
+    // Un lien collé se passe de bouton.
+    const sent = homeInText(this.words);
+    if (sent) { this.start(); return; }
     row.innerHTML = '';
+    // Coupé en route : inutile de chercher des pièces dans son adresse.
+    if (sent === undefined) { row.append(this.note(t('magicLinkBad'), C.bad)); return; }
     const slide = this.narrow && !this.words.trim();
     row.style.flexWrap = slide ? 'nowrap' : 'wrap';
     row.style.overflowX = slide ? 'auto' : '';
@@ -534,6 +575,9 @@ export class Magic {
     }
     if (!this.photo && !this.words.trim()) { this.ask(t('magicNeedInput')); return; }
     if (this.mode === 'create' && !this.photo) {
+      const sent = homeInText(this.words);
+      if (sent) { this.welcome(sent); return; }
+      if (sent === undefined) { this.ask(t('magicLinkBad')); return; }
       const u = readWords(this.words), ai = this.reader();
       // « La cuisine à gauche de l'entrée » : une IA sait placer les pièces, notre architecte les range à sa façon.
       if (u.found && !(u.placed && ai)) { this.draw(u); return; }
@@ -542,11 +586,26 @@ export class Magic {
     void this.read(this.words);
   }
 
+  /** Une maison toute faite, arrivée par un lien. */
+  private welcome(home: PlanDoc) {
+    const turn = ++this.turn;
+    this.words = '';
+    // Les lampes de Home Assistant s'y posent : on les attend un peu.
+    void Promise.race([this.ready, new Promise((r) => setTimeout(r, 2500))]).then(() => {
+      if (turn !== this.turn) return;
+      this.draft = null;
+      this.own = null;
+      this.given = home;
+      this.build(true);
+    });
+  }
+
   /** Dessine ici, sans IA, ce qu'une phrase demande. */
   private draw(u: Understood, idea = 0, areas = false) {
     let made;
     try { made = arrangeAnyway(u.wish, nameOf, idea); } catch { this.ask(t('magicCantFit'), true); return; }
     const first = !this.plan;
+    this.given = null;
     this.own = { wish: made.wish, idea, ideas: made.ideas, missed: [...u.missed, ...made.dropped], placed: u.placed, areas, bigger: made.bigger };
     this.draft = { brief: readBrief(made.brief), aspect: 1, square: false };
     this.build(first);
@@ -759,6 +818,7 @@ export class Magic {
   private receive(answer: string, square: boolean) {
     const brief = readBrief(answer);
     this.own = null;
+    this.given = null;
     const changing = this.mode === 'change' || !!this.plan;
     this.draft = {
       brief, square, aspect: this.photo && !square && brief.units === 'image' ? this.photo.aspect : 1,
@@ -769,6 +829,7 @@ export class Magic {
 
   /** Refait la maison d'après ce qui a été lu et les réglages de la feuille. */
   private build(animate: boolean) {
+    if (this.given) { this.unwrap(this.given, animate); return; }
     const d = this.draft;
     if (!d) return;
     // Une maison toute neuve se remeuble en entier : rien n'y est encore à la personne.
@@ -798,6 +859,18 @@ export class Magic {
     if (this.photo && this.keepPhoto && !d.base) plan = this.underlay(plan, made.image, d.square);
     this.plan = plan;
     this.report = made.report;
+    this.opts.show(plan, animate);
+    this.result();
+  }
+
+  /** La maison d'un lien, telle quelle : seules les pièces et les lampes de Home Assistant s'y ajoutent. */
+  private unwrap(home: PlanDoc, animate: boolean) {
+    let plan = this.known ? adoptNames(home, this.known.areas) : home;
+    if (!this.furnished) plan = bare(plan);
+    this.lamps = this.known?.lights.length ? placeLights(plan, this.known) : null;
+    if (this.lamps && this.lit) plan = this.lamps.plan;
+    this.plan = plan;
+    this.report = { ...countHome(plan), dropped: 0, scale: 'given', unit: 1, spread: 0, added: 0 };
     this.opts.show(plan, animate);
     this.result();
   }
@@ -874,7 +947,7 @@ export class Magic {
         own.bigger ? t('magicBigger') : '',
         own.missed.length ? t('magicMissed').replace('{what}', own.missed.slice(0, 5).join(', ')) : '',
         own.placed ? t('magicPlaced') : '',
-      ] : [r.notes ?? '']),
+      ] : [this.given ? t('magicFromLink') : r.notes ?? '']),
       // Au-delà de quelques-unes, c'est que les lampes ne sont pas rangées par pièce : la liste n'apprendrait rien.
       lost.length && lost.length < 6 ? t('magicLightsLeft').replace('{what}', lost.map((l) => l.name).join(', ')) : '',
     ].filter(Boolean).join(' ');
@@ -944,6 +1017,7 @@ export class Magic {
       this.plan = null;
       this.draft = null;
       this.own = null;
+      this.given = null;
       this.lamps = null;
       this.ask();
     }));

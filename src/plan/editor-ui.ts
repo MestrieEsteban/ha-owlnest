@@ -2547,7 +2547,7 @@ export class PlanEditor {
   get asking(): boolean { return !!this.magic; }
 
   /** Ouvre la feuille : créer sa maison d'une photo ou d'une phrase, ou changer celle qui est là. */
-  openMagic(mode: 'create' | 'change' = 'create', proposal?: Proposal) {
+  openMagic(mode: 'create' | 'change' | 'share' = 'create', proposal?: Proposal) {
     const house = this.opts.house;
     if (!house) return;
     // La feuille est déjà ouverte : ce que dit l'assistant s'y montre aussitôt.
@@ -2918,7 +2918,10 @@ export class PlanEditor {
       const wide = (b: HTMLButtonElement) => { b.style.justifyContent = 'center'; col.append(b); return b; };
       if (this.plan.walls.length) wide(this.pill(t('magicEdit'), () => this.openMagic('change'), true, 'wand')).dataset.magicEdit = '';
       wide(this.pill(t(this.plan.walls.length ? 'magicAgain' : 'magicCreate'), () => this.openMagic(), !this.plan.walls.length, 'home')).dataset.magicOpen = '';
-      if (this.plan.walls.length) wide(this.pill(t('planReplay'), () => this.opts.house?.replay(), false, 'play'));
+      if (this.plan.walls.length) {
+        wide(this.pill(t('planReplay'), () => this.opts.house?.replay(), false, 'play'));
+        wide(this.pill(t('shareButton'), () => this.openMagic('share'), false, 'share')).dataset.magicShare = '';
+      }
       this.bubble.append(col);
     }
     this.stepper(t('planWallHeight'), this.plan.wallHeight, 0.1, 1, 10, (v) => { this.plan.wallHeight = v; });
