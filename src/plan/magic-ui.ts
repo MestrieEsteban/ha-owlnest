@@ -381,9 +381,10 @@ export class Magic {
       status.append(more);
     }
     if (!change) {
-      const zone = this.dropZone(), mine = this.photo ? null : this.areasTile();
+      const mine = this.photo ? null : this.areasTile(), zone = this.dropZone(!!mine);
       if (mine) {
-        const both = el('div', 'display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;');
+        // Côte à côte même sur un téléphone : le bouton « Construire » reste à l'écran.
+        const both = el('div', 'display:grid;grid-template-columns:1fr 1fr;gap:10px;');
         both.append(mine, zone);
         box.append(both);
       } else box.append(zone);
@@ -419,9 +420,12 @@ export class Magic {
   /** Sous la phrase : ce qu'on en comprend, au fur et à mesure ; ou des exemples, tant qu'elle est vide. */
   private hear(row: HTMLElement) {
     row.innerHTML = '';
+    const slide = this.narrow && !this.words.trim();
+    row.style.flexWrap = slide ? 'nowrap' : 'wrap';
+    row.style.overflowX = slide ? 'auto' : '';
     if (!this.words.trim()) {
       for (const key of ['magicTry1', 'magicTry2', 'magicTry3'] as const) {
-        const b = el('button', `padding:7px 12px;border-radius:999px;border:1px solid ${C.line};background:transparent;color:#cbd5e1;font:600 12.5px ${FONT};cursor:pointer;`, t(key));
+        const b = el('button', `padding:7px 12px;border-radius:999px;border:1px solid ${C.line};background:transparent;color:#cbd5e1;font:600 12.5px ${FONT};cursor:pointer;white-space:nowrap;flex-shrink:0;`, t(key));
         b.dataset.magicTry = '';
         b.addEventListener('click', () => { this.words = t(key); this.start(); });
         row.append(b);
@@ -434,6 +438,9 @@ export class Magic {
     for (const text of u.missed.slice(0, 4)) pill(text, `border:1px dashed ${C.line};color:${C.muted};text-decoration:line-through;`);
   }
 
+  /** Sur un téléphone. */
+  private get narrow() { return this.opts.root.getBoundingClientRect().width < 560; }
+
   /** Les pièces de Home Assistant qu'on sait dessiner. */
   private areas() {
     return this.known?.areas.filter((a) => areaType(a.name)) ?? [];
@@ -443,7 +450,7 @@ export class Magic {
   private areasTile(): HTMLElement | null {
     const rooms = this.areas();
     if (rooms.length < 3) return null;
-    const b = el('button', `display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:20px 14px;border-radius:16px;border:1px solid rgba(56,189,248,0.55);background:linear-gradient(160deg,rgba(14,165,233,0.28),rgba(37,99,235,0.18));color:${C.text};font-family:${FONT};cursor:pointer;`);
+    const b = el('button', `display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:${this.narrow ? '14px 8px' : '20px 14px'};border-radius:16px;border:1px solid rgba(56,189,248,0.55);background:linear-gradient(160deg,rgba(14,165,233,0.28),rgba(37,99,235,0.18));color:${C.text};font-family:${FONT};cursor:pointer;`);
     b.dataset.magicAreas = '';
     const round = el('div', 'display:flex;align-items:center;justify-content:center;width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,0.14);color:#fff;margin-bottom:4px;');
     round.append(icon('home', 26));
@@ -461,7 +468,8 @@ export class Magic {
     this.draw({ wish: u?.found ? u.wish : wish, found: true, missed: [...skipped, ...(u?.missed ?? [])], placed: u?.placed ?? false }, 0, true);
   }
 
-  private dropZone(): HTMLElement {
+  /** `beside` : à côté de « Partir de mes pièces », avec des mots qui se répondent. */
+  private dropZone(beside = false): HTMLElement {
     const zone = el('div', `position:relative;border:2px dashed ${this.photo ? 'transparent' : 'rgba(56,189,248,0.45)'};border-radius:16px;background:${C.field};overflow:hidden;transition:border-color .15s,background .15s;`);
     const input = el('input');
     input.type = 'file';
@@ -481,10 +489,10 @@ export class Magic {
       zone.append(img, off);
       return zone;
     }
-    const pick = el('button', `display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;padding:26px 16px;border:none;background:none;color:${C.text};font-family:${FONT};cursor:pointer;`);
+    const pick = el('button', `display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:100%;height:100%;padding:${beside && this.narrow ? '14px 8px' : beside ? '20px 14px' : '26px 16px'};border:none;background:none;color:${C.text};font-family:${FONT};cursor:pointer;`);
     const round = el('div', 'display:flex;align-items:center;justify-content:center;width:54px;height:54px;border-radius:50%;background:rgba(56,189,248,0.14);color:#7dd3fc;margin-bottom:4px;');
     round.append(icon('camera', 26));
-    pick.append(round, el('div', 'font-size:15px;font-weight:700;color:#fff;', t('magicDrop')), this.note(t('magicDropSub')));
+    pick.append(round, el('div', 'font-size:15px;font-weight:700;color:#fff;', t(beside ? 'magicDropShort' : 'magicDrop')), this.note(t(beside ? 'magicDropShortSub' : 'magicDropSub')));
     pick.addEventListener('click', () => input.click());
     zone.append(pick);
     return zone;

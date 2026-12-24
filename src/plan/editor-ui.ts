@@ -235,6 +235,7 @@ export class PlanEditor {
   private svg: SVGSVGElement;
   private bubble: HTMLDivElement;
   private hintEl: HTMLDivElement;
+  private zoomEl: HTMLDivElement;
   private modeBar: HTMLDivElement;
   private floating: HTMLDivElement;
   private emptyState: HTMLDivElement | null = null;
@@ -385,6 +386,16 @@ export class PlanEditor {
     bar.style.maxWidth = narrow ? 'calc(100% - 24px)' : 'calc(100% - 290px)';
   }
 
+  /** Sur un téléphone, le conseil prend toute la largeur que laissent les boutons de zoom. */
+  private placeHint() {
+    const narrow = this.stage.getBoundingClientRect().width < 560, s = this.hintEl.style;
+    s.left = narrow ? '12px' : '50%';
+    s.right = narrow ? '66px' : '';
+    s.transform = narrow ? 'none' : 'translateX(-50%)';
+    s.maxWidth = narrow ? 'none' : 'calc(100% - 140px)';
+    s.borderRadius = narrow ? '14px' : '999px';
+  }
+
   /** Un autre niveau à dessiner : son plan, et un historique neuf (annuler ne traverse pas les étages). */
   private loadFloor(doc: PlanDoc) {
     this.stopPreview();
@@ -452,7 +463,9 @@ export class PlanEditor {
       const st = document.createElement('style');
       st.textContent = '@container (max-width: 980px) { .owp-top [role=tablist] span { display: none; } } @container (max-width: 640px) { .owp-top .owp-modes span { display: none; } }'
         // Sur un téléphone, les onglets prennent toute une ligne au-dessus des actions.
-        + ' @container (max-width: 560px) { .owp-top { flex-wrap: wrap; row-gap: 8px; } .owp-top [role=tablist] { order: -1; flex: 1 0 100%; justify-content: space-between; } }';
+        + ' @container (max-width: 560px) { .owp-top [role=tablist] { order: -1; flex: 1 0 100%; justify-content: space-between; } }'
+        // Le plus petit : la coche seule, plutôt qu'une troisième ligne de boutons.
+        + ' @container (max-width: 356px) { .owp-top .owp-done { font-size: 0 !important; gap: 0 !important; } }';
       top.append(st);
     }
     this.modeBar = el('div', `display:flex;background:${C.chrome2};border:1px solid ${C.line};border-radius:10px;padding:3px;gap:2px;flex-shrink:0;`);
@@ -461,6 +474,7 @@ export class PlanEditor {
     this.redoBtn = this.iconButton('redo', t('planRedo'), () => this.redo());
     const done = this.pill(t('planDone'), () => this.close(), true, 'check');
     this.doneBtn = done;
+    done.classList.add('owp-done');
     const help = this.iconButton('help', t('edHelp'), () => this.startTour());
     top.append(title, el('div', 'flex:1;'), this.modeBar, el('div', 'flex:1;'), help, this.undoBtn, this.redoBtn, done);
 
@@ -476,7 +490,7 @@ export class PlanEditor {
       'background:rgba(15,23,42,0.86)', 'color:#e2e8f0', 'font-size:12.5px', 'line-height:1.4', 'padding:7px 14px',
       'border-radius:999px', 'pointer-events:none', 'text-align:center', 'box-shadow:0 4px 14px rgba(0,0,0,0.18)',
     ].join(';'));
-    const zoom = el('div', 'position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:6px;');
+    const zoom = this.zoomEl = el('div', 'position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:6px;');
     zoom.append(
       this.stageButton('plus', () => this.zoomBy(1.25)),
       this.stageButton('minus', () => this.zoomBy(0.8)),
@@ -514,6 +528,10 @@ export class PlanEditor {
       this.render();
       this.layout();
       this.placeFloorBar();
+      this.placeHint();
+      const small = this.panel.getBoundingClientRect().width < 584;
+      top.style.flexWrap = small ? 'wrap' : 'nowrap';
+      top.style.gap = small ? '8px 5px' : '10px';
     });
     this.resize.observe(this.root);
     this.setMode(this.plan.walls.length ? 'split' : 'plan');
@@ -2579,9 +2597,10 @@ export class PlanEditor {
     const empty = !this.plan.walls.length && !(this.plan.items ?? []).length && this.tool === 'select';
     // Rien de dessiné : un « + » pour ajouter un étage n'aurait pas de sens.
     if (this.floorBar) this.floorBar.style.display = empty && (this.opts.floors?.list().length ?? 1) < 2 ? 'none' : 'flex';
-    if (!empty) { this.emptyState?.remove(); this.emptyState = null; this.bubble.style.display = ''; this.hintEl.style.display = ''; return; }
-    this.bubble.style.display = 'none';
-    this.hintEl.style.display = 'none';
+    // Rien à agrandir non plus, et sur un téléphone ces boutons couvraient les modèles.
+    for (const e of [this.bubble, this.hintEl]) e.style.display = empty ? 'none' : '';
+    this.zoomEl.style.display = empty ? 'none' : 'flex';
+    if (!empty) { this.emptyState?.remove(); this.emptyState = null; return; }
     if (this.emptyState) return;
     // Centré par ses marges : centré par le conteneur, le haut deviendrait
     // inaccessible quand l'écran est trop petit pour tout montrer.
@@ -2626,7 +2645,7 @@ export class PlanEditor {
     b.addEventListener('mouseenter', () => { b.style.transform = 'translateY(-2px)'; });
     b.addEventListener('mouseleave', () => { b.style.transform = ''; });
     const round = el('div', 'flex-shrink:0;display:flex;align-items:center;justify-content:center;width:58px;height:58px;border-radius:16px;background:rgba(255,255,255,0.18);');
-    round.append(icon('camera', 30));
+    round.append(icon('wand', 30));
     const text = el('div', 'flex:1;min-width:0;');
     text.append(el('div', 'font-size:18px;font-weight:800;', t('magicTile')), el('div', 'font-size:13.5px;opacity:0.92;margin-top:2px;', t('magicTileSub')));
     b.append(round, text, icon('chevron', 22));
@@ -2898,7 +2917,7 @@ export class PlanEditor {
       const col = el('div', 'display:flex;flex-direction:column;gap:6px;margin-bottom:14px;');
       const wide = (b: HTMLButtonElement) => { b.style.justifyContent = 'center'; col.append(b); return b; };
       if (this.plan.walls.length) wide(this.pill(t('magicEdit'), () => this.openMagic('change'), true, 'wand')).dataset.magicEdit = '';
-      wide(this.pill(t('magicTile'), () => this.openMagic(), !this.plan.walls.length, 'camera')).dataset.magicOpen = '';
+      wide(this.pill(t(this.plan.walls.length ? 'magicAgain' : 'magicCreate'), () => this.openMagic(), !this.plan.walls.length, 'home')).dataset.magicOpen = '';
       if (this.plan.walls.length) wide(this.pill(t('planReplay'), () => this.opts.house?.replay(), false, 'play'));
       this.bubble.append(col);
     }

@@ -1846,7 +1846,7 @@ export class Ha3dFloorplan extends HTMLElement {
       row.append(b);
     };
     if (this._canImport()) {
-      btn('pencil', t('planDraw'), () => this.openPlanEditor(), true);
+      btn('wand', t('magicCreate'), () => { this.openPlanEditor(); this._planEditor?.openMagic(); }, true);
       btn('plus', t('importButton'), () => pickFiles((files) => this._importModel(files)));
     }
     btn('help', t('uiHelp'), () => { banner.remove(); this._startViewTour(); });
