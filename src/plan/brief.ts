@@ -46,6 +46,8 @@ export interface BriefOptions {
   guides?: Guides;
   /** Ajouter portes et fenêtres quand la description n'en dit rien (oui par défaut). */
   complete?: boolean;
+  /** Mètres par unité, quand la personne a donné une mesure elle-même. */
+  unit?: number;
 }
 
 export interface BriefReport {
@@ -574,8 +576,9 @@ const DAYLIGHT = new Set<RoomType | undefined>(['living', 'kitchen', 'dining', '
  * Des portes pour que chaque pièce soit accessible, une entrée, et des
  * fenêtres : ce qu'une description ne dit pas toujours (« un salon de 5 par 4
  * avec la cuisine à droite »), mais sans quoi la maison ne ressemble à rien.
+ * `only` : ces pièces seulement, les autres sont telles que la personne les a.
  */
-export function completeOpenings(plan: PlanDoc, want: { doors: boolean; windows: boolean; entry: boolean }, blocked: Pt[][] = []): number {
+export function completeOpenings(plan: PlanDoc, want: { doors: boolean; windows: boolean; entry: boolean; only?: Set<string> }, blocked: Pt[][] = []): number {
   const placer = new OpeningPlacer(plan);
   const byId = new Map(plan.walls.map((w) => [w.id, w]));
   let added = 0;
@@ -638,13 +641,17 @@ export function completeOpenings(plan: PlanDoc, want: { doors: boolean; windows:
       const hub = (id: string) => { const i = HUB.indexOf(placer.typeOf(id)!); return i < 0 ? 20 : i; };
       const start = [...plan.rooms].sort((a, b) => hub(a.id) - hub(b.id) || placer.areaOf(b.id) - placer.areaOf(a.id))[0];
       if (!start) break;
-      const reached = new Set([start.id]);
+      // Un garage ou un cellier qui a sa porte dehors n'a pas besoin d'une autre dedans.
+      const apart = plan.rooms.filter((r) => ['garage', 'storage', 'laundry'].includes(placer.typeOf(r.id) ?? '')
+        && plan.openings.some((o) => o.kind !== 'window' && link(o).includes(r.id) && placer.outer(byId.get(o.wall)!)));
+      const reached = new Set([start.id, ...apart.map((r) => r.id)]);
       for (const id of reached) for (const n of linked.get(id) ?? []) reached.add(n);
       const doors = plan.walls.flatMap((w) => {
         if (isBoundary(plan, w)) return [];
         const s = placer.sidesOf(w);
         if (!s.front || !s.back || reached.has(s.front) === reached.has(s.back)) return [];
         const from = reached.has(s.front) ? s.front : s.back, to = from === s.front ? s.back : s.front;
+        if (want.only && !want.only.has(to)) return [];
         // Une terrasse a sa baie vitrée, pas une porte de chambre.
         const L = wallLength(plan, w);
         return L < 1 ? [] : [{ w, to, cost: hub(from) + (placer.typeOf(to) === 'terrace' ? 3 : 0) - Math.min(L, 3) * 0.2 }];
@@ -663,7 +670,7 @@ export function completeOpenings(plan: PlanDoc, want: { doors: boolean; windows:
   if (want.windows) {
     for (const r of plan.rooms) {
       const type = placer.typeOf(r.id);
-      if (!DAYLIGHT.has(type)) continue;
+      if (!DAYLIGHT.has(type) || (want.only && !want.only.has(r.id))) continue;
       const walls = plan.walls.filter((w) => {
         const s = placer.sidesOf(w);
         return !isBoundary(plan, w) && (s.front === r.id || s.back === r.id) && placer.outer(w) && wallLength(plan, w) > 1;
@@ -813,7 +820,11 @@ function buildFloor(floor: BriefFloor, old: PlanDoc | undefined, exact: boolean,
   let added = 0;
   if (complete) {
     const doors = wishes.some((o) => o.kind !== 'window'), windows = wishes.some((o) => o.kind === 'window' || o.kind === 'slider');
-    added = completeOpenings(doc, { doors: !doors, entry: !doors && (floor.level ?? 0) === 0, windows: !windows && (floor.level ?? 0) >= 0 }, [
+    const ground = (floor.level ?? 0) === 0, lit = (floor.level ?? 0) >= 0;
+    // Une maison modifiée garde ses choix : seules ses pièces neuves se complètent.
+    const known = old && doors && new Set(old.rooms.map((r) => normalizeName(r.name)));
+    const only = known ? new Set(doc.rooms.filter((r) => !known.has(normalizeName(r.name))).map((r) => r.id)) : undefined;
+    added = completeOpenings(doc, { doors: true, entry: ground && !only, windows: lit && (!windows || !!only), only }, [
       ...stairs.map((q) => wellCorners(q, stairRise(doc))), ...(below?.stairs ?? []).map((q) => wellCorners(q, stairRise(below!))),
     ]);
   }
@@ -916,7 +927,7 @@ export function planFromBrief(input: HomeBrief | string | Record<string, unknown
       items: f.items.map((l) => ({ ...l, ...(l.at ? { at: stretch(l.at) } : {}) })),
     })),
   };
-  const { unit, how, spread } = measureScale(flat);
+  const { unit, how, spread } = opts.unit ? { unit: opts.unit, how: 'measured' as const, spread: 0 } : measureScale(flat);
   const oldViews = base ? floorViews(base) : [];
   const levels = stackLevels(flat.floors);
   const exact = how === 'given';
@@ -1036,7 +1047,8 @@ export function livingArea(doc: PlanDoc): number {
 /**
  * Les meubles d'un plan modifié suivent leur pièce : si elle a glissé, ils
  * glissent avec ; si elle a rétréci, ceux qui tombent dehors sont ramenés
- * contre le mur qu'ils touchaient.
+ * contre le mur qu'ils touchaient ; si elle a disparu, ils partent avec elle
+ * (sauf une lampe reliée à Home Assistant, qu'on ne perd jamais en silence).
  */
 function keepItems(old: PlanDoc, doc: PlanDoc): PlanItem[] {
   const shape = (p: PlanDoc, all: Face[], id: string) => {
@@ -1044,12 +1056,12 @@ function keepItems(old: PlanDoc, doc: PlanDoc): PlanItem[] {
     return r && all.filter((f) => pointInPolygon(r.seed, f.poly)).sort((a, b) => a.area - b.area)[0]?.poly;
   };
   const was = faces(old), now = faces(doc);
-  return (old.items ?? []).map((it) => {
+  return (old.items ?? []).flatMap((it) => {
     const from = old.rooms.map((r) => ({ r, poly: shape(old, was, r.id) })).filter((x) => x.poly && pointInPolygon(it, x.poly))
       .sort((a, b) => polygonArea(a.poly!) - polygonArea(b.poly!))[0];
     const to = from && doc.rooms.find((r) => normalizeName(r.name) === normalizeName(from.r.name));
     const poly = to && shape(doc, now, to.id);
-    if (!from?.poly || !poly) return it;
+    if (!from?.poly || !poly) return from && !it.entity && !now.some((f) => pointInPolygon(it, f.poly)) ? [] : [it];
     const a = bounds(from.poly), b = bounds(poly);
     const along = (v: number, a0: number, a1: number, b0: number, b1: number) => {
       // Près d'un bord, on garde la distance à ce bord ; au milieu, on suit la proportion.
@@ -1059,7 +1071,7 @@ function keepItems(old: PlanDoc, doc: PlanDoc): PlanItem[] {
       return b0 + (l / w) * (b1 - b0);
     };
     const x = along(it.x, a.x0, a.x1, b.x0, b.x1), y = along(it.y, a.y0, a.y1, b.y0, b.y1);
-    return Math.abs(x - it.x) < 0.005 && Math.abs(y - it.y) < 0.005 ? it : { ...it, x: round3(x), y: round3(y) };
+    return [Math.abs(x - it.x) < 0.005 && Math.abs(y - it.y) < 0.005 ? it : { ...it, x: round3(x), y: round3(y) }];
   });
 }
 

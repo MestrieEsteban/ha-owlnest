@@ -271,3 +271,62 @@ test('les murs vus sur l’image corrigent l’IA', () => {
   near(areaOf(plan, 'Salon') / areaOf(plan, 'Chambre'), 1, 0.01);
   near(report.unit, 0.01);
 });
+
+/** Les pièces qu'on peut atteindre à pied, depuis la première. */
+function reachable(plan) {
+  const next = new Map(plan.rooms.map((r) => [r.id, []]));
+  const link = (w) => { const s = roomsBeside(plan, w); if (s.front && s.back) { next.get(s.front).push(s.back); next.get(s.back).push(s.front); } };
+  for (const o of plan.openings) if (o.kind !== 'window') link(plan.walls.find((w) => w.id === o.wall));
+  for (const w of plan.walls) if (isBoundary(plan, w)) link(w);
+  const seen = new Set([plan.rooms[0].id]);
+  for (const id of seen) next.get(id).forEach((n) => seen.add(n));
+  return seen;
+}
+
+test('une description qui oublie des portes : chaque pièce reste accessible', () => {
+  const rooms = [
+    { name: 'Séjour', box: [0, 0, 6, 5] }, { name: 'Entrée', box: [6, 0, 9, 5] }, { name: 'WC', box: [0, 5, 1.4, 8] },
+    { name: 'Bureau', box: [1.4, 5, 6, 8] }, { name: 'Garage', box: [6, 5, 9, 11] },
+  ];
+  const openings = [{ type: 'door', at: [9, 2.5], between: ['Entrée', 'outside'], entry: true }, { type: 'passage', at: [6, 2.5], between: ['Séjour', 'Entrée'] }];
+  const { plan, report } = planFromBrief({ rooms, openings });
+  healthy(plan);
+  assert.equal(reachable(plan).size, 5);
+  assert.equal(plan.openings.filter((o) => o.kind === 'door' || o.kind === 'passage').length, openings.length + 3);
+  assert.ok(report.added > 3, 'des fenêtres aussi : la description n’en donnait aucune');
+  assert.equal(plan.openings.filter((o) => o.kind === 'door' && linked(plan, o).includes('dehors')).length, 1, 'une seule entrée');
+  // Un garage qui a déjà sa porte dehors n'en reçoit pas une dans la maison.
+  const { plan: own } = planFromBrief({ rooms, openings: [...openings, { type: 'door', at: [7.5, 11], between: ['Garage', 'outside'], width_m: 2.4 }] });
+  assert.ok(!own.openings.some((o) => { const l = linked(own, o); return l.includes('Garage') && !l.includes('dehors'); }));
+});
+
+test('une pièce ajoutée d’une phrase reçoit porte et fenêtre, le reste ne bouge pas', () => {
+  const plan = templatePlan('t2'), asked = briefFromPlan(plan);
+  const before = plan.openings.length;
+  asked.floors[0].rooms.push({ name: 'Bureau', type: 'office', box: [0, -3.5, 5.5, 0] });
+  const { plan: next } = planFromBrief(asked, { base: plan });
+  healthy(next);
+  assert.equal(next.rooms.length, plan.rooms.length + 1);
+  assert.equal(reachable(next).size, next.rooms.length);
+  const own = next.openings.filter((o) => linked(next, o).includes('Bureau'));
+  assert.ok(own.some((o) => o.kind === 'window' || o.kind === 'slider'));
+  assert.ok(next.openings.length - before <= 3, `${next.openings.length - before} ouvertures de plus`);
+});
+
+test('une pièce retirée emporte ses meubles, pas une lampe reliée', () => {
+  const plan = templatePlan('t2'), room = plan.rooms.find((r) => roomTypeOf(r.name) === 'toilet');
+  const at = { x: room.seed.x, y: room.seed.y, rotation: 0 };
+  plan.items = [{ id: 'wc', model: 'q_Bathroom_Toilet', ...at }, { id: 'lampe', model: 'q_Light_Ceiling3', ...at, entity: 'light.wc' }, { id: 'lit', model: 'bedDouble', x: 1.3, y: 6.8, rotation: 0 }];
+  const asked = briefFromPlan(plan);
+  asked.floors[0].rooms = asked.floors[0].rooms.filter((r) => r.name !== room.name);
+  assert.deepEqual(planFromBrief(asked, { base: plan }).plan.items.map((i) => i.id), ['lampe', 'lit']);
+});
+
+test('une mesure donnée par la personne fixe l’échelle', () => {
+  const rooms = [{ name: 'Salon', box: [100, 100, 600, 500] }, { name: 'Chambre', box: [600, 100, 900, 500] }];
+  const { report } = planFromBrief({ units: 'image', rooms });
+  assert.equal(report.scale, 'guessed');
+  const { plan, report: known } = planFromBrief({ units: 'image', rooms }, { unit: 0.012 });
+  assert.equal(known.scale, 'measured');
+  near(areaOf(plan, 'Salon'), 6 * 4.8, 0.05);
+});
