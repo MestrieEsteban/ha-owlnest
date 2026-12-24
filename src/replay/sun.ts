@@ -12,6 +12,8 @@ export interface SunPlace {
   elevation: number;
   /** Direction, en degrés depuis le nord, vers l'est. */
   azimuth: number;
+  /** L'instant, pour savoir s'il restait de la neige. */
+  at?: number;
 }
 
 /** `at` : un instant, en millisecondes (Date.now()). */

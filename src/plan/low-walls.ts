@@ -146,6 +146,9 @@ export class LowWalls {
     this.texture.needsUpdate = true;
   }
 
+  /** Pour ce qui est posé sur les murs sans en faire partie (neige, guirlandes) : de quoi les suivre dans un autre shader. */
+  get uniforms() { return { owlnestLowTex: { value: this.texture }, owlnestCut: this.cut, owlnestGhost: this.ghostMode }; }
+
   get view(): WallView { return this.viewName; }
   /** Une vue où des murs peuvent descendre (tout sauf « debout »). */
   get enabled(): boolean { return this.viewName !== 'up'; }

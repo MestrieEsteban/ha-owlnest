@@ -77,6 +77,10 @@ import { LEVEL_INK, noticesOf, shown, type Notice } from './glance/glance';
 import { GlancePanel } from './glance/panel';
 import { Idle, type IdleFacts } from './idle/idle';
 import { Moods } from './moods/moods';
+import { COVER_DAYS, readSky } from './season/cover';
+import { driftMaterial, driftsOf } from './season/drifts';
+import { poolMaterial, windowPools } from './season/window-light';
+import { askHistory } from './replay/past';
 import { abilities, type Lamp as MoodLamp, type MoodId } from './moods/recipes';
 import { planOf } from './talk/act';
 import { sunAt } from './replay/sun';
@@ -778,7 +782,58 @@ export class Ha3dFloorplan extends HTMLElement {
   private _updateSky() {
     if (this._fair) return;
     if (this._sim?.isActive) this._sim.applySimulation();
-    else if (this._hass) this._env?.updateFromHass(this._hass, this._replay?.sun);
+    else if (this._hass) {
+      this._recallSky(this._hass);
+      this._env?.updateFromHass(this._hass, this._replay?.sun);
+    }
+  }
+
+  /** L'entité météo dont on a déjà demandé les derniers jours. */
+  private _skyAsked = '';
+
+  /** La neige tombée hier tient peut-être encore : on le demande une fois à l'historique. */
+  private _recallSky(hass: Hass) {
+    const id = this._effectiveConfig?.weather_entity ?? '';
+    if (!id || id === this._skyAsked || !hass.states[id] || this._isDemo) return;
+    this._skyAsked = id;
+    const now = Date.now();
+    askHistory(hass, [id], now - COVER_DAYS * 86400e3, now).then((raw) => {
+      this._env?.knowPast(readSky(raw?.[id], hass.states[id]?.attributes?.temperature_unit));
+      if (!this._replay && !this._moods) this._updateSky();
+    }).catch(() => { /* Pas d'historique : le temps du moment suffit. */ });
+  }
+
+  // ── La neige posée sur la maison (voir season/drifts.ts) ────────────────
+
+  private _drifts: THREE.Mesh[] = [];
+  private _driftMat: THREE.MeshStandardMaterial | null = null;
+  /** 1 : le toit en pente est posé, la neige est sur lui, plus en haut des murs. */
+  private readonly _roofed = { value: 0 };
+
+  /** Seulement quand il y en a, et pas pendant qu'on dessine la maison. */
+  private _syncDrifts() {
+    for (const m of this._drifts) { m.removeFromParent(); m.geometry.dispose(); }
+    this._drifts = [];
+    const root = this._modelRoot, plan = this._plan, look = this._env?.outdoor;
+    if (!root || !plan || !hasWalls(plan) || !look || !(look.snow.value > 0) || this._planEditor) return;
+    const roof = root.getObjectByName(ROOF_NAME), geos = driftsOf(plan, this._floorIndex(), !!roof);
+    this._driftMat ??= driftMaterial(look, { ...this._lowWalls.uniforms, owlRoofed: this._roofed });
+    const lay = (geo: THREE.BufferGeometry | null, on: THREE.Object3D | null | undefined) => {
+      if (!geo || !on) return;
+      const m = new THREE.Mesh(geo, this._driftMat!);
+      m.name = 'owlnest_snow';
+      m.receiveShadow = true;
+      m.userData.owlnestLive = m.userData.owlnestHelper = true;
+      m.raycast = () => {};
+      m.layers.mask = on.layers.mask;
+      on.add(m);
+      m.updateMatrixWorld(true);
+      this._drifts.push(m);
+    };
+    lay(geos.walls, this._activeGroup ?? root);
+    lay(geos.rest, root);
+    lay(geos.roof, roof);
+    this._requestRender();
   }
 
   // ── Explorer : regarder sa maison autrement ─────────────────────────────
@@ -1887,6 +1942,7 @@ export class Ha3dFloorplan extends HTMLElement {
         stopPreview();
         this._planEditor = null;
         this._updateRoofVisibility();
+        this._syncDrifts();
         this._framedBox = null;
         this._viewShift = 0;
         this._viewLift = 0;
@@ -3493,6 +3549,7 @@ export class Ha3dFloorplan extends HTMLElement {
         (this._activeGroup ?? root).add(roof);
       }
     }
+    this._syncDrifts();
     this._updateRoofVisibility();
   }
 
@@ -3503,8 +3560,10 @@ export class Ha3dFloorplan extends HTMLElement {
 
   private _updateRoofVisibility() {
     const roof = this._modelRoot?.getObjectByName(ROOF_NAME);
+    this._roofed.value = 0;
     if (!roof) return;
     const show = this._lowWalls.view === 'up' && !this._editMode && !this._planEditor;
+    this._roofed.value = show ? 1 : 0;
     if (roof.visible === show) return;
     roof.visible = show;
     // Caché, il ne doit pas non plus arrêter les clics : le lancer de rayon de
@@ -3721,6 +3780,7 @@ export class Ha3dFloorplan extends HTMLElement {
     const key = `${root.uuid}|${root.children.length}|${night}|${[...lit].sort().join(',')}`;
     if (key === this._glowKey) return;
     this._glowKey = key;
+    const street = new Set<string>();
     root.traverse((o) => {
       if (!o.name.startsWith('plan_opening_')) return;
       let floor = 0;
@@ -3732,11 +3792,29 @@ export class Ha3dFloorplan extends HTMLElement {
       o.traverse((m) => {
         const mesh = m as THREE.Mesh;
         if (!mesh.isMesh || !mesh.name.endsWith('_pane')) return;
+        if (on && !floor) street.add(o.name.slice('plan_opening_'.length));
         if (!mesh.userData.owlnestGlass) mesh.userData.owlnestGlass = mesh.material;
         mesh.material = on ? litGlass() : mesh.userData.owlnestGlass;
       });
     });
+    this._layWindowLight(root, plan, street);
     this._requestRender();
+  }
+
+  private _windowLight: THREE.Mesh | null = null;
+
+  /** La lumière des fenêtres du rez-de-chaussée, posée sur le jardin. */
+  private _layWindowLight(root: THREE.Object3D, plan: PlanDoc, lit: Set<string>) {
+    const geo = lit.size && this._env?.hasGround ? windowPools(floorDoc(plan, 0), lit) : null;
+    this._windowLight?.removeFromParent();
+    this._windowLight?.geometry.dispose();
+    if (!geo) { this._windowLight = null; return; }
+    const m = new THREE.Mesh(geo, this._windowLight?.material ?? poolMaterial(this._env!.outdoor));
+    m.name = 'owlnest_window_light';
+    m.userData.owlnestLive = m.userData.owlnestHelper = true;
+    m.raycast = () => {};
+    root.add(m);
+    this._windowLight = m;
   }
 
   /** Les pièces de l'étage montré, recalculées seulement quand son plan change. */
@@ -5544,6 +5622,7 @@ export class Ha3dFloorplan extends HTMLElement {
       () => this._requestRender(),
     );
 
+    this._env.onSnow = () => this._syncDrifts();
     this._env.onSunMoved = () => { this._shadows.sunMoved(); this._dirty = true; this._updateWindowGlow(); };
 
     // Set initial sky position

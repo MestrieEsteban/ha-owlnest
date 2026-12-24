@@ -28,9 +28,9 @@ export const ROOF_NAME = 'plan_roof';
 /** Les couvertures proposées : tuile, ardoise, zinc. */
 export const ROOF_COLORS = { tile: '#8f4a36', slate: '#4a5059', zinc: '#8e979e' } as const;
 /** Pente du toit : 35°. */
-const ROOF_SLOPE = Math.tan((35 * Math.PI) / 180);
+export const ROOF_SLOPE = Math.tan((35 * Math.PI) / 180);
 /** Débord du toit au-delà des façades. */
-const ROOF_EAVE = 0.3;
+export const ROOF_EAVE = 0.3;
 
 /**
  * Le toit en pente d'un niveau, posé sur ses murs (repère du niveau). Il
@@ -142,7 +142,7 @@ function slabMesh(name: string, geos: THREE.BufferGeometry[], mat: THREE.Materia
 }
 
 /** L'emprise d'un niveau au sol : ses pièces et ses murs. */
-function footprintOf(doc: PlanDoc): Pt[][] {
+export function footprintOf(doc: PlanDoc): Pt[][] {
   const polys = faces(doc).map((f) => f.poly);
   const feet = wallFootprints(doc);
   for (const w of doc.walls) {
@@ -153,10 +153,10 @@ function footprintOf(doc: PlanDoc): Pt[][] {
 }
 
 /** Les pièces couvertes d'un niveau : une terrasse, un balcon restent à ciel ouvert. */
-const covered = (doc: PlanDoc): Pt[][] => faces(doc).filter((f) => enclosed(doc, f.nodes)).map((f) => f.poly);
+export const covered = (doc: PlanDoc): Pt[][] => faces(doc).filter((f) => enclosed(doc, f.nodes)).map((f) => f.poly);
 
 /** Combien de côtés d'un mur donnent sur une pièce couverte : 1 pour une façade, 0 pour un garde-corps de terrasse. */
-function indoorSides(doc: PlanDoc, rooms: Pt[][], w: PlanDoc['walls'][number]): number {
+export function indoorSides(doc: PlanDoc, rooms: Pt[][], w: PlanDoc['walls'][number]): number {
   const [a, b] = wallEnds(doc, w);
   const dir = norm(sub(b, a)), n = perp(dir);
   const off = thicknessOf(doc, w) / 2 + 0.05;
@@ -165,16 +165,15 @@ function indoorSides(doc: PlanDoc, rooms: Pt[][], w: PlanDoc['walls'][number]): 
   return Number(inside(add(mid, mul(n, off)))) + Number(inside(sub(mid, mul(n, off))));
 }
 
-/**
- * Le muret autour d'un toit plat : sur les murs de façade du niveau, là où
- * l'étage du dessus ne se pose pas (`above` : son emprise). Sans lui, un toit
- * plat ressemble à une boîte coupée.
- */
-function parapets(doc: PlanDoc, above: Pt[][], y0: number, color: string, kind: PlanDoc['facade']): THREE.Mesh[] {
+/** Un tronçon de façade que l'étage du dessus ne couvre pas, le long de son mur. */
+export interface OpenRun { wall: PlanDoc['walls'][number]; foot: Pt[]; from: number; to: number; length: number }
+
+/** Les tronçons des façades d'un niveau hors de l'étage du dessus (`above` : son emprise). */
+export function openRuns(doc: PlanDoc, above: Pt[][]): OpenRun[] {
   const rooms = covered(doc);
   const under = (p: Pt) => above.some((r) => pointInPolygon(p, r));
   const feet = wallFootprints(doc);
-  const out: THREE.Mesh[] = [];
+  const out: OpenRun[] = [];
   const STEP = 0.1;
   for (const w of doc.walls) {
     const foot = feet.get(w.id);
@@ -184,22 +183,30 @@ function parapets(doc: PlanDoc, above: Pt[][], y0: number, color: string, kind: 
     if (L < 1e-3) continue;
     const dir = norm(sub(b, a));
     if (indoorSides(doc, rooms, w) !== 1) continue;
-    // Les tronçons hors de l'étage du dessus, le long du mur.
     const steps = Math.max(1, Math.ceil(L / STEP));
     let start: number | null = null;
     for (let i = 0; i <= steps; i++) {
       const u = (i / steps) * L;
       const free = i < steps && !under(add(a, mul(dir, Math.min(u + L / steps / 2, L))));
       if (free && start === null) start = u;
-      if (!free && start !== null) {
-        // Aux bouts du mur, le tronçon garde ses coins (onglets des angles).
-        const piece = clipAlong(foot, a, dir, start <= 0 ? -1e3 : start, u >= L ? 1e3 : u);
-        if (piece.length >= 3) out.push(facadePiece(piece, y0, y0 + PARAPET, color, kind));
-        start = null;
-      }
+      if (!free && start !== null) { out.push({ wall: w, foot, from: start, to: u, length: L }); start = null; }
     }
   }
   return out;
+}
+
+/**
+ * Le muret autour d'un toit plat : sur les murs de façade du niveau, là où
+ * l'étage du dessus ne se pose pas. Sans lui, un toit plat ressemble à une
+ * boîte coupée.
+ */
+function parapets(doc: PlanDoc, above: Pt[][], y0: number, color: string, kind: PlanDoc['facade']): THREE.Mesh[] {
+  return openRuns(doc, above).flatMap((r) => {
+    const [a, b] = wallEnds(doc, r.wall);
+    // Aux bouts du mur, le tronçon garde ses coins (onglets des angles).
+    const piece = clipAlong(r.foot, a, norm(sub(b, a)), r.from <= 0 ? -1e3 : r.from, r.to >= r.length ? 1e3 : r.to);
+    return piece.length >= 3 ? [facadePiece(piece, y0, y0 + PARAPET, color, kind)] : [];
+  });
 }
 
 /**

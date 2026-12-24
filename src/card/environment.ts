@@ -4,14 +4,16 @@ import type { CardConfig, Hass, SunMode, GroundStyle } from '../types';
 import { qualityFromConfig } from '../quality';
 import { modelScale } from '../scale';
 import { buildGarden } from './garden';
+import { COVER_DAYS, coverOf, readSky, settled, type Cover, type Sky as SkyNote } from '../season/cover';
+import { OutdoorLook } from '../season/look';
 import { SkyDome, SkyClouds, skyHorizon, skyUnder, skyPhase, skyLook } from './sky-paint';
 
-/** Sol infini, en multiples de la plus grande dimension de la maison : plein jusqu'ici, puis il s'efface jusque-là. */
 /** Sans choix : une pelouse qui se fond dans l'horizon, plutôt qu'un carré dont on finit par voir le bord. */
 export function groundStyleOf(r: { ground_style?: GroundStyle; ground_scale?: number } | undefined): GroundStyle {
   return r?.ground_style ?? (r?.ground_scale !== undefined && r.ground_scale !== 1 ? 'square' : 'infinite');
 }
 
+/** Sol infini, en multiples de la plus grande dimension de la maison : plein jusqu'ici, puis il s'efface jusque-là. */
 const INFINITE_SOLID = 8;
 const INFINITE_EDGE = 15;
 
@@ -193,11 +195,11 @@ export class EnvironmentController {
   set weatherType(v: WeatherEffect) { this._weatherType = v; }
   /** True when stepParticles must be called even without visible particles (e.g. lightning-only) */
   get needsStep() {
-    return !!this._weatherParticles || this._lightningTimer > 0 || this._lightningFlash > 0;
+    return !!this._weatherParticles || this._lightningTimer > 0 || this._lightningFlash > 0 || this._coverMoves;
   }
 
   /** `place` : un soleil calculé, à la place de l'entité (quand on revoit une journée). */
-  updateFromHass(hass: Hass, place?: { elevation: number; azimuth: number }) {
+  updateFromHass(hass: Hass, place?: { elevation: number; azimuth: number; at?: number }) {
     const cfg = this.getConfig();
 
     const sunState = cfg?.sun_entity ? hass.states[cfg.sun_entity] : undefined;
@@ -218,7 +220,10 @@ export class EnvironmentController {
 
     if (cfg?.weather_entity) {
       const weatherState = hass.states[cfg.weather_entity];
-      if (weatherState) this.applyWeather(weatherState.state);
+      if (weatherState) {
+        if (!place) this._note(weatherState.state, weatherState.attributes);
+        this.applyWeather(weatherState.state, this._past.length ? coverOf(this._past, place?.at ?? Date.now()) : settled(weatherState.state), !!place);
+      }
     }
   }
 
@@ -245,6 +250,7 @@ export class EnvironmentController {
     const t = Math.max(0, Math.min(1, (elevation + 10) / 30));
     const isNight = elevation < -2;
     this._night = isNight;
+    this.outdoor.shine.value = THREE.MathUtils.lerp(1.05, 2.3, t);
 
     // ── Hemisphere (ambient) light ──────────────────────────────────────
     // The cycle computes a 0..1 factor, then multiplied by user intensity.
@@ -330,7 +336,7 @@ export class EnvironmentController {
     const sun = this.sunLight, hemi = this.hemiLight;
     const pos = sun.position.clone(), sunColor = sun.color.clone(), sky = hemi.color.clone(), ground = hemi.groundColor.clone();
     const base = this._baseHemiColor?.clone() ?? null, cycle = this._cycle, night = this._night;
-    const last = this._lastSky, weather = this._weatherState;
+    const last = this._lastSky, weather = this._weatherState, cover = this._coverGoal;
     return () => {
       this.removeWeatherParticles();
       sun.position.copy(pos);
@@ -344,13 +350,15 @@ export class EnvironmentController {
       this._weatherState = '';
       this.setSkyPos(...last);
       this._applyAtmosphere('none');
-      if (weather) this.applyWeather(weather);
+      if (weather) this.applyWeather(weather, cover, true); else this._aimCover(cover, true);
       this.onSunMoved?.();
       this.requestRender();
     };
   }
 
-  applyWeather(weatherState: string) {
+  /** `cover` : la neige et l'eau au sol ; à défaut, ce que ce temps-là donne une fois installé. */
+  applyWeather(weatherState: string, cover: Cover = settled(weatherState), now = false) {
+    this._aimCover(cover, now);
     const wanted: WeatherEffect = HA_WEATHER_MAP[weatherState] ?? 'none';
     // Le ciel peint suit l'état exact (« sunny » et « partlycloudy » ont le même effet, pas le même ciel).
     const skyChanged = weatherState !== this._weatherState;
@@ -461,6 +469,53 @@ export class EnvironmentController {
     if (fog && this._skyFog) fog.color.copy(this._skyFog);
   }
 
+  // ── Neige au sol, sol mouillé (voir season/) ──────────────────────────────
+
+  readonly outdoor = new OutdoorLook();
+  /** Il y a de la neige à poser sur la maison, ou il n'y en a plus. */
+  onSnow?: () => void;
+  /** Le temps des derniers jours ; vide : on s'en tient à celui du moment. */
+  private _past: SkyNote[] = [];
+  private _cover: Cover = { snow: 0, wet: 0 };
+  private _coverGoal: Cover = this._cover;
+  /** La première fois, elle est déjà en place : on ne la regarde pas tomber. */
+  private _coverSet = false;
+
+  /** Ce que Home Assistant a gardé de la météo : la neige tombée hier tient peut-être encore. */
+  knowPast(past: SkyNote[]) {
+    this._past = past;
+    if (past.length) this._coverSet = false;
+  }
+
+  private _note(state: string, attributes: Record<string, unknown>) {
+    const last = this._past[this._past.length - 1], [now] = readSky([{ state, last_changed: Date.now() / 1000, attributes }], attributes?.temperature_unit);
+    if (!last || !now || (last.state === now.state && last.temp === now.temp)) return;
+    this._past = [...this._past.filter((s) => s.t > now.t - COVER_DAYS * 86400e3), now];
+  }
+
+  private get _coverMoves() { return this._cover.snow !== this._coverGoal.snow || this._cover.wet !== this._coverGoal.wet; }
+
+  private _aimCover(goal: Cover, now: boolean) {
+    this._coverGoal = goal;
+    if (now || !this._coverSet) this._layCover(goal);
+    this._coverSet = true;
+    if (this._coverMoves) this.requestRender();
+  }
+
+  private _stepCover(dt: number) {
+    const go = (v: number, to: number, step: number) => (Math.abs(to - v) <= step ? to : v + Math.sign(to - v) * step);
+    this._layCover({ snow: go(this._cover.snow, this._coverGoal.snow, dt * 0.16), wet: go(this._cover.wet, this._coverGoal.wet, dt * 0.35) });
+  }
+
+  private _layCover(c: Cover) {
+    const had = this.outdoor.snow.value > 0;
+    this._cover = c;
+    this.outdoor.snow.value = c.snow;
+    this.outdoor.wet.value = c.wet;
+    if (had !== c.snow > 0) this.onSnow?.();
+    this.requestRender();
+  }
+
   // ── Particle creation dispatch ─────────────────────────────────────────────
 
   /** Nombre de particules ajusté au profil qualité (jamais moins d'une). */
@@ -482,7 +537,7 @@ export class EnvironmentController {
       case 'rain-heavy':    this._createRain(this._n(1400), 7.0, 3.0, 0x8ab0d0, 0.65);  break;
       case 'rain-storm':    this._createRain(this._n(1400), 7.0, 3.0, 0x7098b8, 0.7);   break;
       case 'snow': {
-        const m = this._createSnow(this._n(500));
+        const m = this._createSnow(this._n(900), 0xf4f8ff, 0.17, 0.95);
         this._weatherParticles = m;
         this.scene.add(m);
         break;
@@ -581,6 +636,12 @@ export class EnvironmentController {
       color: colorHex, size: size * k, transparent: true, opacity,
       depthWrite: false, sizeAttenuation: true,
     });
+    // Des flocons ronds et doux, tous de tailles différentes : un point carré se voyait comme un défaut d'image.
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace('gl_PointSize = size;', 'gl_PointSize = size * (0.55 + 0.9 * fract(sin(float(gl_VertexID) * 12.9898) * 43758.5453));');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= smoothstep(0.5, 0.12, length(gl_PointCoord - 0.5));');
+    };
+    mat.customProgramCacheKey = () => 'owlnest-flakes';
     const mesh = new THREE.Points(geo, mat);
     mesh.userData = { particleType: 'snow', spreadX, spreadZ, cx, cz, yTop, yBot,
                       modelMinX: meta.modelMinX, modelMaxX: meta.modelMaxX,
@@ -711,6 +772,7 @@ export class EnvironmentController {
 
   stepParticles(dt: number) {
     this._weatherTime += dt;
+    if (this._coverMoves) this._stepCover(dt);
 
     // Lightning flash decay
     if (this._lightningFlash > 0) {
@@ -896,6 +958,9 @@ export class EnvironmentController {
       const fogHex = elevation > 20 ? 0x9fc8e8 : 0xb8a898;
       if (this.scene.fog) (this.scene.fog as THREE.FogExp2).color.setHex(fogHex);
     }
+    // Les flaques reflètent l'horizon.
+    if (this._skyFog) this.outdoor.sky.value.copy(this._skyFog);
+    else if (this.scene.fog) this.outdoor.sky.value.copy((this.scene.fog as THREE.FogExp2).color);
   }
 
   // ── Light occlusion (invisible shadow-casting roof) ──────────────────────
@@ -973,6 +1038,7 @@ export class EnvironmentController {
   private _plantGarden(box: THREE.Box3, groundY: number, reach: number, config: CardConfig) {
     const garden = buildGarden(box, groundY, reach, config?.rendering?.garden ?? 'none');
     if (!garden) return;
+    garden.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) this.outdoor.dress(m.material as THREE.Material); });
     this.scene.add(garden);
     this._garden = garden;
   }
@@ -1010,6 +1076,7 @@ export class EnvironmentController {
     if (style === 'none') return;
 
     const maxDim = Math.max(size.x, size.z);
+    this.outdoor.unit.value = maxDim > 100 ? 100 : 1;
     const group = new THREE.Group();
     group.name = '__owlnest_ground';
 
@@ -1060,11 +1127,11 @@ export class EnvironmentController {
 
       // ─ Presentation disc (user-colored top surface)
       const discGeo = new THREE.CylinderGeometry(radius * 0.94, radius * 0.94, gap, 64);
-      const discMat = new THREE.MeshStandardMaterial({
+      const discMat = this.outdoor.dress(new THREE.MeshStandardMaterial({
         color: groundHex,
         roughness: 0.6,
         metalness: 0.08,
-      });
+      }));
       const disc = new THREE.Mesh(discGeo, discMat);
       disc.position.y = groundY + gap;
       disc.receiveShadow = true;
@@ -1140,10 +1207,12 @@ export class EnvironmentController {
       fade.vertexColors = true;
       fade.transparent = true;
       fade.depthWrite = false;
+      this.outdoor.dress(fade);
       const edge = new THREE.Mesh(ring, fade);
       edge.receiveShadow = false;
       mesh.add(edge);
     }
+    this.outdoor.dress(mat);
     this.scene.add(mesh);
     this._groundMesh = mesh;
     this._plantGarden(originalBox, groundY, reach, config);

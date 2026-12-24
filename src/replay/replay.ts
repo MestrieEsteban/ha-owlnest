@@ -123,7 +123,7 @@ export class Replay {
     return { lat: c?.latitude ?? 48.86, lon: c?.longitude ?? 2.35 };
   }
 
-  private sunOf(at: number): SunPlace { return sunAt(at, this.place.lat, this.place.lon); }
+  private sunOf(at: number): SunPlace { return { ...sunAt(at, this.place.lat, this.place.lon), at }; }
 
   // ── La journée ───────────────────────────────────────────────────────────
 
