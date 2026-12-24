@@ -129,8 +129,8 @@ export interface PlanHouseApi {
   begin: () => void;
   /** Montre une autre maison sans l'enregistrer. `build` : en train de se construire ; `devices` : ce qu'on y pose. */
   show: (plan: PlanDoc, build: boolean, devices?: Settled | null) => void;
-  /** Des appareils sont déjà posés dans la maison. */
-  arranged?: () => boolean;
+  /** Les appareils déjà posés dans la maison. */
+  placed?: () => ReadonlySet<string>;
   /** Garde la maison montrée, ou remet celle d'avant ; rend le plan du niveau à dessiner. */
   end: (kept: boolean) => PlanDoc;
   /** Rejoue la construction de la maison actuelle. */
@@ -2565,7 +2565,7 @@ export class PlanEditor {
       hass: house.hass,
       known: house.known,
       current: () => clone(house.get()),
-      ...(house.arranged ? { arranged: house.arranged } : {}),
+      ...(house.placed ? { placed: house.placed } : {}),
       show: (plan, build, devices) => {
         // La maison en grand pendant qu'elle se construit et qu'on l'ajuste.
         if (!shown) { shown = true; this.setMode('3d'); }

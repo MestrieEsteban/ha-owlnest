@@ -1106,7 +1106,7 @@ export class Ha3dFloorplan extends HTMLElement {
         answered: (id, keep) => this._answerProposal(id, keep),
         replay: () => this._playConstruction(),
         begin: () => { stopPreview(); kept = { scene: this._scene, floor: this._activeFloor, demo: fromDemo }; },
-        arranged: () => !fromDemo && (this._scene?.anchors ?? []).some((a) => !a.id.startsWith('plan_lamp_')),
+        placed: () => new Set(fromDemo ? [] : [...(this._scene?.anchors ?? []).filter((a) => !a.id.startsWith('plan_lamp_')), ...(this._scene?.parts ?? [])].map((x) => x.entity).filter(Boolean)),
         show: (plan, build, devices) => {
           leaveDemo(plan);
           // Pendant la construction on voit toute la maison, étages compris ;

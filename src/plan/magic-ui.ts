@@ -59,8 +59,8 @@ export interface MagicOptions {
   known?: () => Promise<KnownHome>;
   /** Montre cette maison, sans rien enregistrer ; `build` : en train de se construire ; `devices` : ce qu'on y pose. */
   show: (plan: PlanDoc, build: boolean, devices?: Settled | null) => void;
-  /** Des appareils sont déjà posés : ils suivent leur pièce, et on n'en ajoute pas sans qu'on le demande. */
-  arranged?: () => boolean;
+  /** Les appareils déjà posés : ils suivent leur pièce, et on n'en ajoute pas d'autres sans qu'on le demande. */
+  placed?: () => ReadonlySet<string>;
   /** Remet la maison d'avant, la feuille restant ouverte. */
   reset: () => void;
   /** Les niveaux de la maison montrée, pour passer de l'un à l'autre. */
@@ -182,6 +182,7 @@ export class Magic {
   /** Télé, capteurs, portes : ce que Home Assistant range dans ces pièces, et si on le pose. */
   private devices: Settled | null = null;
   private settled: boolean;
+  private readonly placed: ReadonlySet<string>;
   /** Ce qu'un assistant relié à Home Assistant propose, pendant qu'on le montre. */
   private proposal: Proposal | null = null;
   /** Les pièces et les lampes de Home Assistant sont lues. */
@@ -196,7 +197,8 @@ export class Magic {
 
   constructor(private opts: MagicOptions, private mode: 'create' | 'change' | 'share' = 'create', proposal?: Proposal) {
     this.before = opts.current();
-    this.settled = !opts.arranged?.();
+    this.placed = opts.placed?.() ?? new Set();
+    this.settled = !this.placed.size;
     this.veil = el('div');
     this.veil.dataset.magic = '';
     // Rien de ce qu'on tape ici n'est un raccourci de Home Assistant.
@@ -884,7 +886,7 @@ export class Magic {
 
   /** Montre la maison, avec ses appareils si elle est neuve : une correction garde ceux qui y sont. */
   private settle(plan: PlanDoc, fresh: boolean, animate: boolean) {
-    this.devices = fresh && this.known?.devices?.length ? placeDevices(plan, this.known) : null;
+    this.devices = fresh && this.known?.devices?.length ? placeDevices(plan, this.known, this.placed) : null;
     this.opts.show(plan, animate, this.settled ? this.devices : null);
   }
 
