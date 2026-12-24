@@ -18,6 +18,8 @@ Ce dossier est un **second cerveau**, pas une documentation d'API. On y consigne
 - [[Performance]] — profils de qualité, cible matérielle.
 - [[Echelle du modele]] — pourquoi rien n'est exprimé en mètres. **À lire avant tout réglage de distance.**
 - [[Creer sa maison]] — ses pièces, une phrase, une photo ou une conversation deviennent une maison meublée.
+- [[Partager sa maison]] — toute une maison dans un lien, à ouvrir en ligne ou à coller dans une carte.
+- [[La demo en ligne]] — la vraie carte sur un Home Assistant simulé : on visite, puis on dessine la sienne.
 - [[Assistants]] — Claude ou ChatGPT dessine à travers Home Assistant (MCP).
 - [[Import sh3d]] — un fichier Sweet Home 3D devenu plan modifiable, et la compatibilité avec l'ancien import OBJ.
 - [[Vues des murs]] — murs coupés, fantômes, bas, comme dans les Sims : les règles et les essais écartés.

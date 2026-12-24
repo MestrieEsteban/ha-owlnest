@@ -30,7 +30,6 @@ Tout a été essayé sur les bancs, rien dans la vraie vie :
 - Regroupement par pièce, ce qui permettrait de **retirer `cluster_threshold`**.
 - La photo du plan est gardée en entier dans la scène comme image à décalquer (1 600 px, en base64) : à alléger.
 - Dans un petit salon, la table se place parfois entre le canapé et la télé.
-- Relier tout seul les volets et les capteurs de porte aux ouvrants des pièces du même nom, comme les lampes.
 - ~~Le même message « aucune vue enregistrée » pour l'action `go_to_view` que celui fait pour `highlight_anchor`.~~ **Fait le 10 octobre 2026** (`ruleNoViews`). Voir [[Regles]].
 
 ## En attente

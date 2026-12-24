@@ -201,5 +201,8 @@ Le calque `overlayContainer` est en `pointer-events:none` pour laisser passer le
 - Écrire un essai qui clique le premier `[data-floor="0"]` venu : c'était un bouton caché de la carte, pas celui de l'éditeur. Toujours partir du conteneur.
 - Tester avec le banc **resté en mode édition**, où `set hass` saute volontairement l'évaluation des [[Regles]] — et en déduire que le moteur ne fonctionnait pas.
 
+- Regarder une image de la démo et y voir une porte ouverte : le trou sombre était là avant. Le vantail visé n'existait pas (`leafName(id, 0)`, alors que les vantaux commencent à 1). **Mesurer l'angle avant et après.**
+- Piloter la page avant que la visite ait démarré : elle a refermé l'éditeur. Le banc avait tort, mais un visiteur pressé aurait eu le même problème.
+
 > [!note] Règle tirée de tout ça
 > Quand un test échoue, suspecter le test avant le code. Quand l'utilisateur signale un bug, **mesurer** avant de supposer : lire la scène du backend en WebSocket a résolu trois signalements distincts en distinguant un bug d'enregistrement d'un bug de rendu.
