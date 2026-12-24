@@ -38,6 +38,8 @@ import { invalidateRegistry, cachedRegistry, loadRegistry, areaOf, deviceOf, dis
 import { formatSensor, haPrecision } from './entities/format';
 import { deviceTint } from './ui/device-tint';
 import { knownHome } from './plan/known-home';
+import { ShadowPlanner, type Casting } from './lamp-shadows';
+import { LampStage, needsLights, type Lamp } from './lamp-stage';
 import { matchRooms, placeable, spreadPoints, onePerDevice, normalizeName } from './plan/auto-place';
 import { publishHass } from './entities/live';
 import {
@@ -231,7 +233,7 @@ export class Ha3dFloorplan extends HTMLElement {
    * Les shadow maps sont recalculées à la demande, pas à chaque image :
    * tourner la caméra ne change aucune ombre.
    */
-  private _shadowsDirty = true;
+  private _shadows = new ShadowPlanner();
 
   // Rendu suspendu quand la carte est masquée ou hors écran.
   /** Aperçu de règle en cours : les overlays restent visibles malgré l'édition. */
@@ -705,6 +707,9 @@ export class Ha3dFloorplan extends HTMLElement {
     this._batch?.unmerge();
     const show = new Construction(root);
     this._construction = show;
+    // Les lampes attendent la fin, puis s'allument l'une après l'autre.
+    this._lampsInTurn = true;
+    if (this._lampStage) this._lampStage.hold = true;
     // Des meubles déjà là (on rejoue) entrent en scène comme les autres.
     root.traverse((o) => { if (o.name === 'plan_items' && o.userData.owlnestReady) show.furniture(o); });
     this._camAnimTo = null;
@@ -722,9 +727,9 @@ export class Ha3dFloorplan extends HTMLElement {
     if (!show) return;
     this._dirty = true;
     const busy = show.tick(now);
-    // Recalculer les ombres à chaque image demande une bonne carte graphique :
-    // ailleurs, seulement quand un niveau a fini de monter.
-    if (show.shadows || this._quality.anchorShadows) { show.shadows = false; this._shadowsDirty = true; }
+    // Recalculer l'ombre du soleil à chaque image demande une bonne carte
+    // graphique : ailleurs, seulement quand un niveau a fini de monter.
+    if (show.shadows || this._quality.anchorShadows) { show.shadows = false; this._shadows.moved(); }
     const c = this._crane;
     if (c && this.camera && this.controls) {
       const x = Math.min(1, (now - c.t0) / 1000 / c.dur), k = x * x * (3 - 2 * x);
@@ -751,6 +756,10 @@ export class Ha3dFloorplan extends HTMLElement {
     else this._setFairWeather(false);
     this._planPreviewing = false;
     this._mergeStatic();
+    if (this._lampStage) {
+      this._lampStage.hold = false;
+      if (this._lampStage.settled) this._lampsReady();
+    }
     this._requestShadowUpdate();
     this._requestRender();
   }
@@ -771,6 +780,8 @@ export class Ha3dFloorplan extends HTMLElement {
         root.updateMatrixWorld(true);
         const placed = group.children.find((o) => o.name === 'plan_items');
         if (placed) { placed.userData.owlnestReady = true; this._construction?.furniture(placed); }
+        // Ils n'entrent en scène que dans un instant : leurs shaders ont le temps de se préparer.
+        if (this._construction && placed && this.camera && this.scene) this.renderer?.compile(placed, this.camera, this.scene);
         // Les meubles arrivent après la fusion des objets immobiles : on la
         // refait pour qu'ils en profitent, sinon chacun coûte ses propres appels.
         this._batch?.unmerge();
@@ -784,6 +795,8 @@ export class Ha3dFloorplan extends HTMLElement {
         this._syncLampAnchors(root, plan);
         this._requestShadowUpdate();
         this._requestRender();
+        // Des matières neuves, lampes allumées : l'image d'avant reste le temps de les compiler.
+        if (!this._construction && this._lightSlots.size) this._compileInBackground();
       });
     }
   }
@@ -2229,11 +2242,18 @@ export class Ha3dFloorplan extends HTMLElement {
   /** Reconstruit ancres, lumières et pastilles depuis la configuration effective. */
   private _rebuildAnchors() {
     if (!this.scene || !this._modelRoot) return;
-    this.anchors.forEach((entry) => {
+    // Une lampe reconstruite reprend là où elle en était, sans se rallumer.
+    const lit = new Map<string, { intensity: number; color: THREE.Color }>();
+    this.anchors.forEach((entry, key) => {
+      if (entry.light) lit.set(key, { intensity: entry.light.intensity, color: entry.light.color.clone() });
       if (this.scene) disposeEntryLights(entry, this.scene);
     });
     this._lightEmissive.dispose();
     this.anchors = detectAnchors(this._modelRoot, this.scene, this._effectiveConfig, this._modelSpan);
+    lit.forEach((was, key) => {
+      const entry = this.anchors.get(key);
+      if (entry) for (const l of this._lightsOf(entry)) { l.intensity = was.intensity; l.color.copy(was.color); }
+    });
     this._ovPosPool.clear();
     this._applyAttachPositions();
     this._refreshLightHosts();
@@ -2640,11 +2660,52 @@ export class Ha3dFloorplan extends HTMLElement {
       for (const light of this._lightsOf(a)) {
         light.userData.owlnestFloorOff = off;
         light.userData.owlnestReal = real;
-        light.visible = real;
       }
     });
     this._lightSlots = slots;
+    // Dans l'ordre des places : les lampes allumées de l'étage regardé d'abord.
+    const rest = [...this.anchors.values()].filter((a) => !slots.has(a));
+    this._lampStage?.update([...slots, ...rest].flatMap((a) => this._lightsOf(a)) as Lamp[]);
     this._dirty = true;
+  }
+
+  /** Fait passer les lampes à l'écran sans figer l'image (voir lamp-stage.ts). */
+  private _lampStage: LampStage | null = null;
+  /** La construction vient de finir : les lampes s'allument l'une après l'autre. */
+  private _lampsInTurn = false;
+
+  /** Les shaders des lampes sont prêts, elles sont à l'écran. */
+  private _lampsReady() {
+    if (this._lampsInTurn) {
+      this._lampsInTurn = false;
+      let k = 0;
+      for (const a of this._lightSlots) {
+        if (a.targetIntensity <= 0.01) continue;
+        for (const l of this._lightsOf(a)) { l.intensity = 0; l.userData.owlnestWait = 0.15 + k * 0.14; }
+        k++;
+      }
+    }
+    this._requestRender();
+  }
+
+  /**
+   * Compile les matières éclairées avec les lumières visibles à cet instant, et
+   * rend les shaders qui ne sont pas encore prêts. Les autres matières (traits,
+   * pastilles, ciel) ne dépendent pas des lampes : on n'y touche pas.
+   */
+  private _compileLit(): { isReady(): boolean }[] {
+    const r = this.renderer, scene = this.scene, camera = this.camera;
+    if (!r || !scene || !camera) return [];
+    const lit: THREE.Object3D[] = [];
+    scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      if (m && (Array.isArray(m) ? m : [m]).some(needsLights)) lit.push(o);
+    });
+    // three.js n'attend de son premier argument que de quoi le parcourir.
+    const some = { traverse: (f: (o: THREE.Object3D) => void) => lit.forEach(f), traverseVisible: () => {} };
+    r.compile(some as unknown as THREE.Object3D, camera, scene);
+    // `isReady` manque aux types de three.js.
+    return ((r.info.programs ?? []) as unknown as { isReady(): boolean }[]).filter((p) => !p.isReady());
   }
 
   /** Après un changement d'état : une lampe qui s'allume hors budget prend une place. */
@@ -3666,7 +3727,6 @@ export class Ha3dFloorplan extends HTMLElement {
         for (const light of castLightsOf(entry)) {
           light.intensity = entry.targetIntensity;
           light.color.copy(entry.targetColor);
-          light.visible = entry.targetIntensity > 0.01;
         }
         // La lampe reconstruite reprend sa place dans le budget de lumières.
         this._applyFloorLights();
@@ -4409,6 +4469,14 @@ export class Ha3dFloorplan extends HTMLElement {
     const bgHex = rl.background_color ? parseInt(rl.background_color.replace('#', ''), 16) : 0x0d1117;
 
     this.scene = new THREE.Scene();
+    this._lampStage?.dispose();
+    this._lampStage = new LampStage({
+      compile: () => this._compileLit(),
+      add: (l) => { this.scene?.add(l); },
+      remove: (l) => { this.scene?.remove(l); },
+      changed: () => this._lampsReady(),
+      later: (f) => { const id = window.setTimeout(f, 40); return () => window.clearTimeout(id); },
+    });
     this._pinGroup = new THREE.Group();
     this._pinGroup.name = 'owlnest-pins';
     this.scene.add(this._pinGroup);
@@ -4520,7 +4588,7 @@ export class Ha3dFloorplan extends HTMLElement {
       () => this._requestRender(),
     );
 
-    this._env.onSunMoved = () => { this._requestShadowUpdate(); this._updateWindowGlow(); };
+    this._env.onSunMoved = () => { this._shadows.sunMoved(); this._dirty = true; this._updateWindowGlow(); };
 
     // Set initial sky position
     if (useSky) {
@@ -4592,26 +4660,27 @@ export class Ha3dFloorplan extends HTMLElement {
     if (this._plan && this._modelRoot && this.camera && this.controls
       && this._lowWalls.update(this.camera, this.controls.target, this._activeGroup ?? this._modelRoot, dt)) {
       this._dirty = true;
-      // Les ombres suivent les murs qui descendent. Hors qualité haute, une
-      // seule fois quand ils ont fini de bouger : les recalculer à chaque image
-      // doublait le travail d'une tablette pendant qu'on tourne.
+      // L'ombre du soleil suit les murs qui descendent. Hors qualité haute, une
+      // seule fois quand ils ont fini de bouger : la recalculer à chaque image
+      // doublait le travail d'une tablette pendant qu'on tourne. Celles des
+      // lampes attendent toujours la fin (voir lamp-shadows.ts).
       if (this._quality.anchorShadows) this._requestShadowUpdate();
-      else this._wallShadowsPending = true;
+      this._wallShadowsPending = true;
     } else if (this._wallShadowsPending) {
       this._wallShadowsPending = false;
       this._requestShadowUpdate();
     }
+    const busy = this._wallShadowsPending || !!this._construction;
+    if (this._shadows.waiting && !busy) this._dirty = true;
     // L'effacement à travers les murs dépend du point de vue : il doit suivre
     // la caméra, pas seulement les réglages.
     if (moved || this._camAnimTo) this._updateXray();
 
     if (this._editMode) this._dirty = true;
 
-    const transitioning = stepTransitions(this.anchors, dt, this._effectiveConfig);
+    const transitioning = stepTransitions(this.anchors, dt, this._effectiveConfig, !!this._construction);
     if (transitioning) {
       this._dirty = true;
-      // Une lumière dont l'intensité change modifie son ombre.
-      if (this._quality.anchorShadows) this._shadowsDirty = true;
     }
 
     this._cardRenderer?.update();
@@ -4640,10 +4709,7 @@ export class Ha3dFloorplan extends HTMLElement {
     if (!this._dirty || this._compiling) return;
     this._dirty = false;
 
-    if (this._shadowsDirty && this.renderer) {
-      this.renderer.shadowMap.needsUpdate = true;
-      this._shadowsDirty = false;
-    }
+    if (this.renderer?.shadowMap.enabled && this._shadows.prepare(this._sunLight ?? undefined, this._castingLamps(), busy)) this.renderer.shadowMap.needsUpdate = true;
     const t0 = this._perfEl ? performance.now() : 0;
     this.renderer?.render(this.scene!, this.camera!);
     if (this._stale.length) this._disposeStale();
@@ -4707,8 +4773,16 @@ export class Ha3dFloorplan extends HTMLElement {
 
   /** À appeler dès que les ombres cessent d'être valides (lumière, soleil, géométrie). */
   private _requestShadowUpdate() {
-    this._shadowsDirty = true;
+    this._shadows.moved();
     this._dirty = true;
+  }
+
+  /** Les lumières des lampes qui projettent une ombre. */
+  private *_castingLamps(): Generator<Casting> {
+    for (const a of this.anchors.values()) {
+      if (a.light?.castShadow) yield a.light as Casting;
+      if (a.extraLights) for (const l of a.extraLights) if (l.castShadow) yield l as Casting;
+    }
   }
 
   /**
@@ -4830,7 +4904,7 @@ export class Ha3dFloorplan extends HTMLElement {
     // Shadows
     if (rl.shadows !== undefined) {
       this.renderer.shadowMap.enabled = rl.shadows;
-      this.renderer.shadowMap.needsUpdate = true;
+      this._requestShadowUpdate();
       // Propagate shadow cast/receive — skip glass/transparent materials
       this.scene.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {
@@ -4853,7 +4927,7 @@ export class Ha3dFloorplan extends HTMLElement {
 
       this.renderer.setPixelRatio(Math.min(devicePixelRatio, q.maxPixelRatio));
       this.renderer.shadowMap.type = q.shadowFilter;
-      this.renderer.shadowMap.needsUpdate = true;
+      this._requestShadowUpdate();
 
       // Changer mapSize ne suffit pas : la cible de rendu existante garde son
       // ancienne taille tant qu'on ne la libère pas.
@@ -4867,11 +4941,13 @@ export class Ha3dFloorplan extends HTMLElement {
       };
 
       if (this._sunLight) resizeShadow(this._sunLight, q.sunShadowMap);
-      this.anchors.forEach(({ light }) => {
-        // RectAreaLight n'a pas d'ombres WebGL classiques.
-        if (!light || light instanceof THREE.RectAreaLight) return;
-        light.castShadow = q.anchorShadows;
-        resizeShadow(light, q.anchorShadowMap);
+      this.anchors.forEach((a) => {
+        for (const light of this._lightsOf(a)) {
+          // RectAreaLight n'a pas d'ombres WebGL classiques.
+          if (!(light instanceof THREE.PointLight || light instanceof THREE.SpotLight)) continue;
+          light.castShadow = q.anchorShadows;
+          resizeShadow(light, q.anchorShadowMap);
+        }
       });
 
       // Le filtre d'ombre est compilé dans les shaders : sans cela, les
@@ -6900,6 +6976,8 @@ export class Ha3dFloorplan extends HTMLElement {
     // Un .hdr encore en vol ne doit plus toucher ce renderer.
     this._cancelReflectionLoad();
     this._releaseReflectionTarget();
+    this._lampStage?.dispose();
+    this._lampStage = null;
     this.renderer?.dispose();
     this._env?.removeWeatherParticles();
     this._env = null;

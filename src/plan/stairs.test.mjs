@@ -61,10 +61,17 @@ test("l'escalier monte jusqu'à l'étage, dont le sol est percé au-dessus de lu
   assert.ok(!ground.getObjectByName('plan_stairwell_st'), "pas de trémie sans l'étage");
   const both = buildHouse(plan, 1).root;
   assert.ok(both.getObjectByName('plan_stairwell_st'), 'la trémie et son garde-corps');
-  let cut = 0;
-  both.traverse((o) => { if (o.material?.clippingPlanes?.length === 4) cut++; });
-  // Le sol de l'étage, son épaisseur, et la dalle du rez-de-chaussée.
-  assert.ok(cut >= 3, `sols percés : ${cut}`);
+  // Plus rien au-dessus des marches, à hauteur de l'étage : ni son sol, ni son
+  // épaisseur, ni la dalle du rez-de-chaussée. À côté, le sol est bien là.
+  both.updateMatrixWorld(true);
+  const floors = [];
+  both.traverse((o) => { if (o.isMesh && /slab|room|under/i.test(`${o.name} ${o.parent?.name}`)) floors.push(o); });
+  const under = (x, z) => new THREE.Raycaster(new THREE.Vector3(x, plan.floors[0].elevation + 0.5, z), new THREE.Vector3(0, -1, 0), 0, 1.2).intersectObjects(floors, false).length;
+  const well = wellCorners(plan.stairs[0], plan.floors[0].elevation);
+  const mid = { x: well.reduce((t, p) => t + p.x, 0) / 4, y: well.reduce((t, p) => t + p.y, 0) / 4 };
+  assert.equal(under(mid.x, mid.y), 0, 'la trémie est ouverte');
+  assert.ok(under(5.5, 3.5) >= 2, `le sol autour reste : ${under(5.5, 3.5)}`);
+  both.traverse((o) => assert.ok(!o.material?.clippingPlanes?.length, 'aucun shader à part'));
   // Le haut de l'escalier arrive au sol de l'étage.
   const box = both.getObjectByName('plan_stair_st_steps').geometry;
   box.computeBoundingBox();

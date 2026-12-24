@@ -17,6 +17,7 @@
  * trou, sans calcul de polygones, quelle que soit la forme des pièces.
  */
 import * as THREE from 'three';
+import { punch } from './punch';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PlanDoc, PlanStair, StairShape } from './types';
 import { type Pt, pointInPolygon } from './geometry';
@@ -291,44 +292,10 @@ export function buildStairWell(s: PlanStair, rise: number): THREE.Group {
   return g;
 }
 
-/**
- * Perce les sols au-dessus de l'escalier : chaque maille de sol qui chevauche
- * la trémie reçoit une copie de son matériau avec quatre plans de coupe, qui
- * n'effacent que ce qui est à la fois à l'intérieur des quatre. Les plans
- * sont donnés dans le repère du niveau, et recalés sur la maille à chaque
- * image (la carte déplace la maison pour la centrer).
- */
+/** Perce les sols au-dessus de l'escalier : la trémie, tournée comme lui (voir punch.ts). */
 export function cutStairHoles(meshes: THREE.Mesh[], stairs: PlanStair[], rise: number) {
-  if (!stairs.length) return;
-  const rects = stairs.map((s) => {
-    const c = wellCorners(s, rise);
-    const xs = c.map((p) => p.x), ys = c.map((p) => p.y);
-    const centre = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
-    return { c, centre, min: { x: Math.min(...xs), y: Math.min(...ys) }, max: { x: Math.max(...xs), y: Math.max(...ys) } };
-  });
-  for (const m of meshes) {
-    m.geometry.computeBoundingBox();
-    const b = m.geometry.boundingBox!;
-    const hit = rects.find((r) => r.min.x < b.max.x && r.max.x > b.min.x && r.min.y < b.max.z && r.max.y > b.min.z);
-    if (!hit) continue;
-    // Quatre plans verticaux dont les normales sortent du rectangle : un point
-    // n'est effacé que s'il est du côté négatif des quatre, donc dedans.
-    const local: THREE.Plane[] = [];
-    for (let i = 0; i < 4; i++) {
-      const p = hit.c[i], q = hit.c[(i + 1) % 4];
-      const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
-      const n = new THREE.Vector3(mid.x - hit.centre.x, 0, mid.y - hit.centre.y).normalize();
-      local.push(new THREE.Plane().setFromNormalAndCoplanarPoint(n, new THREE.Vector3(mid.x, 0, mid.y)));
-    }
-    const mat = (m.material as THREE.Material).clone();
-    const world = local.map((p) => p.clone());
-    mat.clippingPlanes = world;
-    mat.clipIntersection = true;
-    m.material = mat;
-    // Hors des regroupements d'objets immobiles : le matériau coupé lui est propre.
-    m.userData.owlnestLive = true;
-    m.onBeforeRender = () => {
-      for (let i = 0; i < 4; i++) world[i].copy(local[i]).applyMatrix4(m.matrixWorld);
-    };
+  for (const s of stairs) {
+    const hole = wellCorners(s, rise);
+    for (const m of meshes) m.geometry = punch(m.geometry, hole);
   }
 }

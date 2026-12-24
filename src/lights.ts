@@ -176,6 +176,8 @@ export function stepTransitions(
   anchors: Map<string, AnchorEntry>,
   dt: number,
   config: CardConfig | null,
+  /** Toutes éteintes, le temps que la maison se construise. */
+  dark = false,
 ): boolean {
   if (!anchors.size) return false;
 
@@ -198,11 +200,15 @@ export function stepTransitions(
     for (const l of entry.meshLights ?? []) push(l);
     for (const light of lights) {
       // Une lampe d'un étage masqué reste éteinte : elle éclairerait l'étage du dessous.
-      const targetIntensity = light.userData.owlnestFloorOff ? 0 : wanted;
+      const targetIntensity = dark || light.userData.owlnestFloorOff ? 0 : wanted;
       // Une lumière du budget reste « visible » en permanence, seule son intensité
       // varie : changer le nombre de lumières visibles fait recompiler tous les
       // shaders (un gel à chaque lampe allumée ou éteinte sur une tablette).
       const real = light.userData.owlnestReal as boolean | undefined;
+      // Pas encore à l'écran (voir lamp-stage.ts) : elle s'allumera en fondu en arrivant.
+      if (real && !light.visible) { light.intensity = 0; continue; }
+      const wait = light.userData.owlnestWait as number | undefined;
+      if (wait) { light.userData.owlnestWait = Math.max(0, wait - dt); active = true; continue; }
       const dI = Math.abs(light.intensity - targetIntensity);
       const dR = Math.abs(light.color.r - targetColor.r);
       const dG = Math.abs(light.color.g - targetColor.g);
@@ -211,12 +217,12 @@ export function stepTransitions(
       if (dI > 0.002 || dR > 0.002 || dG > 0.002 || dB > 0.002) {
         light.intensity = THREE.MathUtils.lerp(light.intensity, targetIntensity, alpha);
         light.color.lerp(targetColor, alpha);
-        light.visible = real ?? (light.intensity > 0.01 || targetIntensity > 0);
+        if (real === undefined) light.visible = light.intensity > 0.01 || targetIntensity > 0;
         active = true;
       } else {
         light.intensity = targetIntensity;
         light.color.copy(targetColor);
-        light.visible = real ?? targetIntensity > 0;
+        if (real === undefined) light.visible = targetIntensity > 0;
       }
     }
   });
