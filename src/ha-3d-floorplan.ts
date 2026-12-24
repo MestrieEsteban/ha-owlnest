@@ -7489,7 +7489,8 @@ export class Ha3dFloorplan extends HTMLElement {
           : 0;
         sprite.raycast = face.shape === 'label' ? () => {} : THREE.Sprite.prototype.raycast;
         if (sprite.userData.sig === key) return;
-        const painted = paintPin(sprite.userData.canvas as HTMLCanvasElement, face, () => {
+        const canvas = sprite.userData.canvas as HTMLCanvasElement, w0 = canvas.width, h0 = canvas.height;
+        const painted = paintPin(canvas, face, () => {
           sprite.userData.sig = '';
           this._syncPinFaces();
           this._requestRender();
