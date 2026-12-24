@@ -41,6 +41,7 @@ const ENTRIES = [
   'src/light-budget.ts',
   'src/lamp-shadows.ts',
   'src/lamp-stage.ts',
+  'src/sharpness.ts',
   'src/state-watch.ts',
   'src/light-fields.ts',
   'src/light-emissive.ts',

@@ -39,6 +39,7 @@ import { formatSensor, haPrecision } from './entities/format';
 import { deviceTint } from './ui/device-tint';
 import { knownHome } from './plan/known-home';
 import { ShadowPlanner, type Casting } from './lamp-shadows';
+import { Sharpness } from './sharpness';
 import { LampStage, needsLights, type Lamp } from './lamp-stage';
 import { matchRooms, placeable, spreadPoints, onePerDevice, normalizeName } from './plan/auto-place';
 import { publishHass } from './entities/live';
@@ -4665,15 +4666,14 @@ export class Ha3dFloorplan extends HTMLElement {
     // Requis pour RectAreaLight (style mesh).
     ensureRectAreaLightLib();
     this.renderer.setSize(w, h, false);
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, q.maxPixelRatio));
+    this._sharpness.reset();
+    this._applySharpness(1, true);
     this.renderer.shadowMap.enabled = shadows;
     this.renderer.shadowMap.type = q.shadowFilter;
     // Les ombres ne dépendent pas de la caméra : on ne les recalcule que
     // lorsqu'une lumière, le soleil ou la géométrie change.
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    // Les trémies d'escalier percent les sols par des plans de coupe propres à leurs matériaux.
-    this.renderer.localClippingEnabled = true;
     this.renderer.toneMappingExposure = rl.exposure ?? 1.4;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     if (transparentBg) this.renderer.setClearColor(0x000000, 0);
@@ -4775,7 +4775,8 @@ export class Ha3dFloorplan extends HTMLElement {
     const minInterval = 1000 / this._quality.maxFps - 0.5;
     if (now - this._lastTime < minInterval) return;
 
-    const dt = Math.min((now - this._lastTime) / 1000, 0.1);
+    const gap = now - this._lastTime;
+    const dt = Math.min(gap / 1000, 0.1);
     this._lastTime = now;
     const loopT0 = this._perfEl ? performance.now() : 0;
 
@@ -4864,6 +4865,10 @@ export class Ha3dFloorplan extends HTMLElement {
       this._updateOverlayPositions(w, h);
     }
 
+    // Pendant une compilation on garde l'image d'avant : changer sa taille l'effacerait.
+    // Le rythme d'une construction ne dit rien de l'appareil : on ne le compte pas.
+    const turning = this._visiblyMoving(), counted = this._construction ? Infinity : gap;
+    if (!this._compiling) this._applySharpness(this._sharpness.step(turning, counted, 1000 / this._quality.maxFps, now));
     // Des shaders neufs se compilent en arrière-plan : on garde l'image d'avant.
     if (!this._dirty || this._compiling) return;
     this._dirty = false;
@@ -4874,6 +4879,30 @@ export class Ha3dFloorplan extends HTMLElement {
     if (this._stale.length) this._disposeStale();
     if (this._perfEl) { const end = performance.now(); this._perfTick(end - t0, end - loopT0, now); }
   };
+
+  /** Moins nette pendant qu'on tourne, si l'appareil en a besoin (voir sharpness.ts). */
+  private _sharpness = new Sharpness();
+  private _sharp = 1;
+
+  private _eye = new THREE.Vector3();
+  private _aim = new THREE.Vector3();
+
+  /** La vue a-t-elle bougé d'au moins un point ou deux ? La fin de l'élan, invisible, ne compte pas. */
+  private _visiblyMoving(): boolean {
+    if (!this.camera || !this.controls) return false;
+    const eye = this.camera.position, aim = this.controls.target;
+    const step = eye.distanceTo(this._eye) + aim.distanceTo(this._aim);
+    this._eye.copy(eye);
+    this._aim.copy(aim);
+    return step > eye.distanceTo(aim) * 0.0015;
+  }
+
+  private _applySharpness(scale = this._sharp, force = false) {
+    if (scale === this._sharp && !force) return;
+    this._sharp = scale;
+    this.renderer?.setPixelRatio(Math.min(devicePixelRatio, this._quality.maxPixelRatio) * scale);
+    this._dirty = true;
+  }
 
   // ── Compteur de performances (diagnostic, sur l'appareil) ───────────────
 
@@ -5084,7 +5113,8 @@ export class Ha3dFloorplan extends HTMLElement {
       this._ui?.setLite(resolveLevel(ec.rendering?.quality) !== 'high');
       this._applyFloorLights();
 
-      this.renderer.setPixelRatio(Math.min(devicePixelRatio, q.maxPixelRatio));
+      this._sharpness.reset();
+      this._applySharpness(1, true);
       this.renderer.shadowMap.type = q.shadowFilter;
       this._requestShadowUpdate();
 

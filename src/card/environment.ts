@@ -50,6 +50,9 @@ export type WeatherEffect =
   | 'exceptional';
 
 // Map every HA weather state to an internal effect
+/** Les flashs gênent certaines personnes : on suit le réglage de l'appareil. */
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 const HA_WEATHER_MAP: Record<string, WeatherEffect> = {
   'sunny':           'none',
   'clear-night':     'none',
@@ -89,7 +92,8 @@ export class EnvironmentController {
   // Lightning flash state
   private _lightningTimer = 0;
   private _lightningFlash = 0;  // 0..1, decays each frame
-  private _lightningLight: THREE.PointLight | null = null;
+  /** Ce que l'éclair en cours ajoute à la lumière du ciel. */
+  private _flashAdded = 0;
 
   constructor(
     readonly scene: THREE.Scene,
@@ -136,6 +140,7 @@ export class EnvironmentController {
     if (!this._baseHemiColor) this._baseHemiColor = this.hemiLight.color.clone();
     else this.hemiLight.color.copy(this._baseHemiColor);
     this.hemiLight.intensity = hemi;
+    this._flashAdded = 0;
     this.sunLight.intensity = sun;
     return { hemi, sun };
   }
@@ -245,6 +250,7 @@ export class EnvironmentController {
       ambientFactor = isNight ? 1.1 : THREE.MathUtils.lerp(0.2, 1.0, t);
     }
     this.hemiLight.intensity = ambientFactor * userAmbientIntensity;
+    this._flashAdded = 0;
 
     // Color interpolation: night blue → golden hour → day white
     if (isNight) {
@@ -364,6 +370,7 @@ export class EnvironmentController {
     const { hemi, sun } = this._resetAtmosphere();
     const dim = (h: number, s?: number) => {
       this.hemiLight.intensity = hemi * h;
+      this._flashAdded = 0;
       if (s !== undefined) this.sunLight.intensity = sun * s;
     };
     const tint = (hex: number) => this.hemiLight.color.setHex(hex);
@@ -698,20 +705,14 @@ export class EnvironmentController {
     this._weatherTime += dt;
 
     // Lightning flash decay
-    if (this._lightningLight) {
-      this._lightningFlash -= dt * 6;
-      if (this._lightningFlash <= 0) {
-        this.scene.remove(this._lightningLight);
-        this._lightningLight.dispose();
-        this._lightningLight = null;
-        this._lightningFlash = 0;
-      } else {
-        this._lightningLight.intensity = this._lightningFlash * 18;
-      }
+    if (this._lightningFlash > 0) {
+      this._lightningFlash = Math.max(0, this._lightningFlash - dt * 3.2);
+      this._flash(this._lightningFlash);
     } else if (this._lightningTimer > 0) {
       this._lightningTimer -= dt;
       if (this._lightningTimer <= 0) {
-        this._fireLightning();
+        this._lightningFlash = reducedMotion() ? 0 : 1;
+        this._flash(this._lightningFlash);
         this._lightningTimer = 3 + Math.random() * 9;
       }
     }
@@ -729,14 +730,18 @@ export class EnvironmentController {
     }
   }
 
-  private _fireLightning() {
-    const box = this.getModelBox();
-    const center = box.getCenter(new THREE.Vector3());
-    const light = new THREE.PointLight(0xd0e8ff, 18, 0, 1.5);
-    light.position.set(center.x + (Math.random() - 0.5) * 10, box.max.y + 8, center.z + (Math.random() - 0.5) * 10);
-    this.scene.add(light);
-    this._lightningLight  = light;
-    this._lightningFlash  = 1;
+  /**
+   * L'éclair : tout le ciel s'allume, deux fois de suite, puis retombe.
+   *
+   * Pas de lampe ajoutée à la scène : le nombre de lampes est inscrit dans
+   * chaque shader, et en ajouter une les recompile tous. L'orage figeait la
+   * maison à chaque éclair.
+   */
+  private _flash(left: number) {
+    const f = left <= 0 ? 0 : left > 0.72 || left < 0.5 ? left : left * 0.2;
+    this.hemiLight.intensity += f * 3.2 - this._flashAdded;
+    this._flashAdded = f * 3.2;
+    this.scene.backgroundIntensity = 1 + f * 0.9;
   }
 
   private _stepObject(obj: THREE.LineSegments | THREE.Points, dt: number) {
@@ -1182,11 +1187,7 @@ export class EnvironmentController {
   // ── Cleanup ───────────────────────────────────────────────────────────────
 
   removeWeatherParticles() {
-    if (this._lightningLight) {
-      this.scene.remove(this._lightningLight);
-      this._lightningLight.dispose();
-      this._lightningLight = null;
-    }
+    this._flash(0);
     this._lightningFlash = 0;
     this._lightningTimer = 0;
 
