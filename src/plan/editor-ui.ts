@@ -33,6 +33,8 @@ import {
   loadFurniture, itemSize, topView, isoView, furnitureTints, tintKind, overItem, baseSize, itemElevation, supportOf, isFlat,
 } from './furniture';
 import { furnishRoom, furnishFloor, itemsIn, roomTypes } from './furnish';
+import { Magic, magicCover } from './magic-ui';
+import type { AiHass } from '../ai/home-ai';
 import {
   ROOM_TYPES, FLOOR_COLORS, WALL_COLORS, DOOR_COLORS, FRAME_COLORS, FLOOR_MATERIALS, type RoomType,
 } from './rooms';
@@ -90,7 +92,7 @@ export interface PlanEditorOptions {
   /** Pendant un geste : la 3D suit, sans rien enregistrer. */
   onPreview?: (plan: PlanDoc) => void;
   /** Largeur couverte à gauche, en pixels : la 3D occupe le reste. */
-  onLayout: (covered: number) => void;
+  onLayout: (covered: number, below: number) => void;
   /**
    * Ouvre le sélecteur d'entités d'Owlnest (groupé par étage et par pièce,
    * avec recherche) pour relier une lampe posée à une entité.
@@ -113,7 +115,22 @@ export interface PlanEditorOptions {
    * changer lui rend le plan de l'autre (`null` : rien n'a changé).
    */
   floors?: PlanFloorsApi;
+  /** La maison entière, tous niveaux : pour la créer ou la modifier d'une phrase. */
+  house?: PlanHouseApi;
   onClose: () => void;
+}
+
+export interface PlanHouseApi {
+  get: () => PlanDoc;
+  /** Retient la maison telle qu'elle est, avant d'en essayer une autre. */
+  begin: () => void;
+  /** Montre une autre maison sans l'enregistrer. `build` : en train de se construire. */
+  show: (plan: PlanDoc, build: boolean) => void;
+  /** Garde la maison montrée, ou remet celle d'avant ; rend le plan du niveau à dessiner. */
+  end: (kept: boolean) => PlanDoc;
+  /** Rejoue la construction de la maison actuelle. */
+  replay: () => void;
+  hass: () => AiHass | null;
 }
 
 export interface PlanFloorsApi {
@@ -256,6 +273,8 @@ export class PlanEditor {
   private tour: Tour | null = null;
   /** La disposition proposée à chaque pièce : en redemander une donne la suivante. */
   private layouts = new Map<string, number>();
+  /** La feuille « Crée ta maison », quand elle est ouverte. */
+  private magic: Magic | null = null;
   private floorBar: HTMLDivElement | null = null;
 
   /**
@@ -475,6 +494,8 @@ export class PlanEditor {
     window.removeEventListener('keydown', this.onKey, true);
     this.resize.disconnect();
     this.closePopup();
+    this.magic?.dispose();
+    this.magic = null;
     this.tour?.end();
     this.root.remove();
     this.opts.onClose();
@@ -487,8 +508,10 @@ export class PlanEditor {
     const w = this.mode === 'plan' ? total : this.mode === 'split' ? Math.round(total * (total < 900 ? 0.6 : 0.55)) : 0;
     this.panel.style.width = `${w}px`;
     this.panel.style.display = this.mode === '3d' ? 'none' : 'flex';
-    this.floating.style.display = this.mode === '3d' ? 'flex' : 'none';
-    this.opts.onLayout(this.mode === 'plan' ? total : w);
+    this.floating.style.display = this.mode === '3d' && !this.magic ? 'flex' : 'none';
+    // La feuille du résultat occupe un coin : la maison se cadre à côté.
+    const sheet = this.magic && this.mode === '3d' ? magicCover(total) : null;
+    this.opts.onLayout(sheet ? sheet.left : this.mode === 'plan' ? total : w, sheet?.bottom ?? 0);
   }
 
   private setMode(mode: ViewMode) {
@@ -574,6 +597,7 @@ export class PlanEditor {
 
   private onKey = (e: KeyboardEvent) => {
     const target = (e.composedPath?.()[0] ?? e.target) as HTMLElement | null;
+    if (this.magic) { if (e.key === 'Escape') { e.stopPropagation(); this.magic.escape(); } return; }
     if (target && /INPUT|TEXTAREA|SELECT/.test(target.tagName)) return;
     if (this.mode === '3d') return;
     e.stopPropagation();
@@ -731,8 +755,9 @@ export class PlanEditor {
     }
     // La bulle de réglages couvre la droite, le tiroir des meubles la gauche :
     // on cadre dans ce qui reste.
+    // Sur un téléphone, la bulle est repliée : le plan prend toute la largeur.
     const left = this.drawer ? DRAWER_W : 0;
-    const usable = Math.max(w - left - 280, (w - left) * 0.55);
+    const usable = Math.max(w - left - (w < 560 ? 0 : 280), (w - left) * 0.55);
     this.view.scale = Math.max(12, Math.min(140, Math.min(usable / (x1 - x0 + 2.5), (h - 80) / (y1 - y0 + 2.5))));
     this.view.cx = (x0 + x1) / 2 - (left + usable / 2 - w / 2) / this.view.scale;
     this.view.cy = (y0 + y1) / 2;
@@ -1410,6 +1435,7 @@ export class PlanEditor {
     this.fit();
     this.changed();
     if (this.mode === 'plan') this.setMode('split');
+    this.opts.house?.replay();
   }
 
   // ── Bulles ───────────────────────────────────────────────────────────────
@@ -2462,25 +2488,77 @@ export class PlanEditor {
     this.changed();
   }
 
+  // ── Créer ou modifier d'une phrase ───────────────────────────────────────
+
+  /** La feuille « Crée ta maison » est ouverte : une image déposée est pour elle. */
+  get asking(): boolean { return !!this.magic; }
+
+  /** Ouvre la feuille : créer sa maison d'une photo ou d'une phrase, ou changer celle qui est là. */
+  openMagic(mode: 'create' | 'change' = 'create') {
+    const house = this.opts.house;
+    if (!house || this.magic) return;
+    this.setTool('select');
+    this.sel = null;
+    const was = this.mode, undo = clone(this.plan), flat = !house.get().floors?.length, api = this.opts.floors;
+    let shown = false;
+    house.begin();
+    this.magic = new Magic({
+      root: this.root,
+      hass: house.hass,
+      current: () => clone(house.get()),
+      show: (plan, build) => {
+        // La maison en grand pendant qu'elle se construit et qu'on l'ajuste.
+        if (!shown) { shown = true; this.setMode('3d'); }
+        house.show(plan, build);
+      },
+      reset: () => { shown = false; house.end(false); house.begin(); this.setMode(was); },
+      ...(api ? { floors: { names: () => api.list().map((f) => f.name), active: api.active, go: (k) => void api.switchTo(k) } } : {}),
+      close: (kept) => {
+        this.magic = null;
+        const doc = shown ? house.end(kept) : null;
+        this.setMode(kept ? 'split' : was);
+        if (!doc) { this.refresh(); return; }
+        this.drawHouse(doc);
+        // Annuler reste possible après coup, tant qu'un seul niveau est en jeu.
+        if (kept && flat && !house.get().floors?.length) { this.history = [undo]; this.refresh(); }
+      },
+    }, mode);
+  }
+
+  /** Une autre maison à dessiner : le plan du niveau montré, et un historique neuf. */
+  private drawHouse(doc: PlanDoc) {
+    this.loadFloor(doc);
+    this.layouts.clear();
+    this.fit();
+    this.render();
+  }
+
   // ── Écran d'accueil ──────────────────────────────────────────────────────
 
   private renderEmpty() {
     const empty = !this.plan.walls.length && !(this.plan.items ?? []).length && this.tool === 'select';
+    // Rien de dessiné : un « + » pour ajouter un étage n'aurait pas de sens.
+    if (this.floorBar) this.floorBar.style.display = empty && (this.opts.floors?.list().length ?? 1) < 2 ? 'none' : 'flex';
     if (!empty) { this.emptyState?.remove(); this.emptyState = null; this.bubble.style.display = ''; this.hintEl.style.display = ''; return; }
     this.bubble.style.display = 'none';
     this.hintEl.style.display = 'none';
     if (this.emptyState) return;
-    const box = el('div', 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;overflow:auto;');
-    const card = el('div', 'max-width:720px;width:100%;text-align:center;');
+    // Centré par ses marges : centré par le conteneur, le haut deviendrait
+    // inaccessible quand l'écran est trop petit pour tout montrer.
+    const narrow = this.root.getBoundingClientRect().width < 700;
+    const box = el('div', `position:absolute;inset:0;display:flex;padding:${narrow ? '20px 12px' : '20px'};box-sizing:border-box;overflow:auto;`);
+    const card = el('div', 'max-width:720px;width:100%;margin:auto;text-align:center;');
     card.append(
       el('div', 'font-size:22px;font-weight:800;color:#1f2937;margin-bottom:6px;', t('planStartTitle')),
       el('div', 'font-size:14px;color:#6b7280;margin-bottom:22px;', t('planStartText')),
     );
-    const grid = el('div', 'display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;');
+    if (this.opts.house) card.append(this.magicTile());
+    const grid = el('div', 'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,calc(50% - 6px)),1fr));gap:12px;');
     const tile = (title: string, sub: string, art: Element, run: () => void) => {
       const b = el('button', `display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 10px;border-radius:16px;border:2px solid #e5e7eb;background:#fff;cursor:pointer;font-family:${FONT};transition:transform .12s,border-color .12s;`);
       b.addEventListener('mouseenter', () => { b.style.borderColor = '#38bdf8'; b.style.transform = 'translateY(-2px)'; });
       b.addEventListener('mouseleave', () => { b.style.borderColor = '#e5e7eb'; b.style.transform = ''; });
+      (art as HTMLElement).style.maxWidth = '100%';
       b.append(art, el('div', 'font-size:14px;font-weight:700;color:#111827;', title), el('div', 'font-size:11.5px;color:#6b7280;', sub));
       b.addEventListener('click', run);
       grid.append(b);
@@ -2500,6 +2578,21 @@ export class PlanEditor {
     box.append(card);
     this.stage.append(box);
     this.emptyState = box;
+  }
+
+  /** Le chemin le plus court, en grand au-dessus des autres. */
+  private magicTile(): HTMLButtonElement {
+    const b = el('button', `display:flex;align-items:center;gap:16px;width:100%;box-sizing:border-box;padding:16px 18px;margin-bottom:14px;border-radius:18px;border:none;cursor:pointer;text-align:left;color:#fff;font-family:${FONT};background:linear-gradient(120deg,#0ea5e9,#2563eb);box-shadow:0 12px 30px rgba(14,165,233,0.35);transition:transform .12s;`);
+    b.addEventListener('mouseenter', () => { b.style.transform = 'translateY(-2px)'; });
+    b.addEventListener('mouseleave', () => { b.style.transform = ''; });
+    const round = el('div', 'flex-shrink:0;display:flex;align-items:center;justify-content:center;width:58px;height:58px;border-radius:16px;background:rgba(255,255,255,0.18);');
+    round.append(icon('camera', 30));
+    const text = el('div', 'flex:1;min-width:0;');
+    text.append(el('div', 'font-size:18px;font-weight:800;', t('magicTile')), el('div', 'font-size:13.5px;opacity:0.92;margin-top:2px;', t('magicTileSub')));
+    b.append(round, text, icon('chevron', 22));
+    b.dataset.magicOpen = '';
+    b.addEventListener('click', () => this.openMagic());
+    return b;
   }
 
   /** La miniature d'un plan : ses pièces en couleur, ses murs en noir. */
@@ -2761,6 +2854,14 @@ export class PlanEditor {
     const close = this.iconButton('close', '', () => { this.showSettings = false; this.renderBubble(); });
     close.style.cssText += ';position:absolute;top:10px;right:10px;width:28px;height:28px;';
     this.bubble.append(close);
+    if (this.opts.house) {
+      const col = el('div', 'display:flex;flex-direction:column;gap:6px;margin-bottom:14px;');
+      const wide = (b: HTMLButtonElement) => { b.style.justifyContent = 'center'; col.append(b); return b; };
+      if (this.plan.walls.length) wide(this.pill(t('magicEdit'), () => this.openMagic('change'), true, 'wand')).dataset.magicEdit = '';
+      wide(this.pill(t('magicTile'), () => this.openMagic(), !this.plan.walls.length, 'camera')).dataset.magicOpen = '';
+      if (this.plan.walls.length) wide(this.pill(t('planReplay'), () => this.opts.house?.replay(), false, 'play'));
+      this.bubble.append(col);
+    }
     this.stepper(t('planWallHeight'), this.plan.wallHeight, 0.1, 1, 10, (v) => { this.plan.wallHeight = v; });
     this.stepper(t('planWallThickness'), this.plan.wallThickness, 0.01, 0.03, 1, (v) => { this.plan.wallThickness = v; });
 

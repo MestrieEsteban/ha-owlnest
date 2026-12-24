@@ -1,0 +1,670 @@
+/**
+ * plan/magic-ui.ts — créer sa maison en la montrant, ou en la racontant.
+ *
+ * Une photo du plan ou une phrase suffit : une IA la lit, `brief.ts` en fait un
+ * plan qui tient debout, `furnish.ts` le meuble, et la maison se construit en
+ * 3D. On corrige ensuite avec une seule mesure, ou une autre phrase.
+ *
+ * Trois chemins, du plus simple au plus économe, et jamais de cul-de-sac :
+ *   - l'IA reliée à Home Assistant, en un clic ;
+ *   - celle que la personne utilise déjà, par copier-coller (un compte gratuit
+ *     ou un abonnement suffit, sans aucune clé) ;
+ *   - pour une phrase, le dessinateur d'Owlnest, sur place et sans réseau.
+ *
+ * Rien n'est perdu tant qu'on n'a pas dit « je la garde » : la maison d'avant
+ * revient telle quelle.
+ */
+
+import { t, getLang, type StringKey } from '../i18n';
+import { icon } from '../ui/icons';
+import { askPhoto, askWords, askChange } from '../ai/ask';
+import { askHomeAi, homeAis, AiError, type AiHass, type HomeAi } from '../ai/home-ai';
+import { preparePhoto, imageIn, type Photo } from '../ai/photo';
+import { sampleAnswer, sampleSketch } from '../ai/sample';
+import { planFromBrief, briefFromPlan, type BriefReport } from './brief';
+import { BriefError, readBrief, type HomeBrief } from './brief-read';
+import { furnishHouse } from './furnish';
+import { floorViews, withFloorDoc } from './floors';
+import { faces } from './graph';
+import { pointInPolygon } from './geometry';
+import type { PlanDoc } from './types';
+
+const FONT = 'var(--primary-font-family, Inter, system-ui, sans-serif)';
+const C = {
+  sheet: 'linear-gradient(180deg,#101c34,#0b1220)', field: 'rgba(255,255,255,0.05)', line: 'rgba(255,255,255,0.12)',
+  text: '#e2e8f0', muted: '#94a3b8', sky: '#38bdf8', good: '#4ade80', bad: '#fca5a5',
+};
+
+export interface MagicOptions {
+  /** L'éditeur, que la feuille recouvre. */
+  root: HTMLElement;
+  hass: () => AiHass | null;
+  /** Toute la maison, étages compris. */
+  current: () => PlanDoc;
+  /** Montre cette maison, sans rien enregistrer ; `build` : en train de se construire. */
+  show: (plan: PlanDoc, build: boolean) => void;
+  /** Remet la maison d'avant, la feuille restant ouverte. */
+  reset: () => void;
+  /** Les niveaux de la maison montrée, pour passer de l'un à l'autre. */
+  floors?: { names: () => string[]; active: () => number; go: (k: number) => void };
+  /** La feuille se ferme : garder cette maison, ou revenir à celle d'avant. */
+  close: (kept: boolean) => void;
+}
+
+/** Ce qui a été lu, et de quoi le reconstruire quand on donne une mesure. */
+interface Draft { brief: HomeBrief; aspect: number; square: boolean; unit?: number; base?: PlanDoc }
+
+const PROVIDERS: { name: string; domain: string; key?: string; price: StringKey }[] = [
+  { name: 'Google Gemini', domain: 'google_generative_ai_conversation', key: 'https://aistudio.google.com/apikey', price: 'magicFree' },
+  { name: 'Claude', domain: 'anthropic', key: 'https://platform.claude.com/settings/keys', price: 'magicPaid' },
+  { name: 'ChatGPT', domain: 'openai_conversation', key: 'https://platform.openai.com/api-keys', price: 'magicPaid' },
+  { name: 'Ollama', domain: 'ollama', price: 'magicLocal' },
+];
+/** En dessous, la feuille du résultat s'installe en bas, repliée. */
+const NARROW = 640;
+/** Ce que la feuille du résultat couvre de la 3D, en pixels : à gauche, ou en bas. */
+export const magicCover = (width: number) => (width > 900 ? { left: 390, bottom: 0 } : { left: 0, bottom: width < NARROW ? 180 : 420 });
+
+const CHATS: [string, string][] = [['ChatGPT', 'https://chatgpt.com/'], ['Claude', 'https://claude.ai/new'], ['Gemini', 'https://gemini.google.com/app']];
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, css = '', text = ''): HTMLElementTagNameMap[K] => {
+  const e = document.createElement(tag);
+  if (css) e.style.cssText = css;
+  if (text) e.textContent = text;
+  return e;
+};
+
+const number = (v: number, digits = 0) => v.toLocaleString(getLang() === 'fr' ? 'fr-FR' : 'en-GB', { maximumFractionDigits: digits });
+const count = (key: StringKey, n: number) => t(key).replace('{n}', number(n));
+
+/** La même maison, vide. */
+function bare(plan: PlanDoc): PlanDoc {
+  return floorViews(plan).reduce((out, v) => withFloorDoc(out, v.index, { ...v.doc, items: [] }), plan);
+}
+
+/** Copie un texte, même là où le presse-papiers est interdit (Home Assistant en http). */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+  } catch { /* on passe par la sélection */ }
+  const area = el('textarea', 'position:fixed;left:-999px;top:0;opacity:0;');
+  area.value = text;
+  document.body.append(area);
+  area.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { /* rien d'autre à tenter */ }
+  area.remove();
+  return ok;
+}
+
+export class Magic {
+  private veil: HTMLDivElement;
+  private photo: Photo | null = null;
+  /** La photo est notre croquis d'exemple : sa lecture est déjà prête. */
+  private sample = false;
+  private words = '';
+  private draft: Draft | null = null;
+  private report: BriefReport | null = null;
+  private plan: PlanDoc | null = null;
+  private furnished = true;
+  private keepPhoto = true;
+  /** La maison d'avant : son apparence sert à la nouvelle, et c'est elle qu'on modifie. */
+  private readonly before: PlanDoc;
+  /** On en est à montrer ou raconter : une image déposée ou collée est la bienvenue. */
+  private asking = false;
+  /** Une réponse arrivée après qu'on est passé à autre chose ne compte plus. */
+  private turn = 0;
+  private timer = 0;
+
+  constructor(private opts: MagicOptions, private mode: 'create' | 'change' = 'create') {
+    this.before = opts.current();
+    this.veil = el('div');
+    this.veil.dataset.magic = '';
+    // Rien de ce qu'on tape ici n'est un raccourci de Home Assistant.
+    this.veil.addEventListener('keydown', (e) => e.stopPropagation());
+    // Une image lâchée à côté du cadre compte aussi : ailleurs, le navigateur
+    // l'ouvrirait à la place de la page.
+    this.veil.addEventListener('dragover', (e) => { e.preventDefault(); e.stopPropagation(); });
+    this.veil.addEventListener('drop', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const file = imageIn(e.dataTransfer) ?? e.dataTransfer?.files[0];
+      if (file && this.mode === 'create' && this.asking) void this.take(file);
+    });
+    const css = el('style');
+    css.textContent = [
+      '@keyframes owm-in{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}',
+      '@keyframes owm-scan{0%{top:-6%}100%{top:104%}}',
+      '@keyframes owm-dot{0%,80%,100%{opacity:.25}40%{opacity:1}}',
+      '[data-magic] button:focus-visible,[data-magic] textarea:focus-visible,[data-magic] a:focus-visible{outline:2px solid #38bdf8;outline-offset:2px}',
+      '[data-magic] textarea::placeholder{color:#64748b}',
+      '@media (prefers-reduced-motion:reduce){[data-magic] *{animation-duration:.01s!important}}',
+    ].join('\n');
+    opts.root.append(css, this.veil);
+    this.cleanup = () => { css.remove(); this.veil.remove(); };
+    window.addEventListener('paste', this.onPaste);
+    this.ask();
+  }
+
+  private cleanup: () => void;
+
+  /** Ferme sans rien dire de plus (l'éditeur se ferme). */
+  dispose() {
+    this.turn++;
+    clearInterval(this.timer);
+    window.removeEventListener('paste', this.onPaste);
+    this.cleanup();
+  }
+
+  /** Échap referme la feuille, mais ne jette pas une maison qui vient d'être dessinée. */
+  escape() {
+    if (!this.plan) this.finish(false);
+  }
+
+  private finish(kept: boolean) {
+    this.dispose();
+    this.opts.close(kept);
+  }
+
+  // ── Habillage ────────────────────────────────────────────────────────────
+
+  /** Une feuille neuve, au milieu de l'écran. */
+  private sheet(title: string, sub = '', back?: () => void): HTMLDivElement {
+    clearInterval(this.timer);
+    this.asking = false;
+    this.veil.innerHTML = '';
+    this.veil.style.cssText = `position:absolute;inset:0;z-index:40;display:flex;padding:14px;box-sizing:border-box;overflow:auto;background:rgba(3,7,18,0.62);pointer-events:auto;font-family:${FONT};color:${C.text};`;
+    const box = el('div', `position:relative;margin:auto;width:min(600px,100%);box-sizing:border-box;background:${C.sheet};border:1px solid ${C.line};border-radius:22px;padding:24px;box-shadow:0 30px 80px rgba(0,0,0,0.55);animation:owm-in .28s ease both;`);
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', title);
+    const close = this.round('close', t('magicCancel'), () => this.finish(false));
+    close.style.cssText += ';position:absolute;top:16px;right:16px;';
+    const head = el('div', 'padding-right:44px;margin-bottom:18px;');
+    if (back) {
+      const b = el('button', `display:inline-flex;align-items:center;gap:4px;border:none;background:none;padding:0;margin-bottom:10px;color:${C.muted};font:600 12.5px ${FONT};cursor:pointer;`);
+      b.append(icon('back', 15), document.createTextNode(t('magicBack')));
+      b.addEventListener('click', back);
+      head.append(b);
+    }
+    head.append(el('div', 'font-size:22px;font-weight:800;color:#fff;letter-spacing:-0.01em;', title));
+    if (sub) head.append(el('div', `font-size:14px;line-height:1.5;color:${C.muted};margin-top:5px;`, sub));
+    box.append(head, close);
+    this.veil.append(box);
+    return box;
+  }
+
+  private round(name: string, title: string, run: () => void): HTMLButtonElement {
+    const b = el('button', `display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;border:1px solid ${C.line};background:${C.field};color:${C.text};cursor:pointer;`);
+    b.title = title;
+    b.setAttribute('aria-label', title);
+    b.append(icon(name, 17));
+    b.addEventListener('click', run);
+    return b;
+  }
+
+  private button(label: string, run: () => void, kind: 'main' | 'soft' = 'soft', ic?: string): HTMLButtonElement {
+    const b = el('button', [
+      'display:inline-flex', 'align-items:center', 'justify-content:center', 'gap:8px', 'border-radius:12px', 'cursor:pointer', 'white-space:nowrap',
+      `font-family:${FONT}`, 'font-weight:700', kind === 'main' ? 'padding:13px 20px' : 'padding:9px 14px', `font-size:${kind === 'main' ? 15 : 13}px`,
+      kind === 'main' ? 'background:linear-gradient(180deg,#22b4f5,#0b93d8);border:1px solid #38bdf8;color:#fff;box-shadow:0 8px 22px rgba(14,165,233,0.35)'
+        : `background:${C.field};border:1px solid ${C.line};color:${C.text}`,
+    ].join(';'));
+    if (ic) b.append(icon(ic, kind === 'main' ? 18 : 16));
+    b.append(document.createTextNode(label));
+    b.addEventListener('click', run);
+    return b;
+  }
+
+  private link(label: string, href: string, main = false): HTMLAnchorElement {
+    const a = el('a', [
+      'display:inline-flex', 'align-items:center', 'gap:6px', 'border-radius:12px', 'padding:9px 14px', 'text-decoration:none', 'white-space:nowrap',
+      `font:700 13px ${FONT}`, main ? 'background:#0ea5e9;border:1px solid #38bdf8;color:#fff' : `background:${C.field};border:1px solid ${C.line};color:${C.text}`,
+    ].join(';'), label);
+    a.href = href;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.append(icon('chevron', 13));
+    return a;
+  }
+
+  private area(value: string, placeholder: string, rows: number, input: (v: string) => void): HTMLTextAreaElement {
+    const a = el('textarea', `width:100%;box-sizing:border-box;resize:none;background:${C.field};border:1px solid ${C.line};border-radius:14px;color:#fff;padding:12px 14px;font:14px/1.5 ${FONT};outline:none;`);
+    a.rows = rows;
+    a.value = value;
+    a.placeholder = placeholder;
+    a.addEventListener('input', () => input(a.value));
+    return a;
+  }
+
+  private label(text: string): HTMLDivElement {
+    return el('div', 'font-size:13px;font-weight:700;color:#cbd5e1;margin:16px 0 8px;', text);
+  }
+
+  private note(text: string, color = C.muted): HTMLDivElement {
+    return el('div', `font-size:12.5px;line-height:1.5;color:${color};`, text);
+  }
+
+  // ── 1. Montrer ou raconter ───────────────────────────────────────────────
+
+  /** L'IA de Home Assistant qui convient, celle qui voit s'il y a une photo. */
+  private reader(): HomeAi | null {
+    const all = homeAis(this.opts.hass());
+    return (this.photo ? all.find((a) => a.sees) : all[0]) ?? null;
+  }
+
+  private ask(problem = '') {
+    const change = this.mode === 'change';
+    const box = this.sheet(t(change ? 'magicEditTitle' : 'magicTitle'), t(change ? 'magicEditText' : 'magicIntro'));
+    this.asking = true;
+    const status = el('div', 'min-height:20px;margin-top:12px;text-align:center;');
+    const ai = this.reader();
+    const told = this.sample ? t('magicSampleOn') : ai ? t('magicBy').replace('{name}', ai.name) : t('magicNoAi');
+    status.append(this.note(problem || told, problem ? C.bad : C.muted));
+    if (!change) box.append(this.dropZone());
+    const words = this.area(this.words, t(change ? 'magicEditPh' : this.photo ? 'magicDetailPh' : 'magicWordsPh'), this.photo ? 2 : 3, (v) => { this.words = v; });
+    words.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) this.start(); });
+    const go = this.button(t(change ? 'magicEditGo' : 'magicGo'), () => this.start(), 'main', 'wand');
+    go.style.cssText += ';width:100%;margin-top:16px;';
+    go.dataset.magicGo = '';
+    // Le croquis d'exemple est déjà lu : rien à préciser.
+    if (!this.sample) box.append(...(change ? [] : [this.label(t(this.photo ? 'magicDetail' : 'magicWords'))]), words);
+    box.append(go, status);
+    if (!change && !this.photo) {
+      const link = el('button', `display:block;margin:10px auto 0;padding:4px 8px;border:none;background:none;color:${C.sky};font:600 13px ${FONT};cursor:pointer;text-decoration:underline;text-underline-offset:3px;`, t('magicSample'));
+      link.dataset.magicSample = '';
+      link.addEventListener('click', () => void sampleSketch().then((b) => this.take(b, true)).catch(() => this.ask(t('magicBadImage'))));
+      box.append(link);
+    }
+    if (change) setTimeout(() => words.focus(), 0);
+  }
+
+  private dropZone(): HTMLElement {
+    const zone = el('div', `position:relative;border:2px dashed ${this.photo ? 'transparent' : 'rgba(56,189,248,0.45)'};border-radius:16px;background:${C.field};overflow:hidden;transition:border-color .15s,background .15s;`);
+    const input = el('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.dataset.magicFile = '';
+    input.style.display = 'none';
+    input.addEventListener('change', () => { if (input.files?.[0]) void this.take(input.files[0]); });
+    zone.addEventListener('dragover', () => { zone.style.borderColor = C.sky; });
+    zone.addEventListener('dragleave', () => { zone.style.borderColor = this.photo ? 'transparent' : 'rgba(56,189,248,0.45)'; });
+    zone.append(input);
+    if (this.photo) {
+      const img = el('img', 'display:block;width:100%;max-height:230px;object-fit:contain;background:#fff;');
+      img.src = this.photo.src;
+      img.alt = '';
+      const off = this.round('close', t('magicPhotoRemove'), () => { this.photo = null; this.sample = false; this.ask(); });
+      off.style.cssText += ';position:absolute;top:10px;right:10px;background:rgba(11,18,32,0.85);';
+      zone.append(img, off);
+      return zone;
+    }
+    const pick = el('button', `display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;padding:26px 16px;border:none;background:none;color:${C.text};font-family:${FONT};cursor:pointer;`);
+    const round = el('div', 'display:flex;align-items:center;justify-content:center;width:54px;height:54px;border-radius:50%;background:rgba(56,189,248,0.14);color:#7dd3fc;margin-bottom:4px;');
+    round.append(icon('camera', 26));
+    pick.append(round, el('div', 'font-size:15px;font-weight:700;color:#fff;', t('magicDrop')), this.note(t('magicDropSub')));
+    pick.addEventListener('click', () => input.click());
+    zone.append(pick);
+    return zone;
+  }
+
+  /** Une image collée n'importe où dans la feuille : la façon la plus rapide depuis une capture d'écran. */
+  private onPaste = (e: ClipboardEvent) => {
+    const file = this.mode === 'create' && this.asking ? imageIn(e.clipboardData) : null;
+    if (!file) return;
+    e.preventDefault();
+    void this.take(file);
+  };
+
+  private async take(file: Blob, sample = false) {
+    if (/pdf$/i.test(file.type) || /\.pdf$/i.test((file as File).name ?? '')) { this.ask(t('magicPdf')); return; }
+    try {
+      this.photo = await preparePhoto(file);
+      this.sample = sample;
+      this.ask();
+    } catch {
+      this.ask(t('magicBadImage'));
+    }
+  }
+
+  // ── 2. Faire lire ────────────────────────────────────────────────────────
+
+  private request(words = this.words): string {
+    if (this.mode === 'change' || this.plan) return askChange(briefFromPlan(this.plan ?? this.before), words);
+    return this.photo ? askPhoto(words) : askWords(words);
+  }
+
+  private start() {
+    if (this.sample) {
+      // Le temps de voir passer le balayage, puis la lecture déjà prête.
+      const turn = ++this.turn;
+      this.work();
+      setTimeout(() => { if (turn === this.turn) this.receive(sampleAnswer(), false); }, 2200);
+      return;
+    }
+    if (!this.photo && !this.words.trim()) { this.ask(t('magicNeedInput')); return; }
+    void this.read(this.words);
+  }
+
+  private async read(words: string) {
+    const ai = this.reader(), hass = this.opts.hass();
+    if (!ai || !hass) { this.relay(words); return; }
+    const turn = ++this.turn;
+    this.work();
+    try {
+      const answer = await askHomeAi(hass, ai, this.request(words), this.plan ? undefined : this.photo?.square);
+      if (turn === this.turn) this.receive(answer, true);
+    } catch (err) {
+      if (turn !== this.turn) return;
+      console.warn('[Owlnest] reading the plan failed:', err);
+      if (err instanceof BriefError) this.failed(t('magicErrRead'), '', words);
+      else if (err instanceof AiError && err.reason === 'upload') this.failed(t('magicErrUpload'), err.message, words);
+      else this.failed(t('magicErrRefused').replace('{name}', ai.name), err instanceof Error ? err.message : String(err), words);
+    }
+  }
+
+  /** On regarde : la photo est balayée pendant que l'IA travaille. */
+  private work() {
+    const change = this.mode === 'change' || !!this.plan;
+    const box = this.sheet(t(change ? 'magicWorkChange' : 'magicWorkThink'), t('magicWorkTime'));
+    if (this.photo && !change) {
+      const frame = el('div', 'position:relative;border-radius:14px;overflow:hidden;background:#fff;');
+      const img = el('img', 'display:block;width:100%;max-height:300px;object-fit:contain;');
+      img.src = this.photo.src;
+      img.alt = '';
+      const beam = el('div', 'position:absolute;left:0;right:0;height:90px;margin-top:-90px;background:linear-gradient(180deg,rgba(14,165,233,0),rgba(14,165,233,0.35));border-bottom:2px solid #0ea5e9;animation:owm-scan 2.4s ease-in-out infinite alternate;');
+      frame.append(img, beam);
+      box.append(frame);
+    }
+    const line = el('div', 'display:flex;align-items:center;justify-content:center;gap:10px;padding:18px 0 4px;font-size:15px;font-weight:600;color:#fff;');
+    const dots = el('span', 'display:inline-flex;gap:4px;');
+    for (let i = 0; i < 3; i++) dots.append(el('span', `width:7px;height:7px;border-radius:50%;background:${C.sky};animation:owm-dot 1.2s ${i * 0.18}s infinite;`));
+    const text = el('span');
+    line.append(dots, text);
+    box.append(line);
+    const steps: StringKey[] = change ? ['magicWorkChange'] : this.photo ? ['magicWorkLook', 'magicWorkMeasure', 'magicWorkWalls', 'magicWorkRooms'] : ['magicWorkThink'];
+    let k = 0;
+    const next = () => { text.textContent = t(steps[Math.min(k, steps.length - 1)]); k++; };
+    next();
+    this.timer = window.setInterval(next, 4000);
+  }
+
+  private failed(what: string, detail: string, words: string) {
+    const box = this.sheet(t('magicErrTitle'), what, () => (this.plan ? this.result() : this.ask()));
+    if (detail) box.append(el('div', `font:12px/1.5 ui-monospace,monospace;color:${C.bad};background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.25);border-radius:12px;padding:10px 12px;max-height:120px;overflow:auto;word-break:break-word;`, detail.slice(0, 600)));
+    const row = el('div', 'display:flex;flex-wrap:wrap;gap:10px;margin-top:18px;');
+    row.append(this.button(t('magicRetry'), () => void this.read(words), 'main'), this.button(t('magicOther'), () => this.relay(words)));
+    box.append(row);
+  }
+
+  /** Avec l'IA que la personne utilise déjà : copier la demande, coller la réponse. */
+  private relay(words: string) {
+    const box = this.sheet(t('magicRelayTitle'), t('magicRelayText'), () => (this.plan ? this.result() : this.ask()));
+    const step = (n: number, text: string, ...content: HTMLElement[]) => {
+      const row = el('div', 'display:flex;gap:12px;margin-bottom:16px;');
+      row.append(el('div', 'flex-shrink:0;width:26px;height:26px;border-radius:50%;background:rgba(56,189,248,0.16);color:#7dd3fc;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;', String(n)));
+      const body = el('div', 'flex:1;min-width:0;');
+      body.append(el('div', 'font-size:14.5px;font-weight:700;color:#fff;margin:3px 0 9px;', text));
+      const line = el('div', 'display:flex;flex-wrap:wrap;gap:8px;');
+      line.append(...content);
+      body.append(line);
+      row.append(body);
+      box.append(row);
+    };
+    const copy = this.button(t('magicRelayCopy'), () => void copyText(this.request(words)).then((ok) => {
+      if (!ok) return;
+      copy.textContent = '';
+      copy.append(icon('check', 16), document.createTextNode(t('magicRelayCopied')));
+      copy.style.borderColor = C.good;
+      copy.style.color = C.good;
+    }), 'soft', 'copy');
+    copy.dataset.magicCopy = '';
+    step(1, t('magicRelay1'), copy);
+    step(2, t(this.photo && !this.plan ? 'magicRelay2Photo' : 'magicRelay2'), ...CHATS.map(([n, u]) => this.link(n, u)));
+    const bad = this.note('', C.bad);
+    bad.style.marginTop = '6px';
+    const paste = this.area('', t('magicRelayPh'), 3, (v) => {
+      bad.textContent = '';
+      if (!v.trim()) return;
+      try { readBrief(v); } catch { if (v.length > 40) bad.textContent = t('magicRelayBad'); return; }
+      // Le navigateur finit son collage, puis la feuille change.
+      const turn = ++this.turn;
+      setTimeout(() => { if (turn === this.turn) this.receive(v, false); }, 60);
+    });
+    paste.dataset.magicPaste = '';
+    step(3, t('magicRelay3'), paste, bad);
+
+    const auto = el('div', `display:flex;flex-wrap:wrap;align-items:center;gap:12px;border-top:1px solid ${C.line};padding-top:16px;`);
+    const text = el('div', 'flex:1;min-width:200px;');
+    text.append(el('div', 'font-size:13.5px;font-weight:700;color:#fff;margin-bottom:2px;', t('magicAuto')), this.note(t('magicAutoText')));
+    auto.append(text, this.button(t('magicConnect'), () => this.connect(words), 'soft', 'bolt'));
+    box.append(auto);
+  }
+
+  /** Relier une IA à Home Assistant, pas à pas ; on repère tout seul qu'elle est là. */
+  private connect(words: string, chosen = 0) {
+    const box = this.sheet(t('magicConnectTitle'), t('magicConnectText'), () => this.relay(words));
+    const p = PROVIDERS[chosen];
+    box.append(this.label(`1. ${t('magicConnect1')}`));
+    const grid = el('div', 'display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;');
+    PROVIDERS.forEach((q, i) => {
+      const on = i === chosen;
+      const b = el('button', `text-align:left;padding:11px 12px;border-radius:13px;border:1.5px solid ${on ? C.sky : C.line};background:${on ? 'rgba(56,189,248,0.12)' : C.field};color:#fff;cursor:pointer;font-family:${FONT};`);
+      b.append(el('div', 'font-size:13.5px;font-weight:700;', q.name), el('div', `font-size:11.5px;color:${C.muted};margin-top:2px;`, t(q.price)));
+      b.addEventListener('click', () => this.connect(words, i));
+      grid.append(b);
+    });
+    box.append(grid, this.label(`2. ${t('magicConnect2')}`));
+    if (p.key) box.append(this.link(t('magicConnect2Btn'), p.key));
+    else box.append(this.note(t('magicConnect2Local')));
+    box.append(this.label(`3. ${t('magicConnect3')}`), this.link(t('magicConnect3Btn'), `https://my.home-assistant.io/redirect/config_flow_start/?domain=${p.domain}`, true));
+
+    const wait = el('div', `display:flex;align-items:center;gap:10px;margin-top:20px;padding:12px 14px;border-radius:13px;background:${C.field};border:1px solid ${C.line};`);
+    const show = () => {
+      const ai = this.reader();
+      wait.innerHTML = '';
+      if (!ai) { wait.append(el('span', `width:8px;height:8px;border-radius:50%;background:${C.sky};animation:owm-dot 1.4s infinite;flex-shrink:0;`), this.note(t('magicConnectWait'))); return; }
+      clearInterval(this.timer);
+      wait.style.borderColor = 'rgba(74,222,128,0.5)';
+      const ok = el('span', `color:${C.good};display:flex;`);
+      ok.append(icon('check', 18));
+      const name = el('div', 'flex:1;font-size:13.5px;font-weight:700;color:#fff;', t('magicConnectOk').replace('{name}', ai.name));
+      wait.append(ok, name, this.button(t('magicContinue'), () => void this.read(words), 'main'));
+    };
+    box.append(wait);
+    const note = this.note(t('magicConnectNote'));
+    note.style.marginTop = '14px';
+    box.append(note);
+    this.timer = window.setInterval(show, 1500);
+    show();
+  }
+
+  // ── 3. Construire ────────────────────────────────────────────────────────
+
+  /** La réponse d'une IA. Lève `BriefError` si on n'y trouve pas de plan. */
+  private receive(answer: string, square: boolean) {
+    const brief = readBrief(answer);
+    const changing = this.mode === 'change' || !!this.plan;
+    this.draft = {
+      brief, square, aspect: this.photo && !square && brief.units === 'image' ? this.photo.aspect : 1,
+      ...(changing ? { base: this.plan ?? this.before } : {}),
+    };
+    this.build(true);
+  }
+
+  /** Refait la maison d'après ce qui a été lu et les réglages de la feuille. */
+  private build(animate: boolean) {
+    const d = this.draft;
+    if (!d) return;
+    // Une maison toute neuve se remeuble en entier : rien n'y est encore à la personne.
+    const fresh = this.mode === 'create';
+    const made = planFromBrief(d.brief, { aspect: d.aspect, unit: d.unit, base: d.base && fresh ? bare(d.base) : d.base });
+    let plan = made.plan;
+    if (!d.base) {
+      // Une maison neuve garde l'apparence déjà choisie et « Mes meubles ».
+      for (const k of ['outside', 'facade', 'plinth', 'roof', 'roofColor', 'library'] as const) {
+        if (this.before[k] !== undefined) (plan as unknown as Record<string, unknown>)[k] = this.before[k];
+      }
+    }
+    const lived = fresh || floorViews(d.base!).some((v) => (v.doc.items ?? []).length > 0);
+    if (this.furnished && lived) plan = furnishHouse(plan, made.wanted);
+    if (this.photo && this.keepPhoto && !d.base) plan = this.underlay(plan, made.image, d.square);
+    this.plan = plan;
+    this.report = made.report;
+    this.opts.show(plan, animate);
+    this.result();
+  }
+
+  /** La photo, pile sous chaque niveau : on vérifie d'un coup d'œil. */
+  private underlay(plan: PlanDoc, image: { x: number; y: number; width: number; height: number }[], square: boolean): PlanDoc {
+    const { src, aspect, frame } = this.photo!;
+    let out = plan;
+    // Les images suivent les niveaux du plus bas au plus haut ; les vues commencent par le rez-de-chaussée.
+    const order = floorViews(plan).slice().sort((a, b) => a.elevation - b.elevation);
+    order.forEach((v, i) => {
+      const at = image[i];
+      if (!at) return;
+      const f = square ? frame : { x: 0, y: 0, w: 1000, h: 1000 };
+      const background = { src, aspect, opacity: 0.35, x: at.x + (f.x / 1000) * at.width, y: at.y + (f.y / 1000) * at.height, width: (f.w / 1000) * at.width };
+      out = withFloorDoc(out, v.index, { ...floorViews(out)[v.index].doc, background });
+    });
+    return out;
+  }
+
+  // ── 4. Regarder, ajuster, garder ─────────────────────────────────────────
+
+  /** Sur un téléphone, la feuille se fait petite pour laisser voir la maison ; « Ajuster » la déplie. */
+  private more = false;
+
+  private result() {
+    clearInterval(this.timer);
+    this.asking = false;
+    const narrow = this.opts.root.getBoundingClientRect().width < NARROW, small = narrow && !this.more;
+    const r = this.report, plan = this.plan;
+    if (!r || !plan) return;
+    this.veil.innerHTML = '';
+    // La maison reste visible et se tourne : la feuille n'occupe qu'un coin.
+    this.veil.style.cssText = `position:absolute;inset:0;z-index:40;display:flex;align-items:flex-end;padding:14px;box-sizing:border-box;pointer-events:none;font-family:${FONT};color:${C.text};`;
+    const box = el('div', `pointer-events:auto;width:min(372px,100%);max-height:100%;overflow:auto;box-sizing:border-box;background:${C.sheet};border:1px solid ${C.line};border-radius:20px;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,0.5);animation:owm-in .4s .2s ease both;`);
+    box.dataset.magicResult = '';
+    box.append(el('div', 'font-size:18px;font-weight:800;color:#fff;margin-bottom:10px;', t(this.draft?.base ? 'magicDoneChange' : 'magicDoneTitle')));
+    if (narrow && !small) {
+      box.style.maxHeight = '70%';
+      const less = this.round('close', t('magicLess'), () => { this.more = false; this.result(); });
+      less.style.cssText += ';position:absolute;top:12px;right:12px;';
+      box.style.position = 'relative';
+      box.append(less);
+    }
+
+    const facts = el('div', 'display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;');
+    const fact = (text: string) => facts.append(el('span', `padding:5px 10px;border-radius:999px;background:${C.field};border:1px solid ${C.line};font-size:12.5px;font-weight:600;`, text));
+    fact(`${number(r.area)} m²`);
+    fact(r.rooms === 1 ? t('magicRoom1') : count('magicRooms', r.rooms));
+    if (r.floors > 1) fact(count('magicFloors', r.floors));
+    fact(count('magicDoors', r.doors));
+    fact(count('magicWindows', r.windows));
+    box.append(facts);
+    const levels = this.opts.floors;
+    if (levels && r.floors > 1) {
+      const row = el('div', `display:flex;gap:3px;padding:3px;margin-bottom:14px;border-radius:11px;background:${C.field};border:1px solid ${C.line};overflow-x:auto;`);
+      levels.names().forEach((name, k) => {
+        const on = k === levels.active();
+        const b = el('button', `flex:1;padding:7px 10px;border:none;border-radius:8px;cursor:pointer;white-space:nowrap;font:600 12.5px ${FONT};background:${on ? '#0ea5e9' : 'transparent'};color:${on ? '#fff' : C.muted};`, name);
+        b.addEventListener('click', () => { if (!on) { levels.go(k); this.result(); } });
+        row.append(b);
+      });
+      box.append(row);
+    }
+    if (r.notes && !small) {
+      const said = this.note(r.notes);
+      said.style.cssText += ';padding:0 0 0 10px;border-left:2px solid rgba(56,189,248,0.6);margin-bottom:14px;';
+      box.append(said);
+    }
+    // Une échelle devinée se vérifie tout de suite, même sur un petit écran.
+    if (!this.draft?.base && (!small || r.scale === 'guessed')) box.append(this.scaleRow(r.scale === 'guessed'));
+
+    // Corriger avec des mots : par l'IA reliée, ou en repassant par la sienne.
+    const row = el('div', 'display:flex;flex-direction:column;gap:8px;margin-bottom:14px;');
+    let words = '';
+    const fix = this.button(t('magicChangeGo'), () => { if (words.trim()) void this.read(words); });
+    const field = this.area('', t('magicChangePh'), 2, (v) => { words = v; fix.style.display = v.trim() ? '' : 'none'; });
+    field.dataset.magicFix = '';
+    field.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && words.trim()) { e.preventDefault(); void this.read(words); } });
+    fix.style.display = 'none';
+    row.append(el('div', 'font-size:13px;font-weight:700;color:#cbd5e1;', t('magicChange')), field, fix);
+    if (!small) box.append(row);
+
+    if (this.mode === 'create' && !small) {
+      const toggles = el('div', 'display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;');
+      toggles.append(this.toggle(t('magicFurnished'), this.furnished, (v) => { this.furnished = v; this.build(false); }));
+      if (this.photo && !this.draft?.base) toggles.append(this.toggle(t('magicKeepPhoto'), this.keepPhoto, (v) => { this.keepPhoto = v; this.build(false); }));
+      box.append(toggles);
+    }
+    const end = el('div', 'display:flex;gap:8px;');
+    const keep = this.button(t('magicKeep'), () => this.finish(true), 'main', 'check');
+    keep.style.cssText += ';flex:1;';
+    keep.dataset.magicKeep = '';
+    if (small) {
+      const adjust = this.button(t('magicAdjust'), () => { this.more = true; this.result(); });
+      adjust.dataset.magicAdjust = '';
+      end.append(keep, adjust);
+      box.append(end);
+      this.veil.append(box);
+      return;
+    }
+    end.append(keep, this.button(t(this.mode === 'change' ? 'magicCancel' : 'magicDiscard'), () => {
+      if (this.mode === 'change') { this.finish(false); return; }
+      this.opts.reset();
+      this.more = false;
+      this.plan = null;
+      this.draft = null;
+      this.ask();
+    }));
+    box.append(end);
+    this.veil.append(box);
+  }
+
+  private toggle(label: string, on: boolean, set: (v: boolean) => void): HTMLButtonElement {
+    const b = el('button', `display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;cursor:pointer;font:600 12.5px ${FONT};border:1px solid ${on ? C.sky : C.line};background:${on ? 'rgba(56,189,248,0.16)' : 'transparent'};color:${on ? '#fff' : C.muted};`);
+    if (on) b.append(icon('check', 14));
+    b.append(document.createTextNode(label));
+    b.setAttribute('aria-pressed', String(on));
+    b.addEventListener('click', () => set(!on));
+    return b;
+  }
+
+  /** « Largeur de [Séjour] : 5,20 m » : une mesure, et tout le logement suit. */
+  private scaleRow(guessed: boolean): HTMLElement {
+    const plan = this.plan!, all = faces(plan);
+    const rooms = plan.rooms.flatMap((r) => {
+      const f = all.filter((g) => pointInPolygon(r.seed, g.poly)).sort((a, b) => a.area - b.area)[0];
+      if (!f) return [];
+      const xs = f.poly.map((p) => p.x);
+      // La largeur qu'on mesure au mètre va d'un mur à l'autre, sans leur épaisseur.
+      return [{ id: r.id, name: r.name, area: f.area, wide: Math.max(...xs) - Math.min(...xs) - plan.wallThickness }];
+    }).sort((a, b) => b.area - a.area);
+    const wrap = el('div', `margin-bottom:14px;${guessed ? 'padding:12px;border-radius:14px;background:rgba(250,204,21,0.08);border:1px solid rgba(250,204,21,0.35);' : ''}`);
+    wrap.append(this.note(t(guessed ? 'magicScaleAsk' : 'magicScaleOk'), guessed ? '#fde68a' : C.muted));
+    const row = el('div', 'display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px;font-size:13px;');
+    const which = el('select', `flex:1;min-width:0;background:#111a2e;border:1px solid ${C.line};border-radius:10px;color:#fff;padding:8px 9px;font:600 13px ${FONT};`);
+    for (const r of rooms) { const o = el('option', '', r.name); o.value = r.id; which.append(o); }
+    const size = el('input', `width:64px;text-align:right;background:#111a2e;border:1px solid ${C.line};border-radius:10px;color:#fff;padding:8px 9px;font:700 13px ${FONT};outline:none;`);
+    size.inputMode = 'decimal';
+    size.dataset.magicSize = '';
+    const room = () => rooms.find((r) => r.id === which.value) ?? rooms[0];
+    const show = () => { size.value = number(room()?.wide ?? 0, 2); };
+    which.addEventListener('change', show);
+    const apply = () => {
+      const v = parseFloat(size.value.replace(',', '.')), was = room();
+      if (!was || !(v > 0.4) || Math.abs(v - was.wide) < 0.01) { show(); return; }
+      const thick = plan.wallThickness;
+      this.draft!.unit = this.report!.unit * ((v + thick) / (was.wide + thick));
+      this.build(false);
+    };
+    size.addEventListener('change', apply);
+    size.addEventListener('keydown', (e) => { if (e.key === 'Enter') size.blur(); });
+    show();
+    row.append(el('span', `color:${C.muted};`, t('magicScaleOf')), which, size, el('span', `color:${C.muted};`, 'm'));
+    wrap.append(row);
+    return wrap;
+  }
+}

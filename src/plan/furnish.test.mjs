@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { furnishRoom, furnishFloor, kindOf, itemsIn } from './furnish.mjs';
+import { furnishRoom, furnishFloor, furnishHouse, kindOf, itemsIn } from './furnish.mjs';
 import { planFromBrief } from './brief.mjs';
 import { templatePlan, TEMPLATES } from './templates.mjs';
 import { wallEnds, isBoundary, faces } from './graph.mjs';
@@ -141,4 +141,20 @@ test('une pièce minuscule ou sans porte ne fait rien planter', () => {
   assert.ok(Array.isArray(furnishFloor(plan)));
   assert.deepEqual(furnishRoom(plan, 'inconnue'), []);
   assert.ok(faces(plan).every((f) => pointInPolygon({ x: f.poly[0].x, y: f.poly[0].y }, f.poly) !== null));
+});
+
+test('toute la maison se meuble, étage compris, sans toucher aux pièces déjà meublées', () => {
+  const { plan } = planFromBrief({ floors: [
+    { name: 'Rez-de-chaussée', rooms: [{ name: 'Salon', box: [0, 0, 6, 5] }, { name: 'Cuisine', box: [6, 0, 9.5, 5] }], stairs: [{ at: [4.6, 4.3], rotation: 0 }] },
+    { name: 'Étage', rooms: [{ name: 'Chambre 1', box: [0, 0, 5, 5] }, { name: 'Palier', box: [5, 0, 9.5, 5] }] },
+  ] });
+  const mine = { id: 'mine', model: 'loungeSofa', x: 2, y: 2, rotation: 0 };
+  plan.items = [mine];
+  const full = furnishHouse(plan);
+  assert.deepEqual(full.items.filter((it) => it.x < 6), [mine], 'le salon reste tel quel');
+  assert.ok(full.items.some((it) => /kitchen/.test(it.model)), 'la cuisine est meublée');
+  assert.ok(full.floors[0].doc.items.some((it) => kindOf(it.model) === 'bed'), 'un lit à l’étage');
+  assert.equal(plan.items.length, 1, 'le plan donné n’est pas modifié');
+  const ids = [...full.items, ...full.floors[0].doc.items].map((i) => i.id);
+  assert.equal(new Set(ids).size, ids.length);
 });

@@ -307,6 +307,35 @@ export class EnvironmentController {
     this.requestRender();
   }
 
+  /**
+   * Retient l'éclairage du moment ; la fonction rendue le rétablit tel quel.
+   * Sert au grand beau de circonstance quand on montre une maison neuve : sans
+   * entité soleil, rien d'autre ne saurait y revenir.
+   */
+  remember(): () => void {
+    const sun = this.sunLight, hemi = this.hemiLight;
+    const pos = sun.position.clone(), sunColor = sun.color.clone(), sky = hemi.color.clone(), ground = hemi.groundColor.clone();
+    const base = this._baseHemiColor?.clone() ?? null, cycle = this._cycle, night = this._night;
+    const last = this._lastSky, weather = this._weatherState;
+    return () => {
+      this.removeWeatherParticles();
+      sun.position.copy(pos);
+      sun.color.copy(sunColor);
+      hemi.color.copy(sky);
+      hemi.groundColor.copy(ground);
+      this._baseHemiColor = base;
+      this._cycle = cycle;
+      this._night = night;
+      this._weatherType = 'none';
+      this._weatherState = '';
+      this.setSkyPos(...last);
+      this._applyAtmosphere('none');
+      if (weather) this.applyWeather(weather);
+      this.onSunMoved?.();
+      this.requestRender();
+    };
+  }
+
   applyWeather(weatherState: string) {
     const wanted: WeatherEffect = HA_WEATHER_MAP[weatherState] ?? 'none';
     // Le ciel peint suit l'état exact (« sunny » et « partlycloudy » ont le même effet, pas le même ciel).

@@ -54,6 +54,8 @@ export function dress(model: string, a: Accent): Record<string, string> | undefi
   if (/^q_Bathroom_Towel/.test(model)) return { Red: a.fabric };
   if (/^q_(Drawer|NightStand|Table|Chair)/.test(model)) return { Wood: WOOD, Wood_Dark: WOOD_DARK, Wood_Light: WOOD_LIGHT };
   if (/^(chair|lounge|stool|bench)/.test(model)) return { carpet: a.fabric, wood: WOOD };
+  // Blanches sur un mur blanc, les étagères ouvertes passent pour un escalier.
+  if (/^q_(Bookshelf|Shelf)/.test(model)) return { White: WOOD_LIGHT };
   if (/^(table|desk|bookcase|cabinet|sideTable|coatRack|bathroomMirror|bathroomCabinet)/.test(model)) return { wood: WOOD };
   return undefined;
 }

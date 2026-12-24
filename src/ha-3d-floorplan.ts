@@ -82,6 +82,8 @@ import { DISC_HIT_RADIUS, iconOffColor, paintPin, pinFaceKey, refreshPinPicture,
 import { syncPlanParts } from './plan/parts';
 import { emptyPlan, type PlanDoc, type OpeningKind } from './plan/types';
 import { PlanEditor } from './plan/editor-ui';
+import { Construction } from './plan/construct';
+import type { AiHass } from './ai/home-ai';
 import { migratePlan } from './plan/migrate';
 import { placeFurniture, bulbPosition } from './plan/furniture';
 import { catalogItem } from './plan/catalog';
@@ -495,7 +497,7 @@ export class Ha3dFloorplan extends HTMLElement {
       // Seulement si le soleil ou la météo ont bougé : chaque appel refait toutes les ombres.
       const { sun_entity: sun, weather_entity: weather } = this._effectiveConfig;
       if (!this._sim?.isActive && this._envWatch.changed(hass.states, [sun, weather].filter((id): id is string => !!id))) {
-        this._env?.updateFromHass(hass);
+        this._updateSky();
       }
       const changed = this._sceneStatesChanged(hass);
       if (changed && this._scene?.cards?.length) this._cardRenderer?.updateStates(hass);
@@ -592,6 +594,7 @@ export class Ha3dFloorplan extends HTMLElement {
    */
   applyPlan(plan: PlanDoc) {
     if (!this._scene) return;
+    this._endConstruction();
     this._scene = { ...this._scene, plan };
     const root = this._modelRoot;
     // Premier dessin, ou passage de la démo (ou d'un import) au plan : on charge.
@@ -625,6 +628,132 @@ export class Ha3dFloorplan extends HTMLElement {
     this._requestRender();
   }
 
+  /** L'étage à montrer au prochain dessin, retenu pour cet appareil. */
+  private _goFloor(k: number) {
+    this._activeFloor = Math.max(0, k);
+    try { localStorage.setItem(this._floorKey, String(this._activeFloor)); } catch { /* stockage bloqué */ }
+  }
+
+  /** Une autre maison à la place : la 3D se recentre sur elle, contrairement à une retouche. */
+  private _replaceHouse(plan: PlanDoc) {
+    const root = this._modelRoot;
+    if (root?.name === 'owlnest_plan' && hasWalls(plan)) {
+      const o = this._planOrigin(plan);
+      root.position.x = -o.x;
+      root.position.z = -o.y;
+    }
+    this._roomsCache = null;
+    this.applyPlan(plan);
+    if (this._plan) this._frameEditor();
+  }
+
+  // ── La maison se construit ───────────────────────────────────────────────
+
+  private _construction: Construction | null = null;
+  /** Le mouvement de grue qui l'accompagne ; il s'arrête dès qu'on touche à la vue. */
+  private _crane: { target: THREE.Vector3; end: THREE.Spherical; from: THREE.Spherical; dur: number; t0: number } | null = null;
+
+  /** De quoi quitter le grand beau, tant qu'il dure. */
+  private _fair: (() => void) | null = null;
+
+  /**
+   * Grand beau, le temps de montrer la maison : on la dessine souvent le soir,
+   * et des murs qui montent dans le noir n'impressionnent personne. Le vrai
+   * ciel revient ensuite.
+   */
+  private _setFairWeather(on: boolean) {
+    const env = this._env;
+    if (!env || on === !!this._fair) return;
+    if (!on) {
+      this._fair!();
+      this._fair = null;
+      this._updateSky();
+      return;
+    }
+    this._fair = env.remember();
+    env.removeWeatherParticles();
+    env.weatherType = 'none';
+    env.applyWeather('sunny');
+    this._fairSun(1);
+  }
+
+  /** Le soleil du grand beau : du petit matin (0) au milieu de matinée (1). */
+  private _fairSun(k: number) {
+    this._env?.applySunLight(THREE.MathUtils.lerp(13, 56, k), THREE.MathUtils.lerp(62, 142, k));
+    // Plus franc qu'au quotidien : c'est le moment où la maison se découvre.
+    if (this._sunLight) this._sunLight.intensity *= 1.7;
+    if (this._hemiLight) this._hemiLight.intensity *= 1.15;
+  }
+
+  /** Le ciel suit Home Assistant, ou la simulation en cours. */
+  private _updateSky() {
+    if (this._fair) return;
+    if (this._sim?.isActive) this._sim.applySimulation();
+    else if (this._hass) this._env?.updateFromHass(this._hass);
+  }
+
+  /** Montre la maison en train de se construire (voir plan/construct.ts). */
+  private _playConstruction() {
+    const root = this._modelRoot;
+    this._endConstruction();
+    if (!root || root.name !== 'owlnest_plan' || !this.camera || !this.controls) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    this._setFairWeather(true);
+    // Chaque mur et chaque meuble bouge seul : pas de regroupement d'ici la fin.
+    this._planPreviewing = true;
+    this._batch?.unmerge();
+    const show = new Construction(root);
+    this._construction = show;
+    // Des meubles déjà là (on rejoue) entrent en scène comme les autres.
+    root.traverse((o) => { if (o.name === 'plan_items' && o.userData.owlnestReady) show.furniture(o); });
+    this._camAnimTo = null;
+    const target = this.controls.target.clone();
+    const end = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(target));
+    const from = new THREE.Spherical(end.radius * 1.18, Math.min(end.phi + 0.32, 1.35), end.theta - 0.95);
+    this._crane = { target, end, from, dur: show.length + 0.6, t0: performance.now() };
+    this._requestShadowUpdate();
+    this._requestRender();
+  }
+
+  /** Une image de la construction. */
+  private _stepConstruction(now: number) {
+    const show = this._construction;
+    if (!show) return;
+    this._dirty = true;
+    const busy = show.tick(now);
+    // Recalculer les ombres à chaque image demande une bonne carte graphique :
+    // ailleurs, seulement quand un niveau a fini de monter.
+    if (show.shadows || this._quality.anchorShadows) { show.shadows = false; this._shadowsDirty = true; }
+    const c = this._crane;
+    if (c && this.camera && this.controls) {
+      const x = Math.min(1, (now - c.t0) / 1000 / c.dur), k = x * x * (3 - 2 * x);
+      const s = new THREE.Spherical(
+        THREE.MathUtils.lerp(c.from.radius, c.end.radius, k), THREE.MathUtils.lerp(c.from.phi, c.end.phi, k), THREE.MathUtils.lerp(c.from.theta, c.end.theta, k),
+      );
+      this.camera.position.setFromSpherical(s).add(c.target);
+      this.camera.lookAt(c.target);
+      // Le jour se lève pendant que la maison monte, là où les ombres suivent.
+      if (this._quality.anchorShadows) this._fairSun(k);
+      if (x >= 1) this._crane = null;
+    }
+    if (!busy && !this._crane) this._endConstruction();
+  }
+
+  /** La maison est finie (ou on y touche) : tout reprend sa place et son regroupement. */
+  private _endConstruction() {
+    const show = this._construction;
+    this._crane = null;
+    if (!show) return;
+    this._construction = null;
+    show.finish();
+    if (this._planEditor?.asking) this._fairSun(1);
+    else this._setFairWeather(false);
+    this._planPreviewing = false;
+    this._mergeStatic();
+    this._requestShadowUpdate();
+    this._requestRender();
+  }
+
   /**
    * Les meubles arrivent après la maison : leurs modèles se chargent à part.
    * Une fois posés, les lampes reliées à Home Assistant deviennent des ancres.
@@ -639,6 +768,8 @@ export class Ha3dFloorplan extends HTMLElement {
       void placeFurniture(v.doc, group, () => {
         if (root !== this._modelRoot) return;
         root.updateMatrixWorld(true);
+        const placed = group.children.find((o) => o.name === 'plan_items');
+        if (placed) { placed.userData.owlnestReady = true; this._construction?.furniture(placed); }
         // Les meubles arrivent après la fusion des objets immobiles : on la
         // refait pour qu'ils en profitent, sinon chacun coûte ses propres appels.
         this._batch?.unmerge();
@@ -794,6 +925,15 @@ export class Ha3dFloorplan extends HTMLElement {
       for (const key of HOUSE) { house[key] = level[key]; delete level[key]; }
       return { ...withFloorDoc(root, k, level as unknown as PlanDoc), ...house };
     };
+    // Dessiner par-dessus la démo repart d'une scène vierge.
+    const leaveDemo = (plan: PlanDoc) => {
+      if (!fromDemo || !hasWalls(plan) || !this._scene) return;
+      fromDemo = false;
+      this._scene = { ...this._scene, anchors: [], camera_views: [], parts: [] };
+      try { localStorage.removeItem(this._storageKey); } catch { /* stockage bloqué */ }
+    };
+    /** La maison d'avant, pendant qu'on en essaie une autre. */
+    let kept: { scene: OwlnestScene | null; floor: number; demo: boolean } | null = null;
     const saveHouse = (plan: PlanDoc) => {
       this.applyPlan(plan);
       this._ui?.refreshFloors();
@@ -826,11 +966,7 @@ export class Ha3dFloorplan extends HTMLElement {
         stopPreview();
         if (!this._scene) return;
         const plan = withLevel(doc);
-        if (fromDemo && hasWalls(plan)) {
-          fromDemo = false;
-          this._scene = { ...this._scene, anchors: [], camera_views: [], parts: [] };
-          try { localStorage.removeItem(this._storageKey); } catch { /* stockage bloqué */ }
-        }
+        leaveDemo(plan);
         this.applyPlan(plan);
         this._schedulePlanSave(800);
       },
@@ -873,6 +1009,37 @@ export class Ha3dFloorplan extends HTMLElement {
         },
         all: () => { const root = this._planDoc(); return root ? floorViews(root).map((f) => f.doc) : []; },
       },
+      house: {
+        get: () => (fromDemo ? null : this._planDoc()) ?? emptyPlan(),
+        hass: () => this._hass as unknown as AiHass | null,
+        replay: () => this._playConstruction(),
+        begin: () => { stopPreview(); kept = { scene: this._scene, floor: this._activeFloor, demo: fromDemo }; },
+        show: (plan, build) => {
+          leaveDemo(plan);
+          // Pendant la construction on voit toute la maison, étages compris.
+          this._goFloor(floorViews(plan).length - 1);
+          this._replaceHouse(plan);
+          this._ui?.refreshFloors();
+          this._setFairWeather(true);
+          if (build) this._playConstruction();
+        },
+        end: (keep) => {
+          this._endConstruction();
+          this._setFairWeather(false);
+          if (!keep && kept) {
+            this._scene = kept.scene;
+            fromDemo = kept.demo;
+            this._goFloor(kept.floor);
+          } else this._goFloor(0);
+          kept = null;
+          const plan = this._scene?.plan;
+          if (plan && hasWalls(plan)) this._replaceHouse(plan);
+          else { this._syncPlanPartsAfterLoad = true; void this._loadModel(); }
+          this._ui?.refreshFloors();
+          if (keep) this._schedulePlanSave(0);
+          return levelDoc() ?? emptyPlan();
+        },
+      },
       // La même liste que pour poser une ancre : par étage et par pièce.
       pickEntity: (_current, done) => {
         if (!this._hass || !this.overlayContainer) return;
@@ -897,8 +1064,9 @@ export class Ha3dFloorplan extends HTMLElement {
         if (this.modelLoaded && this._modelRoot) this._enterEditMode(id);
         else this._setFullscreen('edit', false);
       },
-      onLayout: (covered) => {
+      onLayout: (covered, below) => {
         this._viewShift = covered;
+        this._viewLift = below;
         this._applyViewShift();
         if (this._plan && !this._framedBox) this._frameEditor();
       },
@@ -908,6 +1076,7 @@ export class Ha3dFloorplan extends HTMLElement {
         this._updateRoofVisibility();
         this._framedBox = null;
         this._viewShift = 0;
+        this._viewLift = 0;
         this._ui?.setHidden(false);
         this._setFullscreen('plan', false);
         this._applyViewShift();
@@ -1140,7 +1309,8 @@ export class Ha3dFloorplan extends HTMLElement {
     this._detachDrop = attachDropZone(
       card,
       this.overlayContainer,
-      () => this._canImport(),
+      // Une image lâchée sur « Crée ta maison » est pour elle.
+      () => this._canImport() && !this._planEditor?.asking,
       (source) => this._importModel(source),
     );
 
@@ -4289,6 +4459,7 @@ export class Ha3dFloorplan extends HTMLElement {
     this.controls.addEventListener('change', () => this._requestRender());
     // Toucher la caméra (doigt, souris, molette, clavier) prend la main : un
     // vol en cours vers une vue s'arrête là où il en est.
+    this.controls.addEventListener('start', () => { this._crane = null; });
     this.controls.addEventListener('start', () => {
       this._camAnimTo = null;
     });
@@ -4371,6 +4542,8 @@ export class Ha3dFloorplan extends HTMLElement {
     const dt = Math.min((now - this._lastTime) / 1000, 0.1);
     this._lastTime = now;
     const loopT0 = this._perfEl ? performance.now() : 0;
+
+    this._stepConstruction(now);
 
     // Camera fly-to animation
     if (this._camAnimTo && this.camera && this.controls) {
@@ -4764,14 +4937,7 @@ export class Ha3dFloorplan extends HTMLElement {
     this._syncReflections();
 
     // Re-apply environment: sun mode, orientation, intensities via applySunLight
-    if (this._env) {
-      // If simulation is active, re-apply it (it calls applySunLight internally)
-      if (this._sim?.isActive) {
-        this._sim.applySimulation();
-      } else if (this._hass) {
-        this._env.updateFromHass(this._hass);
-      }
-    }
+    this._updateSky();
 
     this._requestShadowUpdate();
   }
@@ -5079,8 +5245,11 @@ export class Ha3dFloorplan extends HTMLElement {
     const vfov = (this.camera.fov * Math.PI) / 180;
     // Seule la partie de la carte que l'éditeur de plan ne couvre pas compte.
     const visible = this.canvas?.clientWidth ? 1 - Math.abs(this._viewShift) / this.canvas.clientWidth : 1;
+    const above = this.canvas?.clientHeight ? 1 - this._viewLift / this.canvas.clientHeight : 1;
     const hfov = 2 * Math.atan(Math.tan(vfov / 2) * this.camera.aspect * Math.max(visible, 0.2));
-    const dist = (radius / Math.sin(Math.min(vfov, hfov) / 2)) * 0.85;
+    const tall = 2 * Math.atan(Math.tan(vfov / 2) * Math.max(above, 0.2));
+    // À côté de la feuille « Crée ta maison », toute la maison doit tenir.
+    const dist = (radius / Math.sin(Math.min(tall, hfov) / 2)) * (this._planEditor?.asking ? 1 : 0.85);
 
     const elevation = (50 * Math.PI) / 180;
     const azimuth = (25 * Math.PI) / 180;
@@ -5537,7 +5706,7 @@ export class Ha3dFloorplan extends HTMLElement {
         this._lightEmissive.sync(model, this.anchors, this._hass);
         this._updateOverlayStates();
         this._evaluatePassiveConditions();
-        this._env?.updateFromHass(this._hass);
+        this._updateSky();
         // Amorce le moteur : sans cela, la premiere mise a jour d'etat apres le
         // chargement serait consommee par l'instantane initial.
         this._evaluateRules();
@@ -6688,11 +6857,13 @@ export class Ha3dFloorplan extends HTMLElement {
    * pour rester dans la partie visible de la carte.
    */
   private _viewShift = 0;
+  /** Ce qui couvre le bas de la 3D, en pixels (la feuille du résultat, sur un téléphone). */
+  private _viewLift = 0;
 
   private _applyViewShift() {
     if (!this.camera || !this.canvas) return;
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
-    if (this._viewShift !== 0 && w && h) this.camera.setViewOffset(w, h, -this._viewShift / 2, 0, w, h);
+    if ((this._viewShift || this._viewLift) && w && h) this.camera.setViewOffset(w, h, -this._viewShift / 2, this._viewLift / 2, w, h);
     else this.camera.clearViewOffset();
     this._requestRender();
   }

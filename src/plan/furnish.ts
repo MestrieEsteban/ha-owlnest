@@ -21,6 +21,7 @@ import { roomsBeside } from './brief';
 import { evokes, normalizeName, roomTypeOf, type RoomType } from './rooms';
 import { layout, toPlan, wellCorners, stairRise, stairAxes } from './stairs';
 import { catalogItem } from './catalog';
+import { floorViews, floorDoc, withFloorDoc } from './floors';
 import { SIZES } from './sizes';
 import { accentOf, dress } from './looks';
 
@@ -1085,5 +1086,17 @@ export function furnishFloor(doc: PlanDoc, opts: Omit<FurnishOptions, 'hints'> &
     if (itemsIn(doc, r.id).some((it) => !catalogItem(it.model)?.light)) continue;
     out.push(...furnishRoom(doc, r.id, { ...opts, hints: opts.hints?.get(r.id) }));
   }
+  return out;
+}
+
+/** Meuble tous les niveaux d'un logement, pièces vides seulement. `hints` : ce qu'on y a vu, par pièce. */
+export function furnishHouse(plan: PlanDoc, hints?: Map<string, string[]>): PlanDoc {
+  const views = floorViews(plan), house = roomTypes(...views.map((v) => v.doc));
+  let out = plan;
+  views.forEach((v, k) => {
+    const below = views.filter((q) => q.elevation < v.elevation).sort((a, b) => b.elevation - a.elevation)[0]?.doc;
+    const added = furnishFloor(v.doc, { below, house, hints });
+    if (added.length) out = withFloorDoc(out, k, { ...floorDoc(out, k), items: [...(v.doc.items ?? []), ...added] });
+  });
   return out;
 }
