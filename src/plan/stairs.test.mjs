@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { planFromBrief } from './brief.mjs';
 import { stairSteps, layout, wellCorners, inStair, TREADS } from './stairs.mjs';
 import { buildHouse } from './house.mjs';
 import { addFloor } from './floors.mjs';
@@ -68,4 +70,18 @@ test("l'escalier monte jusqu'à l'étage, dont le sol est percé au-dessus de lu
   box.computeBoundingBox();
   const rise = plan.floors[0].elevation;
   assert.ok(Math.abs(box.boundingBox.max.y - rise) < 1e-6, `${box.boundingBox.max.y} pour ${rise}`);
+});
+
+test('vue de l’étage, la terrasse du bas reste à ciel ouvert', () => {
+  const { plan } = planFromBrief({ floors: [
+    { name: 'Rez-de-chaussée', rooms: [{ name: 'Salon', box: [0, 0, 6, 5] }, { name: 'Terrasse', box: [0, -3, 6, 0] }, { name: 'Garage', box: [6, 0, 9, 5] }] },
+    { name: 'Étage', rooms: [{ name: 'Chambre', box: [0, 0, 6, 5] }] },
+  ] });
+  const root = buildHouse(plan, 1).root, high = [];
+  root.updateMatrixWorld(true);
+  root.traverse((o) => { if (o.isMesh && /^plan_(slab|parapet)/.test(o.name)) high.push(new THREE.Box3().setFromObject(o)); });
+  assert.ok(high.length > 2);
+  // Rien au-dessus de la terrasse (z < 0), mais le garage a bien son toit.
+  assert.ok(high.every((b) => b.min.z > -0.2), 'une dalle flotte sur la terrasse');
+  assert.ok(high.some((b) => b.max.x > 8.5));
 });

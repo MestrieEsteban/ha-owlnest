@@ -18,7 +18,7 @@ import { PLAN_COLORS } from './types';
 import { buildPlan, prism, facadePiece } from './build';
 import { floorViews, SLAB } from './floors';
 import { WALL_ATTR } from './low-walls';
-import { faces, isBoundary, wallEnds, wallLength, thicknessOf } from './graph';
+import { faces, isBoundary, wallEnds, wallLength, thicknessOf, enclosed } from './graph';
 import { wallFootprints } from './footprint';
 import { type Pt, add, mul, norm, perp, sub, clipAlong, pointInPolygon } from './geometry';
 import { hipRoof, planOutline, offset } from './roof';
@@ -152,24 +152,27 @@ function footprintOf(doc: PlanDoc): Pt[][] {
   return polys;
 }
 
-/**
- * Le muret autour d'un toit plat : sur les murs de façade du niveau, là où
- * l'étage du dessus ne se pose pas (`above` : son emprise). Sans lui, un toit
- * plat ressemble à une boîte coupée.
- */
-/** Un mur de façade : une pièce d'un seul côté. */
-function isFacade(doc: PlanDoc, rooms: Pt[][], w: PlanDoc['walls'][number]): boolean {
+/** Les pièces couvertes d'un niveau : une terrasse, un balcon restent à ciel ouvert. */
+const covered = (doc: PlanDoc): Pt[][] => faces(doc).filter((f) => enclosed(doc, f.nodes)).map((f) => f.poly);
+
+/** Combien de côtés d'un mur donnent sur une pièce couverte : 1 pour une façade, 0 pour un garde-corps de terrasse. */
+function indoorSides(doc: PlanDoc, rooms: Pt[][], w: PlanDoc['walls'][number]): number {
   const [a, b] = wallEnds(doc, w);
   const dir = norm(sub(b, a)), n = perp(dir);
   const off = thicknessOf(doc, w) / 2 + 0.05;
   const mid = add(a, mul(dir, wallLength(doc, w) / 2));
   const inside = (p: Pt) => rooms.some((r) => pointInPolygon(p, r));
-  return inside(add(mid, mul(n, off))) !== inside(sub(mid, mul(n, off)));
+  return Number(inside(add(mid, mul(n, off)))) + Number(inside(sub(mid, mul(n, off))));
 }
 
+/**
+ * Le muret autour d'un toit plat : sur les murs de façade du niveau, là où
+ * l'étage du dessus ne se pose pas (`above` : son emprise). Sans lui, un toit
+ * plat ressemble à une boîte coupée.
+ */
 function parapets(doc: PlanDoc, above: Pt[][], y0: number, color: string, kind: PlanDoc['facade']): THREE.Mesh[] {
-  const rooms = faces(doc).map((f) => f.poly);
-  const covered = (p: Pt) => above.some((r) => pointInPolygon(p, r));
+  const rooms = covered(doc);
+  const under = (p: Pt) => above.some((r) => pointInPolygon(p, r));
   const feet = wallFootprints(doc);
   const out: THREE.Mesh[] = [];
   const STEP = 0.1;
@@ -180,13 +183,13 @@ function parapets(doc: PlanDoc, above: Pt[][], y0: number, color: string, kind: 
     const L = wallLength(doc, w);
     if (L < 1e-3) continue;
     const dir = norm(sub(b, a));
-    if (!isFacade(doc, rooms, w)) continue;
+    if (indoorSides(doc, rooms, w) !== 1) continue;
     // Les tronçons hors de l'étage du dessus, le long du mur.
     const steps = Math.max(1, Math.ceil(L / STEP));
     let start: number | null = null;
     for (let i = 0; i <= steps; i++) {
       const u = (i / steps) * L;
-      const free = i < steps && !covered(add(a, mul(dir, Math.min(u + L / steps / 2, L))));
+      const free = i < steps && !under(add(a, mul(dir, Math.min(u + L / steps / 2, L))));
       if (free && start === null) start = u;
       if (!free && start !== null) {
         // Aux bouts du mur, le tronçon garde ses coins (onglets des angles).
@@ -208,7 +211,7 @@ function roofSlab(doc: PlanDoc, top: number, id: string, above: Pt[][], look: Pi
   const y0 = doc.wallHeight ?? 2.5;
   // Un peu sous le sol de l'étage, pour que les deux surfaces ne se battent pas.
   const y1 = Math.max(top - 0.025, y0 + 0.05);
-  const polys = faces(doc).map((f) => f.poly);
+  const polys = covered(doc);
   if (!polys.length) return null;
   // Le dessus du toit en gris ; au-dessus des murs, la façade continue
   // jusqu'au muret, sans bande de dalle entre les deux.
@@ -221,8 +224,9 @@ function roofSlab(doc: PlanDoc, top: number, id: string, above: Pt[][], look: Pi
     const foot = feet.get(w.id);
     if (!foot || foot.length < 3 || isBoundary(doc, w)) return;
     // Façade : à peine plus haute que le toit, les deux dessus ne se battent
-    // pas. Mur intérieur : du toit, au même niveau.
-    const facade = isFacade(doc, polys, w);
+    // pas. Mur intérieur : du toit, au même niveau. Garde-corps : rien au-dessus.
+    const sides = indoorSides(doc, polys, w), facade = sides === 1;
+    if (!sides) return;
     const m = facade
       ? facadePiece(foot, y0, Math.max(top, y1 + 0.004), color, look.facade)
       : new THREE.Mesh(prism(foot, y0, y1), slabMat);
