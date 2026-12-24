@@ -30,7 +30,7 @@ function read(r) {
     if (o.type === 'run') return `run ${o.entity}`;
     if (o.type === 'undo') return 'undo';
     if (o.type === 'see') return `see ${o.what}${place ? ` ${place}` : ''}${o.back ? ` -${o.back}` : ''}${o.hour === undefined ? '' : ` ${o.hour}h`}${o.mood ? ` ${o.mood}` : ''}`;
-    if (o.type === 'ask') return `ask ${o.about}${place ? ` ${place}` : ''}${o.entities.length ? ` ${o.entities.map((e) => e.split('.')[1]).join(' ')}` : ''}`;
+    if (o.type === 'ask') return `ask ${o.about}${place ? ` ${place}` : ''}${o.entities.length ? ` ${o.entities.map((e) => e.split('.')[1]).join(' ')}` : ''}${[o.most, o.feel, o.ahead].filter(Boolean).map((x) => ` ${x}`).join('')}`;
     return `${o.act}${o.value === undefined ? '' : ` ${o.value}`}${o.color ? ` ${o.color.kelvin ?? o.color.rgb.join('/')}` : ''} ${o.entities.map((e) => e.split('.')[1]).join(' ')}`;
   };
   return [...r.orders.map(one), ...(r.which ? [`which ${r.which.by} ${r.which.options.map((o) => o.label).join('|')}`] : [])].join(' ; ');
@@ -94,23 +94,35 @@ test('le reste de la maison', () => table([
   ['lance l’aspirateur', 'start robot'], ['passe l’aspirateur', 'start robot'], ['lance Dobby', 'start robot'],
   ['bonne nuit', 'run script.nuit'], ['lance la scène cosy', 'run scene.cosy'], ['ambiance TV', 'run scene.tv'], ['active le mode cinéma', 'on cinema'], ['mode cinéma', 'run input_boolean.cinema'],
   ['fermer tous les volets', 'run script.volets'], ['ferme tous les volets', 'close salon balcon cuisine'],
-  ['annule', 'undo'], ['undo', 'undo'],
+  ['annule', 'undo'], ['undo', 'undo'], ['éteins derrière moi', `off ${LIGHTS}`], ['baisse le son', 'which room Salon|Cuisine|Entrée'],
   ['éteins le salon et ferme les volets de la cuisine', 'off salon lampadaire plafonnier_salon ; close cuisine'],
 ]));
 
 test('demander', () => table([
   ['il fait combien dans la chambre ?', 'ask heat 2:a'], ['Quelle est la température du salon ?', 'ask heat 0:s'], ['quelle température fait-il ?', 'ask heat'], ['température cuisine', 'ask heat 0:c'],
-  ['how warm is the bedroom?', 'ask heat 2:a'], ['humidité de la cave', 'ask damp 1:v'], ['il fait froid dans la chambre', 'ask heat 2:a'],
+  ['how warm is the bedroom?', 'ask heat 2:a'], ['humidité de la cave', 'ask damp 1:v'], ['il fait froid dans la chambre', 'ask heat 2:a cold'],
   ['quelles lumières sont allumées ?', 'ask lights'], ['est-ce que la lumière de la cuisine est allumée ?', 'ask lights 0:c'], ['qu’est-ce qui est allumé en haut ?', 'ask lights #2'],
   ['qu’est-ce qui est ouvert ?', 'ask open'], ['tout est fermé ?', 'ask open'], ['est-ce que les fenêtres sont fermées ?', 'ask open'],
   ['la porte d’entrée est fermée ?', 'ask state porte'], ['is the front door locked?', null],
   ['qui est à la maison ?', 'ask who'], ['où est Cindie ?', 'ask who cindie'], ['who is home?', 'ask who'],
-  ['qu’est-ce qui consomme le plus ?', 'ask power'], ['combien on consomme ?', 'ask power'], ['quel temps fait-il ?', 'ask weather'], ['météo', 'ask weather'],
+  ['qu’est-ce qui consomme le plus ?', 'ask power high'], ['combien on consomme ?', 'ask power'], ['quel temps fait-il ?', 'ask weather'], ['météo', 'ask weather'],
   ['quelles piles sont faibles ?', 'ask battery'], ['tout va bien ?', 'ask news'], ['quoi de neuf à la maison ?', 'ask news'], ['Is everything ok?', 'ask news'], ['what’s up?', 'ask news'], ['le lampadaire est allumé ?', 'ask state lampadaire'],
 ]));
 
+test('demander autrement : la plus froide, la pluie à venir, avant de partir', () => table([
+  ['où fait-il le plus froid ?', 'ask heat low'], ['quelle est la pièce la plus froide ?', 'ask heat low'], ['quelle pièce est la plus chaude ?', 'ask heat high'], ['il fait froid où ?', 'ask heat low'], ['quelle est la pièce la plus humide ?', 'ask damp high'],
+  ['where is it the coldest?', 'ask heat low'], ['which room is the warmest?', 'ask heat high'],
+  ['j’ai froid', 'ask heat cold'], ['j’ai trop chaud dans le salon', 'ask heat 0:s hot'], ['il fait trop chaud dans la chambre', 'ask heat 2:a hot'], ['it’s too hot in the bedroom', 'ask heat 2:a hot'],
+  ['est-ce qu’il pleut ?', 'ask weather'], ['il va pleuvoir ?', 'ask weather soon'], ['faut-il un parapluie ?', 'ask weather soon'], ['will it rain?', 'ask weather soon'], ['do I need an umbrella?', 'ask weather soon'], ['quel temps demain ?', 'ask weather tomorrow'], ['météo de demain', 'ask weather tomorrow'], ['il fera froid demain ?', 'ask weather tomorrow'],
+  ['il fait combien dehors ?', 'ask weather'], ['quelle température fait-il dehors ?', 'ask weather'],
+  ['à quelle heure se couche le soleil ?', 'ask sun'], ['when does the sun set?', 'ask sun'], ['il fait nuit à quelle heure ?', 'ask sun'],
+  ['combien de lumières sont allumées ?', 'ask lights'], ['est-ce que j’ai laissé une lumière allumée ?', 'ask lights'], ['j’ai oublié d’éteindre quelque chose ?', 'ask lights'], ['did I leave a light on?', 'ask lights'],
+  ['depuis quand la porte d’entrée est ouverte ?', 'ask state porte'], ['l’air est bon ?', 'ask air'], ['is the air ok?', 'ask air'],
+  ['je pars', 'ask leaving'], ['on y va', 'ask leaving'], ['I’m leaving', 'ask leaving'], ['aide', 'ask help'], ['que sais-tu faire ?', 'ask help'], ['what can you do?', 'ask help'], ['merci', 'ask thanks'], ['bonjour', 'ask hello'],
+]));
+
 test('regarder', () => table([
-  ['montre-moi la cuisine', 'see room 0:c'], ['va dans le garage', 'see room 1:g'], ['show me the bedroom', 'see room 2:a'], ['montre l’étage', 'see floor #2'], ['montre toute la maison', 'see home'],
+  ['montre-moi la cuisine', 'see room 0:c'], ['va dans le garage', 'see room 1:g'], ['où est le garage ?', 'see room 1:g'], ['c’est où la cave ?', 'see room 1:v'], ['montre-moi où est la salle de bain', 'see room 2:b'], ['where is the bathroom?', 'see room 2:b'], ['montre le salon en 3D', 'see room 0:s'], ['montre-moi l’air', 'see air'], ['montre-moi hier', 'see replay -1'], ['show me yesterday', 'see replay -1'], ['show me the bedroom', 'see room 2:a'], ['montre l’étage', 'see floor #2'], ['montre toute la maison', 'see home'],
   ['fais-moi visiter', 'see visit'], ['visite la chambre', 'see visit 2:a'], ['montre la chaleur', 'see heat'], ['montre-moi la température', 'see heat'], ['affiche les mouvements', 'see people'], ['montre la consommation', 'see power'],
   ['qu’est-ce qui s’est passé hier soir ?', 'see replay -1 18h'], ['rejoue la journée', 'see replay'], ['revois cette nuit', 'see replay 23h'], ['what happened yesterday?', 'see replay -1'], ['que s’est-il passé à 15 h ?', 'see replay 15h'],
   ['montre les automatisations', 'see autos'],
@@ -134,7 +146,9 @@ test('la suite d’une conversation', () => {
 
 test('quand il manque un mot : la pièce qu’on regarde, ou un choix', () => {
   table([['éteins la lumière', 'which room Salon|Cuisine']]);
-  table([['allume la lumière', 'on chevet'], ['ouvre le volet', 'which room Salon|Cuisine']], { ...home, here: '2:a' });
+  table([['allume la lumière', 'on chevet'], ['allume', 'on chevet'], ['il fait sombre', 'on chevet'], ['it’s too dark', 'on chevet'], ['ouvre le volet', 'which room Salon|Cuisine']], { ...home, here: '2:a' });
+  // Une télé qui joue : « moins fort » parle d'elle.
+  table([['moins fort', 'down tv'], ['plus fort', 'up tv']], { ...home, things: home.things.map((t) => (t.entity === 'media_player.tv' ? { ...t, on: true } : t)) });
   const r = understand('éteins la lumière', home);
   assert.deepEqual(chosen(r.which, '0:c', home).entities, ['light.cuisine']);
   const t = understand('allume le plafonnier', home);

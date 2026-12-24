@@ -8,7 +8,7 @@
 import { t, tn, getLang, type StringKey } from '../i18n';
 import { feeds, reading } from '../layers/measures';
 import { roomTypeOf, type RoomType } from '../plan/rooms';
-import { andList } from '../talk/answers';
+import { andList, cellName } from '../talk/answers';
 import type { DoOrder, TalkHome, TalkThing } from '../talk/understand';
 
 interface State { state: string; attributes?: Record<string, unknown>; last_changed?: string }
@@ -94,8 +94,7 @@ export function noticesOf(w: World): Notice[] {
   add('damp', 1, 'drop', t('glanceDamp'), damp, where(damp, val('damp', ' %')));
 
   const low = here.filter((x) => x.cls === 'battery' && (domain(x.entity) === 'sensor' ? Number(st(x)?.state) <= 15 && st(x)?.state !== '' : is(x, 'on')));
-  const cell = (x: TalkThing) => x.name.replace(/[\s_-]*\b(batterie|battery|pile|niveau|level)\b/gi, '').trim() || x.name;
-  add('battery', 1, 'plug', tn('glanceBattery', low.length), low, andList(low.map((x) => `${cell(x)}${domain(x.entity) === 'sensor' ? ` ${n(Number(st(x)!.state))} %` : ''}`), 3));
+  add('battery', 1, 'plug', tn('glanceBattery', low.length), low, andList(low.map((x) => `${cellName(x.name)}${domain(x.entity) === 'sensor' ? ` ${n(Number(st(x)!.state))} %` : ''}`), 3));
   // Une ampoule ou une télé coupée à l'interrupteur ne répond plus non plus : ce n'est pas une panne.
   const gone = lost.filter((x) => ['sensor', 'binary_sensor', 'cover', 'lock', 'climate', 'valve'].includes(domain(x.entity)) && age(x) > 10 * MINUTE);
   add('gone', 1, 'help', tn('glanceGone', gone.length), gone, andList(gone.map((x) => x.name), 3));

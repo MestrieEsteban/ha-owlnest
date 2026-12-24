@@ -16,7 +16,7 @@ import { normalizeName } from '../plan/rooms';
 import { type AutoLink, type End, type LinkHome, type Outside, readAutomation, scriptsIn } from './links';
 import { type Idea, ideasFor } from './ideas';
 import {
-  type Only, type Recipe, type ThenKind, type WhenKind, OUTSIDE_WHENS, canUndo, fromOutside, linkOf, onlyLabel, onlysFor, sensible, sentence, thenLabel, thenNeeds, thensFor,
+  type Only, type Recipe, type ThenKind, type WhenKind, OUTSIDE_WHENS, canUndo, undoTimes, fromOutside, linkOf, onlyLabel, onlysFor, sensible, sentence, thenLabel, thenNeeds, thensFor,
   toConfig, toPhone, trial, whenLabel, whenNeeds, whensFor,
 } from './recipe';
 
@@ -51,7 +51,7 @@ const SKY: { id: Sky; icon: string; label: StringKey; when: WhenKind }[] = [
   { id: 'home', icon: 'walk', label: 'autoOutsideHome', when: 'back' },
   { id: 'notify', icon: 'bell', label: 'autoNotifyMe', when: 'alert' },
 ];
-type State = { kind: 'browse' } | { kind: 'link'; id: string; fresh?: string } | { kind: 'make'; recipe: Recipe; from: 'pins' | 'ideas' } | { kind: 'ideas' };
+type State = { kind: 'browse' } | { kind: 'link'; id: string; fresh?: string; only?: Only } | { kind: 'make'; recipe: Recipe; from: 'pins' | 'ideas' } | { kind: 'ideas' };
 interface P { x: number; y: number }
 interface Arc { a: P; b: P; link: AutoLink | null; phase: number; /** Un bout qui n'est pas posé dans la maison : une bulle, à côté de l'autre. */ moon?: { at: P; icon: string } }
 
@@ -102,7 +102,8 @@ export class Autos {
   private closed = false;
   private readonly off: (() => void)[] = [];
 
-  constructor(private readonly host: AutosHost) {
+  /** `first` : une automatisation déjà comprise (voir talk/whenever.ts), à relire avant de la créer. */
+  constructor(private readonly host: AutosHost, first?: Recipe) {
     this.canvas.className = 'ow-arcs';
     this.canvas.setAttribute('aria-hidden', 'true');
     this.sky.className = 'ow-sky';
@@ -125,6 +126,7 @@ export class Autos {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); this.back(); } };
     window.addEventListener('keydown', key, true);
     this.off.push(() => window.removeEventListener('keydown', key, true));
+    if (first) this.state = { kind: 'make', recipe: first.then.kind === 'notify' ? { ...first, then: { ...first.then, service: this.phone } } : first, from: 'pins' };
     this.paint();
     void this.read();
   }
@@ -134,6 +136,8 @@ export class Autos {
   private async read() {
     await this.host.ready().catch((e) => console.warn('[Owlnest] registry', e));
     if (this.closed) return;
+    // Ce qu'on relie est peut-être à un autre étage.
+    if (this.state.kind === 'make') { const { when, then } = this.state.recipe, id = then.entities[0] ?? when.entities[0]; if (id) this.host.reveal(id); }
     const { host } = this, hass = host.hass(), ids = Object.keys(hass.states).filter((id) => id.startsWith('automation.') && hass.states[id].state !== 'unavailable');
     const configs = new Map<string, unknown>(), scripts = new Map<string, unknown>();
     const each = async <T>(all: T[], run: (x: T) => Promise<void>) => {
@@ -197,6 +201,9 @@ export class Autos {
     const { host } = this, hass = host.hass(), phones = Object.keys(hass.services?.notify ?? {}).filter((x) => x.startsWith('mobile_app_'));
     return ideasFor({ states: hass.states, entities: host.entities(), room: host.room, links: this.links, sameDevice: host.sameDevice, phone: phones[0] ? `notify.${phones[0]}` : undefined });
   }
+
+  /** Le premier téléphone à prévenir ; vide : une notification dans Home Assistant. */
+  private get phone(): string { const id = Object.keys(this.host.hass().services?.notify ?? {}).find((x) => x.startsWith('mobile_app_')); return id ? `notify.${id}` : ''; }
 
   private get admin(): boolean { return this.host.hass().user?.is_admin !== false && typeof this.host.hass().callApi === 'function'; }
 
@@ -267,11 +274,11 @@ export class Autos {
   }
 
   private join(a: { entity?: string; sky?: Sky }, b: { entity?: string; sky?: Sky }): Recipe | null {
-    const { states, services } = this.host.hass();
+    const { states } = this.host.hass();
     if (a.entity && b.entity) return linkOf(a.entity, b.entity, states);
     const sky = a.sky ?? b.sky, entity = a.entity ?? b.entity;
     if (!sky || !entity) return null;
-    if (sky === 'notify') { const phone = Object.keys(services?.notify ?? {}).find((x) => x.startsWith('mobile_app_')); return toPhone(entity, phone ? `notify.${phone}` : '', states); }
+    if (sky === 'notify') return toPhone(entity, this.phone, states);
     return fromOutside(SKY.find((s) => s.id === sky)!.when, entity, states);
   }
 
@@ -373,7 +380,13 @@ export class Autos {
     return e.outside === 'time' && e.text ? e.text : t(outsideName[e.outside!]);
   }
 
-  private linkView(state: { id: string; fresh?: string }): HTMLElement[] {
+  /** « C'est en place » ; et si elle attend la nuit, on le dit : sinon, on la croirait en panne. */
+  private placed(only?: Only): string {
+    const up = this.host.hass().states['sun.sun']?.state === 'above_horizon';
+    return t(only === 'night' && up ? 'autoWaitsNight' : only === 'day' && !up ? 'autoWaitsDay' : 'autoCreated');
+  }
+
+  private linkView(state: { id: string; fresh?: string; only?: Only }): HTMLElement[] {
     const l = this.links.find((x) => x.id === state.id);
     if (!l) { this.state = { kind: 'browse' }; return this.browseView(); }
     const { host } = this, line = document.createElement('div'), few = (all: End[]) => {
@@ -405,7 +418,7 @@ export class Autos {
     if (made) tools.append(this.button(t('autoUndo'), () => void this.remove(l)));
     else tools.append(toggle, this.button(t('autoRun'), () => { host.hass().callService('automation', 'trigger', { entity_id: l.id }); this.bursts.set(l.id, this.at); }, 'ow-btn', 'play'));
     if (l.uid && this.admin) tools.append(this.button(t('autoEdit'), () => this.visit(`/config/automation/edit/${l.uid}`), 'ow-btn ow-ghost'));
-    return [this.head(l.name, made ? t('autoCreated') : l.last ? t('autoLast').replace('{x}', ago(l.last)) : t('autoNever'), this.button(t('autoBack'), () => this.back(), 'ow-ib', 'back'), this.closer), line, tools];
+    return [this.head(l.name, made ? this.placed(state.only) : l.last ? t('autoLast').replace('{x}', ago(l.last)) : t('autoNever'), this.button(t('autoBack'), () => this.back(), 'ow-ib', 'back'), this.closer), line, tools];
   }
 
   /** L'éditeur de Home Assistant, sans recharger la page. */
@@ -487,7 +500,7 @@ export class Autos {
     pick(t('autoOnlyWord'), onlysFor(r).map((k) => [k, onlyLabel(k)]), r.only, (k) => change({ ...r, only: k as Only }, true));
     if (canUndo(r)) {
       const back = thenLabel(({ on: 'off', off: 'on', open: 'close', close: 'open', play: 'pause', pause: 'play', cut: 'on', start: 'dock', dock: 'start' } as Record<string, ThenKind>)[r.then.kind]);
-      pick(t('autoAfter'), [['', t('autoNoUndo')], ...[0, 1, 2, 5, 10, 30].map((n): [string, string] => [String(n), n ? t('autoUndoAfter').replace('{verb}', back).replace('{n}', String(n)) : t('autoUndoNow').replace('{verb}', back)])], r.undo === null ? '' : String(r.undo), (v) => change({ ...r, undo: v === '' ? null : Number(v) }, true));
+      pick(t('autoAfter'), [['', t('autoNoUndo')], ...[...new Set([...undoTimes(r), ...(r.undo === null ? [] : [r.undo])])].sort((x, y) => x - y).map((n): [string, string] => [String(n), n ? t('autoUndoAfter').replace('{verb}', back).replace('{n}', String(n)) : t('autoUndoNow').replace('{verb}', back)])], r.undo === null ? '' : String(r.undo), (v) => change({ ...r, undo: v === '' ? null : Number(v) }, true));
     }
 
     const tools = document.createElement('div');
@@ -526,7 +539,7 @@ export class Autos {
     };
     this.links.unshift(link);
     this.bursts.set(link.id, this.at);
-    this.state = { kind: 'link', id: link.id, fresh: uid };
+    this.state = { kind: 'link', id: link.id, fresh: uid, only: r.only };
     this.paint();
   }
 

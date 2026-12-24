@@ -12,7 +12,10 @@ import type { RoomMarks } from '../card/room-marks';
 import { t, getLang } from '../i18n';
 import { icon } from '../ui/icons';
 import { chosen, understand, type DoOrder, type Memory, type Order, type SeeOrder, type TalkHome, type Understood } from './understand';
+import type { Recipe } from '../auto/recipe';
 import { changed, planOf, runOf, undoOf, type Call } from './act';
+import type { Forecast } from './forecast';
+import { whenever } from './whenever';
 import { andList, answer, examples, told, type Answer, type Source } from './answers';
 import { askAssist, hush, speak } from './assist';
 import { earOf, type Ear, type Listening } from './listen';
@@ -30,6 +33,10 @@ export interface TalkHost {
   pulse: (entities: string[]) => void;
   /** Montre autre chose ; `false` : la conversation laisse la place. */
   see: (o: SeeOrder) => boolean;
+  /** « Quand la porte s'ouvre… » : l'automatisation comprise, à relire dans la maison. */
+  automate: (r: Recipe) => void;
+  /** Ce qu'annonce la météo. */
+  forecast: (ahead: 'soon' | 'tomorrow') => Promise<Forecast | null>;
   call: (c: Call) => void;
   raise: (px: number) => void;
   close: () => void;
@@ -103,8 +110,12 @@ export class Talk {
     this.paint(words, '', '');
     this.host.marks.show([]);
     this.host.marks.glow([]);
-    const home = this.host.home(), u = understand(words, home, this.memory);
-    if (u) { await this.obey(u, home, late); return; }
+    const home = this.host.home(), later = whenever(words, home, this.host.hass().states);
+    if (later) { this.host.automate(later); return; }
+    const u = understand(words, home, this.memory);
+    // « Merci », au milieu d'une conversation avec l'assistant : c'est à lui qu'on parle.
+    const chat = !!u && !!this.conversation && u.orders.every((o) => o.type === 'ask' && (o.about === 'hello' || o.about === 'thanks'));
+    if (u && !chat) { await this.obey(u, home, late); return; }
     await this.pass(words, home, late);
   }
 
@@ -176,7 +187,13 @@ export class Talk {
         if (moved.length) { ids.push(...moved); this.show(moved, this.roomsOf(moved, home)); }
         continue;
       }
-      if (o.type === 'ask') { last = answer(o, host.source(home)); continue; }
+      if (o.type === 'ask') {
+        const src = host.source(home);
+        if (o.about === 'weather' && o.ahead) { this.busy(true); src.forecast = await host.forecast(o.ahead); if (late()) return; this.busy(false); }
+        last = answer(o, src);
+        if (o.about === 'help') { this.paint(this.asked, last.text, ''); this.turn++; this.suggest(home); this.voice(last.text); return; }
+        continue;
+      }
       const plan = planOf(o, states);
       plan.calls.forEach((c) => host.call(c));
       ids.push(...plan.touched);

@@ -17,6 +17,8 @@ export interface Source {
   /** Un état, en clair : « Ouvert », « 21,3 °C ». */
   text: (entity: string) => string;
   weather: () => { text: string; entity: string } | null;
+  /** Ce qui vient, en clair, si on l'a demandé à Home Assistant : « Pluie vers 18 h ». */
+  forecast?: { text: string; detail?: string; entity: string } | null;
   /** Ce qui mérite un coup d'œil en ce moment (voir glance/glance.ts). */
   news: () => { text: string; detail: string; entities: string[]; rooms: string[]; fix?: { label: string; order: DoOrder } }[];
 }
@@ -55,6 +57,11 @@ export function agoText(from: number, now = Date.now()): string {
   return t('layerAgo').replace('{x}', m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : tn('talkDay', Math.round(m / 1440)));
 }
 
+/** « 16 h 57 », « 4:57 PM ». */
+export const clock = (at: number): string => (getLang() === 'fr' ? new Intl.DateTimeFormat('fr', { hour: 'numeric', minute: '2-digit' }).format(at).replace(':', ' h ') : new Intl.DateTimeFormat(getLang(), { hour: 'numeric', minute: '2-digit' }).format(at));
+
+/** « Bureau : 18° » en français, « Office: 18° » en anglais. */
+const pair = (name: string, value: string) => `${name}${getLang() === 'fr' ? ' ' : ''}: ${value}`;
 const roomsOf = (list: TalkThing[]) => [...new Set(list.map((x) => x.room).filter((r): r is string => !!r))];
 
 export function answer(o: AskOrder, src: Source): Answer {
@@ -64,8 +71,17 @@ export function answer(o: AskOrder, src: Source): Answer {
     case 'heat': case 'damp': case 'air': case 'power': {
       const m = src.measure(o.about), here = [...m.values].filter(([k]) => roomIn(k, o.place, home)).sort((a, b) => b[1] - a[1]);
       const tags = here.map(([room, v]) => ({ room, text: m.show(v), ink: m.ink(v) })), out = m.outside === null ? '' : `${t('layerOutside')} ${m.show(m.outside)}`;
-      if (!here.length) return { text: place ? t('talkNoSensor').replace('{x}', place) : out || t('talkNoSensors'), entities: [], rooms: o.place.rooms };
       const offer = [{ label: t('talkSeeLayer'), order: { type: 'see', what: o.about, place: NOWHERE } as Order }];
+      if (o.feel) {
+        // On a froid, ou chaud : le chauffage de la pièce, sinon celui de la maison, un degré de plus ou de moins.
+        const all = home.things.filter((x) => domain(x.entity) === 'climate' && !['unavailable', 'unknown'].includes(states[x.entity]?.state ?? 'unknown')), near = all.filter((x) => within(x, o.place)), heaters = near.length ? near : all;
+        if (heaters.length) offer.unshift({ label: t(o.feel === 'cold' ? 'talkWarmer' : 'talkCooler'), order: { type: 'do', act: o.feel === 'cold' ? 'up' : 'down', kind: 'climate', entities: heaters.map((x) => x.entity), place: near.length ? o.place : NOWHERE } });
+      }
+      if (!here.length) return { text: place ? t('talkNoSensor').replace('{x}', place) : out || t('talkNoSensors'), entities: [], rooms: o.place.rooms, ...(o.feel ? { offer: offer.slice(0, -1) } : {}) };
+      if (o.most) {
+        const line = o.most === 'high' ? here : [...here].reverse(), [first, ...rest] = line;
+        return { text: pair(roomName(home, first[0]), m.show(first[1])), detail: rest.length ? t('talkThen').replace('{x}', rest.slice(0, 3).map(([k, v]) => `${roomName(home, k)} ${m.show(v)}`).join(' · ')) : '', entities: [], rooms: [first[0]], tags, offer };
+      }
       if (o.about === 'power') {
         const total = here.reduce((s, [, v]) => s + v, 0), top = here.filter(([, v]) => v >= 1).slice(0, 3);
         return { text: m.show(total), detail: top.length ? t('layerMostly').replace('{x}', andList(top.map(([k, v]) => `${roomName(home, k)} (${m.show(v)})`))) : place, entities: [], rooms: top.map(([k]) => k), tags, offer };
@@ -97,11 +113,37 @@ export function answer(o: AskOrder, src: Source): Answer {
       if (!people.length) return { text: t('talkWhoUnknown'), entities: [], rooms: [] };
       if (named.length === 1) {
         const s = states[people[0].entity]!.state;
-        return { text: s === 'home' ? t('talkAtHome').replace('{x}', people[0].name) : s === 'not_home' ? t('talkAway').replace('{x}', people[0].name) : `${people[0].name} : ${s}`, entities: [people[0].entity], rooms: [] };
+        return { text: s === 'home' ? t('talkAtHome').replace('{x}', people[0].name) : s === 'not_home' ? t('talkAway').replace('{x}', people[0].name) : pair(people[0].name, s), entities: [people[0].entity], rooms: [] };
       }
       return { text: home2.length ? andList(home2.map((x) => x.name), 5) : t('talkNobodyHome'), detail: home2.length < people.length && home2.length ? t('talkOut').replace('{x}', andList(people.filter((x) => !home2.includes(x)).map((x) => x.name))) : undefined, entities: home2.map((x) => x.entity), rooms: [] };
     }
-    case 'weather': { const w = src.weather(); return w ? { text: w.text, entities: [w.entity], rooms: [] } : { text: t('talkNoWeather'), entities: [], rooms: [] }; }
+    case 'weather': {
+      if (o.ahead && src.forecast) return { text: src.forecast.text, detail: src.forecast.detail, entities: [src.forecast.entity], rooms: [] };
+      const w = src.weather();
+      return w ? { text: w.text, entities: [w.entity], rooms: [] } : { text: t('talkNoWeather'), entities: [], rooms: [] };
+    }
+    case 'sun': {
+      const a = states['sun.sun']?.attributes ?? {}, at = (k: string) => Date.parse(String(a[k] ?? '')), set = at('next_setting'), rise = at('next_rising');
+      if (!Number.isFinite(set) || !Number.isFinite(rise)) return { text: t('talkNoSun'), entities: [], rooms: [] };
+      const say = (key: StringKey, v: number) => t(key).replace('{x}', clock(v)), both = [say('talkSunset', set), say('talkSunrise', rise)];
+      if (rise < set) both.reverse();
+      return { text: both[0], detail: both[1], entities: [], rooms: [] };
+    }
+    case 'leaving': {
+      const lit = home.things.filter((x) => ['light', 'media_player'].includes(domain(x.entity)) && ['on', 'playing'].includes(states[x.entity]?.state ?? ''));
+      const open = home.things.filter((x) => feeds('open', x.entity, states[x.entity] as State, false) && OPEN.has(states[x.entity]?.state ?? '')), lights = lit.filter((x) => domain(x.entity) === 'light');
+      if (!lit.length && !open.length) return { text: t('talkLeaveFine'), entities: [], rooms: [] };
+      const act = (label: StringKey, how: DoOrder['act'], list: TalkThing[]) => (list.length ? [{ label: t(label), order: { type: 'do', act: how, kind: null, entities: list.map((x) => x.entity), place: { ...NOWHERE, all: true } } as Order }] : []);
+      const of = (d: string) => open.filter((x) => domain(x.entity) === d);
+      return {
+        text: [lights.length ? tn('talkLightsOn', lights.length) : '', open.length ? tn('talkOpenings', open.length) : ''].filter(Boolean).join(', ') || andList(lit.map((x) => x.name)),
+        detail: andList([...open, ...lit].map((x) => x.name), 4), entities: [...open, ...lit].map((x) => x.entity), rooms: roomsOf([...open, ...lit]),
+        offer: [...act('talkAllOff', 'off', lit), ...act('talkCloseIt', 'close', of('cover')), ...act('glanceLock', 'lock', of('lock'))],
+      };
+    }
+    case 'hello': { const [first] = src.news(); return { text: t(new Date().getHours() >= 18 || new Date().getHours() < 4 ? 'talkEvening' : 'talkHello'), detail: first ? [first.text, first.detail].filter(Boolean).join(' · ') : t('glanceFine'), entities: first?.entities ?? [], rooms: first?.rooms ?? [], ...(first?.fix ? { offer: [first.fix] } : {}) }; }
+    case 'thanks': return { text: t('talkWelcome'), entities: [], rooms: [] };
+    case 'help': return { text: t('talkIdeas'), entities: [], rooms: [] };
     case 'news': {
       const [first, ...more] = src.news();
       if (!first) return { text: t('glanceFine'), entities: [], rooms: [] };
@@ -110,13 +152,13 @@ export function answer(o: AskOrder, src: Source): Answer {
     case 'battery': {
       const all = home.things.filter((x) => x.cls === 'battery' && domain(x.entity) === 'sensor').map((x) => ({ x, v: Number(states[x.entity]?.state) })).filter((y) => Number.isFinite(y.v)).sort((a, b) => a.v - b.v);
       if (!all.length) return { text: t('talkNoBattery'), entities: [], rooms: [] };
-      const low = all.filter((y) => y.v <= 20), say = (y: { x: TalkThing; v: number }) => `${y.x.name.replace(/\s*(batterie|battery)\s*/i, ' ').trim()} ${Math.round(y.v)} %`;
+      const low = all.filter((y) => y.v <= 20), say = (y: { x: TalkThing; v: number }) => `${cellName(y.x.name)} ${Math.round(y.v)} %`;
       return low.length ? { text: tn('talkBatteriesLow', low.length), detail: andList(low.map(say), 4), entities: low.map((y) => y.x.entity), rooms: roomsOf(low.map((y) => y.x)) } : { text: t('talkBatteriesFine'), detail: t('talkLowest').replace('{x}', say(all[0])), entities: [all[0].x.entity], rooms: [] };
     }
     case 'state': {
       const say = (x: TalkThing) => { const s = states[x.entity], at = Date.parse(s?.last_changed ?? ''); return { now: src.text(x.entity), since: Number.isFinite(at) ? agoText(at) : '' }; };
-      if (named.length === 1) { const s = say(named[0]); return { text: `${named[0].name} : ${s.now.toLocaleLowerCase(getLang())}`, detail: s.since ? t('talkSince').replace('{x}', s.since) : undefined, entities: [named[0].entity], rooms: roomsOf(named) }; }
-      return { text: named.slice(0, 3).map((x) => `${x.name} : ${say(x).now.toLocaleLowerCase(getLang())}`).join(' · '), entities: named.map((x) => x.entity), rooms: roomsOf(named) };
+      if (named.length === 1) { const s = say(named[0]); return { text: pair(named[0].name, s.now.toLocaleLowerCase(getLang())), detail: s.since ? t('talkSince').replace('{x}', s.since) : undefined, entities: [named[0].entity], rooms: roomsOf(named) }; }
+      return { text: named.slice(0, 3).map((x) => pair(x.name, say(x).now.toLocaleLowerCase(getLang()))).join(' · '), entities: named.map((x) => x.entity), rooms: roomsOf(named) };
     }
   }
 }
@@ -131,6 +173,12 @@ export function told(o: DoOrder, home: TalkHome, already: boolean): Answer {
   const where = placeText(o.place, home), what = list.length > 2 && same ? tn(same[1], list.length) : andList(list.map((x) => x.name));
   return { text, detail: [what, list.length > 2 ? where || (o.place.all ? t('uiRoomsHome') : '') : ''].filter(Boolean).join(' · '), entities: o.entities, rooms: roomsOf(list) };
 }
+
+/** « Pile du capteur de la porte » : sur une liste de piles, « capteur de la porte » suffit. */
+export const cellName = (name: string): string => {
+  const s = name.replace(/(?:^|[\s_-]+)(?:niveau (?:de )?(?:la )?)?(?:batterie|battery|pile|niveau|level)(?=$|[\s_-])/gi, ' ').replace(/^\s*(?:de l[’']|de la|du|des|de|of the|of)\s*/i, '').replace(/\s+/g, ' ').trim();
+  return s ? s.charAt(0).toLocaleUpperCase() + s.slice(1) : name;
+};
 
 const THE: [RegExp, string][] = [
   [/^(?:[aeiouhéèêâî])/i, 'l’'],
@@ -156,6 +204,9 @@ export function examples(home: TalkHome, layers: LayerId[], turn = 0): string[] 
   if (pick) out.push(t('talkTryShow').replace('{x}', theRoom(pick.name)));
   out.push(t('talkTryReplay'));
   if (pick && home.things.some((x) => domain(x.entity) === 'light' && x.room === pick.key)) out.push(t('talkTryMood').replace('{x}', theRoom(pick.name)));
+  // Une automatisation se dit aussi : avec un détecteur de cette maison, sinon à une heure fixe.
+  const lights = new Set(home.things.filter((x) => domain(x.entity) === 'light' && x.room).map((x) => x.room)), eye = home.things.find((x) => domain(x.entity) === 'binary_sensor' && ['motion', 'occupancy', 'presence'].includes(x.cls ?? '') && lights.has(x.room)), seen = rooms.find((r) => r.key === eye?.room);
+  if (seen) out.splice(1, 0, t('talkTryMotion').replace('{x}', theRoom(seen.name))); else if (has('light')) out.splice(1, 0, t('talkTryEvening'));
   const from = (turn * 2) % out.length;
   return [...first, ...out.slice(from), ...out.slice(0, from)].slice(0, 4);
 }

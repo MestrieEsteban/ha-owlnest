@@ -56,6 +56,8 @@ const ENTRIES = [
   'src/auto/ideas.ts',
   'src/layers/measures.ts',
   'src/talk/understand.ts',
+  'src/talk/whenever.ts',
+  'src/talk/forecast.ts',
   'src/talk/act.ts',
   'src/talk/answers.ts',
   'src/talk/assist.ts',

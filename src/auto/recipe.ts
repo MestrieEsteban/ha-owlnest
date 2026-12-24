@@ -133,7 +133,7 @@ export function thensFor(id: string): ThenKind[] {
     case 'light': case 'switch': case 'input_boolean': case 'fan': case 'siren': case 'humidifier': return ['on', 'off', 'toggle'];
     case 'cover': case 'valve': return ['open', 'close'];
     case 'lock': return ['lock'];
-    case 'media_player': return ['play', 'pause'];
+    case 'media_player': return ['play', 'pause', 'on', 'off'];
     case 'climate': return ['heat', 'cut'];
     case 'button': case 'input_button': return ['press'];
     case 'script': return ['run'];
@@ -146,8 +146,9 @@ export function thensFor(id: string): ThenKind[] {
 export const whenNeeds = (k: WhenKind) => WHEN[k].at;
 export const thenNeeds = (k: ThenKind, id = '') => THEN[k].level ?? (k === 'on' && domainOf(id) === 'light' ? 'percent' : undefined);
 
-/** Peut-on faire l'inverse une fois le déclencheur passé ? */
-export const canUndo = (r: Recipe): boolean => !!WHEN[r.when.kind].end && !!THEN[r.then.kind].inverse && r.then.kind !== 'toggle';
+/** Peut-on faire l'inverse après ? Une fois le déclencheur passé, ou un moment plus tard s'il n'a pas de fin (une heure, le soleil). */
+export const canUndo = (r: Recipe): boolean => !!THEN[r.then.kind].inverse && r.then.kind !== 'toggle';
+export const undoTimes = (r: Recipe): number[] => (WHEN[r.when.kind].end ? [0, 1, 2, 5, 10, 30] : [5, 10, 20, 30, 60, 120]);
 
 export function onlysFor(r: Recipe): Only[] {
   const k = r.when.kind;
@@ -218,7 +219,7 @@ export function toPhone(source: string, service: string, states: Record<string, 
 // ── En toutes lettres ───────────────────────────────────────────────────────
 
 const fill = (key: StringKey, vars: Record<string, string>) => t(key).replace(/\{(\w+)\}/g, (_, k: string) => vars[k] ?? '');
-export const andList = (names: string[]): string => (names.length < 2 ? names[0] ?? '' : names.length > 3 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : `${names.slice(0, -1).join(', ')} ${t('autoAnd')} ${names[names.length - 1]}`);
+export const andList = (names: string[], link: StringKey = 'autoAnd'): string => (names.length < 2 ? names[0] ?? '' : names.length > 3 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : `${names.slice(0, -1).join(', ')} ${t(link)} ${names[names.length - 1]}`);
 
 export const whenLabel = (k: WhenKind) => t(WHEN[k].label);
 export const thenLabel = (k: ThenKind) => t(THEN[k].label);
@@ -226,7 +227,7 @@ export const onlyLabel = (k: Only) => t(ONLY[k]);
 
 export function whenText(r: Recipe, name: (id: string) => string, unit = ''): string {
   const spec = WHEN[r.when.kind], verb = fill(spec.label, { n: String(r.when.at ?? ''), u: unit ? ` ${unit}` : '' });
-  return spec.outside ? verb : fill('autoWhen', { x: andList(r.when.entities.map(name)), verb });
+  return spec.outside ? verb : fill('autoWhen', { x: andList(r.when.entities.map(name), r.when.kind === 'quiet' ? 'autoAnd' : 'autoOr'), verb });
 }
 
 export function thenText(r: Recipe, name: (id: string) => string): string {
@@ -293,8 +294,9 @@ export function toConfig(r: Recipe, alias: string, version?: string): Bag {
     weekend: { condition: 'time', weekday: ['sat', 'sun'] },
   };
   const actions = step(r.then.kind, r.then.level), end = WHEN[r.when.kind].end, inverse = THEN[r.then.kind].inverse;
-  const undo = r.undo !== null && end && inverse;
-  if (undo) {
+  const undo = r.undo !== null && inverse && (end || r.undo > 0);
+  if (undo && !end) actions.push({ delay: minutes(r.undo!) }, ...step(inverse));
+  else if (undo && end) {
     // Avec plusieurs détecteurs, c'est quand le dernier s'est tu qu'on éteint.
     if (r.when.entities.length > 1 && !WHEN[end].numeric) {
       const calm = Array.isArray(WHEN[end].to) ? WHEN[end].to![0] : WHEN[end].to;
@@ -304,6 +306,8 @@ export function toConfig(r: Recipe, alias: string, version?: string): Bag {
     actions.push(...step(inverse));
   }
   const cond = only[r.only] ? [only[r.only]!] : [];
+  // Plus personne : tous les détecteurs, pas seulement celui qui vient de se taire.
+  if (r.when.kind === 'quiet' && r.when.entities.length > 1) cond.push({ condition: 'state', entity_id: r.when.entities, state: 'off' });
   return {
     alias,
     description: t('autoMadeWith'),

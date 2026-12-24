@@ -68,8 +68,10 @@ import { ViewManager } from './card/view-manager';
 import { exploreMenu, type ExploreItem } from './card/explore';
 import { Visit } from './walk/visit';
 import { Autos } from './auto/autos';
+import type { Recipe } from './auto/recipe';
 import { Layers, availableLayers, type LayersHost } from './layers/layers';
 import { Talk } from './talk/talk';
+import { readForecast, tellForecast, type Forecast } from './talk/forecast';
 import type { SeeOrder, TalkHome } from './talk/understand';
 import type { Measure, Source as TalkSource } from './talk/answers';
 import { RoomMarks } from './card/room-marks';
@@ -902,6 +904,8 @@ export class Ha3dFloorplan extends HTMLElement {
       look: (entities, rooms) => this._lookAt(entities, rooms),
       pulse: (ids) => this._pulseAll(ids),
       see: (o) => this._talkSee(o),
+      automate: (r) => this._openAutos(r),
+      forecast: (ahead) => this._forecast(ahead),
       call: (c) => this._hass?.callService(c.domain, c.service, c.data),
       raise: (px) => this._raiseView(px),
       close: () => this._closeTalk(),
@@ -992,6 +996,15 @@ export class Ha3dFloorplan extends HTMLElement {
     if (!id || !s) return null;
     const temp = Number(s.attributes?.temperature), unit = String(s.attributes?.temperature_unit ?? '°');
     return { entity: id, text: [Number.isFinite(temp) ? `${formatSensor(String(temp), getLang(), 1)}${unit.startsWith('°') ? '°' : ` ${unit}`}` : '', key ? t(key) : ''].filter(Boolean).join(' · ') };
+  }
+
+  /** « Pluie vers 18 h » : heure par heure si le service météo le sait, sinon jour par jour. */
+  private async _forecast(ahead: 'soon' | 'tomorrow'): Promise<Forecast | null> {
+    const hass = this._hass, id = this._weatherNow()?.entity;
+    if (!hass || !id) return null;
+    const [hours, days] = await Promise.all([readForecast(hass, id, 'hourly'), readForecast(hass, id, 'daily')]);
+    const said = tellForecast(ahead, hours, days, Date.now(), (c) => (WEATHER_LABEL[c] ? t(WEATHER_LABEL[c]) : c));
+    return said && { ...said, entity: id };
   }
 
   private _pulseAll(ids: string[]) { for (const id of ids.slice(0, 40)) { const name = this._findPin(id); if (name) this._pulsePin(name, 2600); } }
@@ -1453,7 +1466,7 @@ export class Ha3dFloorplan extends HTMLElement {
 
   private _autos: Autos | null = null;
 
-  private _openAutos() {
+  private _openAutos(first?: Recipe) {
     const root = this.overlayContainer;
     if (!root || !this._hass || !this.modelLoaded) return;
     this._leaveModes();
@@ -1484,7 +1497,7 @@ export class Ha3dFloorplan extends HTMLElement {
       raise: (px) => this._raiseView(px, px ? 96 : 0),
       sameDevice: (a, b) => { const reg = cachedRegistry(), d = deviceOf(reg, a)?.id; return !!d && d === deviceOf(reg, b)?.id; },
       close: () => this._closeAutos(),
-    });
+    }, first);
     this._ui?.setMode(true);
     this._requestRender();
   }
@@ -7501,6 +7514,9 @@ export class Ha3dFloorplan extends HTMLElement {
         sprite.userData.pxH = painted.height;
         sprite.center.set(0.5, painted.anchorY);
         const tex = mat.map as THREE.CanvasTexture | null;
+        // Une étiquette plus large (« 9,8° » → « 10,2° ») n'entre pas dans l'ancienne texture : la carte
+        // graphique la refuse et l'ancienne valeur reste affichée. On en refait une à la bonne taille.
+        if (tex && (canvas.width !== w0 || canvas.height !== h0)) tex.dispose();
         if (tex) tex.needsUpdate = true;
       });
       for (const [name, sprite] of this._pinSprites) {

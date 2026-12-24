@@ -19,19 +19,27 @@ export interface TalkHome { rooms: TalkRoom[]; floors: TalkFloor[]; things: Talk
 
 export type Act = 'on' | 'off' | 'open' | 'close' | 'up' | 'down' | 'set' | 'lock' | 'unlock' | 'play' | 'pause' | 'mute' | 'start' | 'dock';
 export type Kind = 'light' | 'cover' | 'garage' | 'plug' | 'climate' | 'tv' | 'music' | 'fan' | 'vacuum' | 'lock' | 'door' | 'window';
-export type About = 'heat' | 'damp' | 'air' | 'power' | 'lights' | 'open' | 'who' | 'weather' | 'state' | 'battery' | 'news';
+export type About = 'heat' | 'damp' | 'air' | 'power' | 'lights' | 'open' | 'who' | 'weather' | 'state' | 'battery' | 'news' | 'sun' | 'leaving' | 'help' | 'hello' | 'thanks';
 export type See = 'room' | 'floor' | 'home' | 'visit' | 'replay' | 'autos' | 'moods' | 'christmas' | 'print' | LayerId;
 export interface Place { rooms: string[]; floors: number[]; all: boolean }
 export interface Color { rgb?: [number, number, number]; kelvin?: number }
 
 export interface DoOrder { type: 'do'; act: Act; kind: Kind | null; entities: string[]; place: Place; value?: number; color?: Color }
-export interface AskOrder { type: 'ask'; about: About; kind: Kind | null; entities: string[]; place: Place }
+export interface AskOrder {
+  type: 'ask'; about: About; kind: Kind | null; entities: string[]; place: Place;
+  /** « La plus froide » : une seule pièce répond. */
+  most?: 'high' | 'low';
+  /** « J'ai froid » : on propose d'y remédier. */
+  feel?: 'cold' | 'hot';
+  /** « Il va pleuvoir ? », « et demain ? » : les prévisions, pas le ciel du moment. */
+  ahead?: 'soon' | 'tomorrow';
+}
 export interface SeeOrder { type: 'see'; what: See; place: Place; /** Une autre journée : combien de jours en arrière, et à partir de quelle heure. */ back?: number; hour?: number; mood?: MoodId }
 export type Order = DoOrder | AskOrder | SeeOrder | { type: 'run'; entity: string } | { type: 'undo' };
 export interface Which { order: DoOrder; by: 'room' | 'thing'; options: { id: string; label: string }[] }
 export interface Understood { orders: Order[]; /** Une phrase claire à qui il manque un mot : on propose de choisir. */ which?: Which }
 
-const say = (s: string) => new RegExp(`\\b(?:${s})\\b`);
+export const say = (s: string) => new RegExp(`\\b(?:${s})\\b`);
 
 /** Les mots de politesse et de liaison, qui ne changent rien à l'ordre. */
 const POLITE = say(['s il (?:te|vous) plait', 'stp', 'svp', 'please', 'merci', 'thanks?(?: you)?', 'est ce que (?:tu|vous) (?:peux|pourrais|pouvez|pourriez)', '(?:peux|pourrais) tu', '(?:pouvez|pourriez) vous', 'tu (?:peux|pourrais)',
@@ -50,7 +58,7 @@ const ACTS: [Act, RegExp][] = [
   ['up', say('augment\\w+|plus (?:de|fort)|turnup|increase|brighter|louder|warmer|brighten')],
   ['down', say('diminu\\w+|redui\\w+|moins (?:de|fort)|turndown|decrease|dimmer|quieter|cooler')],
   ['open', say('r?ouvr\\w+|r?elev\\w+|lev(?:e|er|es|ez)|(?:re)?mont(?:e|er|es|ez)|open|raise')],
-  ['close', say('(?:re)?ferm(?:e|er|es|ez)|baiss\\w+|descend\\w*|close|shut|lower')],
+  ['close', say('(?:re)?ferm(?:e|er|es|ez|ent)|baiss\\w+|descend\\w*|close|shut|lower')],
   ['dock', say('rentr\\w+|(?:a|sur) (?:la|sa) base|dock')],
   ['start', say('lanc(?:e|er|es|ez)|demarr\\w+|start|run|clean|vacuum the|nettoi\\w*|passe[rsz]?(?= l aspirateur)')],
   ['set', say('met(?:s|t|tre|tez)?|regl\\w+|pass(?:e|er|es|ez)|chang\\w+|set|put|make')],
@@ -74,13 +82,19 @@ const KINDS: [Kind, RegExp][] = [
 ];
 
 const ABOUT: [About, RegExp][] = [
-  ['weather', say('meteo|(?:quel )?temps(?: fait il)?(?: dehors)?|weather(?: like)?')],
-  ['heat', say('temperatures?|combien (?:il fait|fait il)|(?:il )?fait (?:il )?(?:combien|quelle|chaud|froid|bon)|fait il|degres?|how (?:warm|hot|cold)|warm|hot|cold')],
+  ['weather', say('meteo|(?:quel )?temps(?: fait il)?(?: dehors)?|weather(?: like)?|pleut|pleuvoir|pluie|parapluie|neige|neiger|rain(?:ing|y)?|snow(?:ing)?|umbrella')],
+  ['heat', say('temperatures?|combien (?:il fait|fait il)|(?:il )?fait (?:il )?(?:combien|quelle|chaud|froid|bon)|fait il|degres?|how (?:warm|hot|cold)|warm|hot|cold|froid|chaud|gele|freezing|chilly|boiling')],
   ['damp', say('humidites?|humides?|humidity|humid|damp')],
-  ['air', say('co2|qualite de l air|air quality|aerer')],
+  ['air', say('co2|qualite de l air|air quality|aerer|air(?! condition)')],
   ['power', say('consomm\\w+|conso|energies?|electricite|electricity|watts?|power|energy|consum\\w+|using')],
   ['battery', say('batteries?|piles?|battery')],
 ];
+/** « La plus froide », « the warmest ». */
+const PEAKS: [RegExp, About, 'high' | 'low'][] = [
+  [say('plus (?:froide?s?|frais|fraiches?)|moins chaude?s?|coldest|coolest|chilliest'), 'heat', 'low'], [say('plus chaude?s?|moins froide?s?|warmest|hottest'), 'heat', 'high'],
+  [say('plus humides?|most humid|dampest'), 'damp', 'high'], [say('plus (?:secs?|seches?)|driest'), 'damp', 'low'],
+];
+const TOMORROW = say('demain|tomorrow'), SOON = say('pleuvoir|neiger|parapluie|umbrella|will|going to|bientot|soon|tout a l heure|later|ce soir|tonight|cet apres midi|this afternoon');
 const LAYER_OF: Partial<Record<About, LayerId>> = { heat: 'heat', damp: 'damp', air: 'air', power: 'power' };
 const LAYERS: [LayerId, RegExp][] = [
   ['heat', say('chaleurs?|heat')], ['people', say('presences?|mouvements?|movements?|motion|presence')], ['open', say('ouvertures?|openings?')],
@@ -97,6 +111,16 @@ const EXCEPT = say('sauf|excepte|a part|a l exception (?:de|du|des)|mais pas|exc
 const UNDO = /^(?:annule\w*|undo|reviens? en arriere|defais|remets comme avant|remets? tout comme avant|put it back)$/;
 const NEWS = /^(?:(?:est ce que )?(?:tout va|ca va|tout est ok|tout est en ordre|tout roule)(?: bien)?(?: a la maison| dans la maison| chez moi)?|quoi de (?:neuf|nouveau)(?: a la maison)?|rien a signaler|(?:il y a )?(?:un|des) (?:problemes?|soucis?|alertes?)(?: a la maison)?|is (?:everything|all) (?:ok|okay|fine|all ?right|good)(?: at home)?|(?:is )?(?:anything|something) wrong|any (?:problems?|alerts?|issues?)|what s (?:up|new)(?: at home)?)$/;
 const PRINT = /^(?:(?:je veux |i want to )?(?:imprime[rz]?|3d print|print) (?:la|ma|notre|the|my|our) (?:maison|house|home)(?: (?:en|in) 3d)?)$/;
+const HELLO = /^(?:(?:re)?bonjour|bonsoir|salut|coucou|hello|hi|hey|good (?:morning|evening))(?: (?:la )?(?:maison|house|home))?$/;
+const THANKS = /^(?:(?:ok |super |parfait |great )?(?:merci|thanks?)(?: (?:you|beaucoup|bien|a toi|a vous|a lot|so much|la maison))*)$/;
+const HELP = /^(?:aide(?: moi)?|help(?: me)?|(?:qu est ce que tu|que) (?:sais|peux) (?:tu )?(?:faire|dire|comprendre)|(?:tu )?(?:sais|peux) faire quoi|(?:qu est ce que je|que) (?:peux|puis) (?:je )?(?:te )?(?:demander|dire)|je (?:peux )?(?:te )?(?:demande|dis|demander|dire) quoi|what can (?:you do|i (?:say|ask(?: you)?)))$/;
+/** On s'en va : ce qui est resté allumé ou ouvert. */
+const LEAVING = /^(?:(?:je |on |nous )?(?:pars|part|partons|m en vais|s en va|nous en allons|sors|sort|sortons|quitte la maison)|on y va|j y vais|au revoir|a (?:plus tard|ce soir|demain|bientot|tout a l heure|toute a l heure)|i m (?:leaving|going out|off|heading out)|we re (?:leaving|going out|off)|(?:good ?)?bye(?: bye)?|see you(?: later| tonight| tomorrow)?)$/;
+/** Des façons de le dire qui reviennent à un ordre tout simple. */
+const SAME_AS: [RegExp, string][] = [
+  [/^(?:il fait|c est|on est dans le) (?:trop |tres |vraiment |bien )?(?:sombre|noir)\b/, 'allume la lumiere'], [/^(?:on (?:n )?y voit rien|je (?:n )?y vois rien)\b/, 'allume la lumiere'], [/^it s (?:too |so |very )?dark\b/, 'turnon the light'],
+  [/^eteins derriere (?:moi|nous)$/, 'eteins tout'], [/^(?:turnoff|switchoff) everything behind me$/, 'turnoff everything'],
+];
 /** Allumer « la déco de Noël » reste un ordre : ici, on parle de décorer. */
 const DECORATE = /^(?:(?:je veux |on va |we |i want to |let s )?(?:decore[rsz]?|decorons|decorate)(?: (?:la|ma|the|my|our) (?:maison|house|home))?(?: (?:pour|for))? (?:noel|christmas|xmas)|(?:(?:montre|affiche|ouvre|mets|installe|show|open|put up) )?(?:moi )?(?:les |the )?(?:decorations|christmas decorations)(?: (?:de|pour) noel)?)$/;
 const THEM = say('la|les|le|l|it|them');
@@ -134,10 +158,10 @@ export function plain(text: string): string {
 }
 
 const EMPTY = (): Place => ({ rooms: [], floors: [], all: false });
-const words = (s: string) => normalizeName(s).split(' ').filter((w) => w && !STOP.has(w));
+export const words = (s: string) => normalizeName(s).split(' ').filter((w) => w && !STOP.has(w));
 
 /** Une phrase qu'on grignote : ce qui est compris disparaît, ce qui reste est inconnu. */
-class Bite {
+export class Bite {
   constructor(public s: string) { this.s = ` ${s} `; }
   has(re: RegExp) { return re.test(this.s); }
   eat(re: RegExp): string | null {
@@ -170,7 +194,7 @@ class Bite {
 
 // ── Les lieux ───────────────────────────────────────────────────────────────
 
-function placesIn(p: Bite, home: TalkHome): { place: Place; which: TalkRoom[] | null; whole: boolean } {
+export function placesIn(p: Bite, home: TalkHome): { place: Place; which: TalkRoom[] | null; whole: boolean } {
   const place = EMPTY();
   const whole = p.eat(WHOLE) !== null;
   let which: TalkRoom[] | null = null;
@@ -196,14 +220,14 @@ function placesIn(p: Bite, home: TalkHome): { place: Place; which: TalkRoom[] | 
   return { place, which, whole };
 }
 
-const inside = (t: TalkThing, place: Place) => place.all || (!place.rooms.length && !place.floors.length) || (t.room !== null && place.rooms.includes(t.room)) || (t.floor !== null && place.floors.includes(t.floor));
+export const inside = (t: TalkThing, place: Place) => place.all || (!place.rooms.length && !place.floors.length) || (t.room !== null && place.rooms.includes(t.room)) || (t.floor !== null && place.floors.includes(t.floor));
 
 // ── Les appareils ───────────────────────────────────────────────────────────
 
 const GATES = ['garage', 'gate', 'door'];
 /** Un mot qui ne distingue pas un appareil d'un autre ; « lampadaire », si. */
 const common = (w: string) => !/^(?:plafonnier|lampadaire|spot|ampoule|bulb)s?$/.test(w) && KINDS.some(([, re]) => new RegExp(`^${re.source}$`).test(w));
-function isKind(t: TalkThing, kind: Kind): boolean {
+export function isKind(t: TalkThing, kind: Kind): boolean {
   const d = domain(t.entity), n = normalizeName(t.name);
   switch (kind) {
     case 'light': return d === 'light';
@@ -230,7 +254,7 @@ const CAN: Record<Act, string[]> = {
 const USUAL: Partial<Record<Act, Kind>> = { on: 'light', off: 'light', open: 'cover', close: 'cover', set: 'light', up: 'light', down: 'light', play: 'music', pause: 'music', mute: 'music', start: 'vacuum', dock: 'vacuum', lock: 'lock', unlock: 'lock' };
 
 /** Les appareils nommés dans la phrase : ceux dont elle dit le plus de mots. */
-function namedIn(p: Bite, home: TalkHome, ok: (t: TalkThing) => boolean): { things: TalkThing[]; tie: boolean } {
+export function namedIn(p: Bite, home: TalkHome, ok: (t: TalkThing) => boolean): { things: TalkThing[]; tie: boolean } {
   const said = p.s.split(' ').filter((w) => w && !STOP.has(w)), roomNames = new Set(home.rooms.map((r) => normalizeName(r.name)));
   // Un nom de pièce ne désigne pas l'appareil : « éteins le salon » n'est pas « Téléviseur Salon ».
   const rw = home.rooms.flatMap((r) => words(r.name));
@@ -272,14 +296,25 @@ function clauses(s: string): string[] {
 
 export interface Memory { orders: Order[] }
 
+/** Sans les mots de politesse ; `but` : ce qu'il faut garder quand même. */
+export function politely(text: string, but?: RegExp): string {
+  const kept = but?.exec(` ${text} `);
+  if (kept) return [text.slice(0, Math.max(0, kept.index - 1)), kept[0], text.slice(kept.index - 1 + kept[0].length)].map((x, i) => (i === 1 ? x : politely(x))).filter(Boolean).join(' ');
+  let s = ` ${text} `;
+  for (let m = POLITE.exec(s); m; m = POLITE.exec(s)) s = `${s.slice(0, m.index)} ${s.slice(m.index + m[0].length)}`;
+  return s.replace(/ +/g, ' ').trim();
+}
+
 export function understand(text: string, home: TalkHome, memory: Memory | null = null): Understood | null {
   const asked = /\?\s*$/.test(text.trim());
-  let s = ` ${plain(text)} `;
-  for (let m = POLITE.exec(s); m; m = POLITE.exec(s)) s = `${s.slice(0, m.index)} ${s.slice(m.index + m[0].length)}`;
-  s = s.replace(/ +/g, ' ').trim();
+  const whole = plain(text).trim(), polite = HELLO.test(whole) ? 'hello' : THANKS.test(whole) ? 'thanks' : null;
+  if (polite) return { orders: [{ type: 'ask', about: polite, kind: null, entities: [], place: EMPTY() }] };
+  let s = politely(whole);
   if (!s) return null;
   if (UNDO.test(s)) return { orders: [{ type: 'undo' }] };
-  if (NEWS.test(s) || NEWS.test(plain(text).trim())) return { orders: [{ type: 'ask', about: 'news', kind: null, entities: [], place: EMPTY() }] };
+  const talk = ([[NEWS, 'news'], [HELP, 'help'], [LEAVING, 'leaving']] as [RegExp, About][]).find(([re]) => re.test(s) || re.test(whole))?.[1];
+  if (talk && !sceneNamed(s, home)) return { orders: [{ type: 'ask', about: talk, kind: null, entities: [], place: EMPTY() }] };
+  for (const [re, order] of SAME_AS) if (re.test(whole)) { s = whole.replace(re, order); break; }
   const scene = sceneNamed(s, home);
   if (scene) return { orders: [{ type: 'run', entity: scene }] };
   const orders: Order[] = [];
@@ -348,6 +383,9 @@ function clause(s: string, home: TalkHome, memory: Memory | null, asked: boolean
   const mood = asks ? null : moodOf(first, home);
   if (mood) return mood;
   if (show && !asks) {
+    p.eatAll(say('(?:en|in) 3d'));
+    // « Montre-moi hier » : c'est revoir.
+    if (p.has(PAST)) return replayOf(p, home);
     const layer = LAYERS.find(([, re]) => p.eat(re) !== null)?.[0] ?? LAYER_OF[ABOUT.find(([a, re]) => LAYER_OF[a] && p.eat(re) !== null)?.[0] ?? 'who'];
     const { place, which, whole } = placesIn(p, home);
     if (which) return null;
@@ -380,6 +418,7 @@ function moodOf(s: string, home: TalkHome): Understood | null {
   return p.left.length || which ? null : { orders: [{ type: 'see', what: 'moods', place, ...(named ? { mood: named } : {}) }] };
 }
 
+const PAST = say('hier|yesterday|cette nuit|la nuit derniere|last night|ce matin|this morning');
 function replayOf(p: Bite, home: TalkHome): Understood | null {
   p.eatAll(REPLAY);
   let back = 0, hour: number | undefined;
@@ -398,25 +437,47 @@ function replayOf(p: Bite, home: TalkHome): Understood | null {
 }
 
 function question(p: Bite, home: TalkHome, asks: boolean): Understood | null {
-  const make = (about: About, place: Place, entities: string[] = [], kind: Kind | null = null): Understood => ({ orders: [{ type: 'ask', about, kind, entities, place }] });
-  p.eatAll(say('qu est ce qui|qu est ce que|est ce qu?e?|y a t il|il y a|quelles?|quels?|combien(?= (?:on|je|nous|la|ca))|what s|whats|what|which|is there|are there|how much|tell'));
-  if (p.eat(say('(?:il y a )?quelqu un|anyone|anybody|personne|qui|who')) || /^ *ou est\b|\bwhere\b/.test(p.s)) {
+  const make = (about: About, place: Place, entities: string[] = [], kind: Kind | null = null, more: Partial<AskOrder> = {}): Understood => ({ orders: [{ type: 'ask', about, kind, entities, place, ...more }] });
+  const all0 = p.s, where = /(?:^| )(?:ou (?:est|sont|c est|se trouvent?)|c est ou|est ou|where)\b/.test(all0);
+  // « À quelle heure se couche le soleil ? »
+  if (/\b(?:quelle heure|quand|when|what time)\b/.test(all0) && p.has(say('soleil|sun|sunset|sunrise|nuit|dark'))) {
+    const q = new Bite(all0.trim());
+    q.eatAll(say('a quelle heure|quelle heure|quand|when|what time|does|will|soleil|sunset|sunrise|sun|couche\\w*|coucher|leve\\w*|lever|sets?|rises?|nuit|tombe\\w*|fait|fera|get|dark|aujourd hui|today|ce soir|tonight|demain|tomorrow'));
+    return q.left.length ? null : make('sun', EMPTY());
+  }
+  p.eatAll(say('depuis (?:quand|combien de temps)|since when|(?:for )?how long(?: has| have)?|qu est ce qui|qu est ce que|est ce qu?e?|y a t il|il y a|quelles?|quels?|combien de|combien d|combien(?= (?:on|je|nous|la|ca))|how many|what s|whats|what|which|is there|are there|how much|tell'));
+  if (p.eat(say('(?:il y a )?quelqu un|anyone|anybody|personnes?|people|du monde|qui|who')) || where) {
     const person = home.things.filter((t) => domain(t.entity) === 'person' && words(t.name).length && p.eatWords(words(t.name)));
     p.eatAll(say('ou|where|maison|chez|home|house|la|present\\w*|rentre\\w*|absent\\w*'));
+    // « Où est le garage ? » : on y va.
+    if (where && !person.length && !p.has(PEAKS[0][0]) && !p.has(PEAKS[1][0])) {
+      const q = new Bite(all0.trim()), { place, which } = placesIn(q, home);
+      q.eatAll(say('ou|where|trouvent?'));
+      if (!q.left.length && !which && (place.rooms.length || place.floors.length)) return { orders: [{ type: 'see', what: place.rooms.length ? 'room' : 'floor', place }] };
+    }
     if (!p.left.length) return make('who', EMPTY(), person.map((t) => t.entity));
     if (person.length) return null;
   }
-  const about = ABOUT.find(([, re]) => p.eat(re) !== null)?.[0];
+  const peak = PEAKS.find(([re]) => p.eat(re) !== null), ahead = p.has(TOMORROW) ? 'tomorrow' : p.has(SOON) ? 'soon' : null;
+  const about = peak?.[1] ?? ABOUT.find(([, re]) => p.eat(re) !== null)?.[0];
   if (about) {
     p.eatAll(ABOUT.find(([a]) => a === about)![1]);
+    const most = peak?.[2] ?? (about === 'power' && p.has(say('plus|most')) ? 'high' : about === 'heat' && /\b(?:ou|where)\b/.test(all0) ? (/froid|cold/.test(all0) ? 'low' : /chaud|warm|hot/.test(all0) ? 'high' : null) : null);
+    const outside = p.eat(say('dehors|outside|a l exterieur')) !== null;
+    if (ahead) { p.eatAll(TOMORROW); p.eatAll(SOON); }
+    if (most) p.eatAll(say('pieces?|rooms?|endroits?|coins?|places?'));
     const { place, which } = placesIn(p, home);
-    p.eatAll(say('le plus|la plus|most|beaucoup|on|je|nous|ca|dehors|outside|interieur|inside|faibles?|low|vides?|empty|a changer|actuelle\\w*|current|niveau|level|taux|fait|il|like|much|et|dedans|gourmands?|electrique|tout|partout|today|aujourd hui'));
+    p.eatAll(say('trop|tres|vraiment|assez|too|very|so|really|quite|propre|clean|good|bad|bon|bonne|mauvais|sain|j|je|prends?|prendre|prenne|besoin|need|take|should|fera|going|le plus|la plus|most|beaucoup|on|je|nous|ca|dehors|outside|interieur|inside|faibles?|low|vides?|empty|a changer|actuelle\\w*|current|niveau|level|taux|fait|il|like|much|et|dedans|gourmands?|electrique|tout|partout|today|aujourd hui'));
     if (which) which.forEach((r) => place.rooms.push(r.key));
-    return p.left.length ? null : make(about, place);
+    if (p.left.length) return null;
+    // « Il fait combien dehors ? », « il fera froid demain ? » : c'est la météo.
+    if (about === 'weather' || (about === 'heat' && (outside || ahead) && !place.rooms.length)) return make('weather', EMPTY(), [], null, ahead ? { ahead } : {});
+    const feel = about === 'heat' && !asks && !most ? (/\b(?:froid|gele|cold|freezing|chilly)\b/.test(all0) ? 'cold' : /\b(?:chaud|hot|warm|boiling)\b/.test(all0) ? 'hot' : null) : null;
+    return make(about, place, [], null, { ...(most ? { most } : {}), ...(feel ? { feel } : {}) });
   }
   // Un état : allumé, ouvert… d'un appareil, d'une pièce, de la maison.
-  const lit = p.eat(say('r?allume\\w*|eteint\\w*|eteins|on|off|marche|running|lit')) !== null, open = !lit && p.eat(say('ouverte?s?|fermee?s?|ferme|verrouillee?s?|open|closed|shut|locked|unlocked')) !== null;
-  p.eatAll(say('allume\\w*|eteint\\w*|ouverte?s?|fermee?s?|open|closed|encore|still|reste|restee?s?|left'));
+  const lit = p.eat(say('r?allume\\w*|etein\\w*|on|off|marche|running|lit')) !== null, open = !lit && p.eat(say('ouverte?s?|fermee?s?|ferme|verrouillee?s?|open|closed|shut|locked|unlocked')) !== null;
+  p.eatAll(say('allume\\w*|etei\\w*|ouverte?s?|fermee?s?|open|closed|encore|still|reste|restee?s?|left|j|je|laiss\\w*|oubli\\w*|forg[eo]t\\w*|leave|quelque chose|something|anything'));
   const fits = lit ? CAN.on : open ? ['cover', 'valve', 'lock', 'binary_sensor'] : null;
   const things = namedIn(p, home, (t) => (fits ? fits.includes(domain(t.entity)) : !['scene', 'script', 'person'].includes(domain(t.entity))));
   const before = p.s, kind = KINDS.find(([, re]) => p.eat(re) !== null)?.[0] ?? null;
@@ -457,13 +518,14 @@ function command(p: Bite, but: Bite | null, home: TalkHome, memory: Memory | nul
   const soft = p.eat(say('tamis\\w+|douce?|doucement|dim|soft(?:ly)?')) !== null;
   if (soft && value === undefined) value = 25;
 
-  const rise = p.has(LIFTED), sink = p.has(SUNK);
+  const rise = p.has(LIFTED), sink = p.has(SUNK), loud = !last && p.has(say('(?:plus|moins) fort|louder|quieter'));
   let act: Act | null = null;
   for (const [a, re] of ACTS) if (p.eat(re) !== null) { p.eatAll(re); if (!act || act === 'set') act = a; }
   // Un appareil par son nom, ou un genre d'appareil dans un lieu.
   const can = (t: TalkThing) => (act ? CAN[act].includes(domain(t.entity)) : true) && !['scene', 'script', 'person'].includes(domain(t.entity));
-  const whole = p.s, named = namedIn(p, home, can), kind = KINDS.find(([, re]) => p.eat(re) !== null)?.[0] ?? null;
-  const many = kind ? KINDS.find(([k]) => k === kind)![1].exec(whole)![0].split(' ').some(plural) || say('tous|toutes|all|les').test(whole) : false;
+  // « Moins fort », sans rien avant : ce qui joue.
+  const whole = p.s, named = namedIn(p, home, can), kind = KINDS.find(([, re]) => p.eat(re) !== null)?.[0] ?? (loud && home.things.some((t) => t.on && domain(t.entity) === 'media_player') ? 'music' : null);
+  const many = kind ? !!KINDS.find(([k]) => k === kind)![1].exec(whole)?.[0].split(' ').some(plural) || say('tous|toutes|all|les').test(whole) : false;
   if (kind) p.eatAll(KINDS.find(([k]) => k === kind)![1]);
   for (const [re, c] of COLORS) if (!color && (kind === 'light' || kind === null) && p.eat(re) !== null) color = c;
   const spot = placesIn(p, home), all = p.eat(ALL) !== null || spot.whole;
@@ -527,7 +589,7 @@ function command(p: Bite, but: Bite | null, home: TalkHome, memory: Memory | nul
   if (left.length || !group) return null;
   // « Ouvre le garage » parle de sa porte ; « ouvre tout » laisse le garage fermé.
   const gate = kind === null && (act === 'open' || act === 'close') && spot.place.rooms.length === 1 && !all;
-  const pool = kept(home.things.filter((t) => isKind(t, group) || (group === 'music' && kind === null && isKind(t, 'tv')) || (gate && domain(t.entity) === 'cover')));
+  const pool = kept(home.things.filter((t) => isKind(t, group) || (group === 'music' && (kind === null || VOLUME.includes(act!)) && isKind(t, 'tv')) || (gate && domain(t.entity) === 'cover')));
   if (spot.which) {
     const rooms = spot.which.filter((r) => pool.some((t) => t.room === r.key));
     if (rooms.length === 1) spot.place.rooms.push(rooms[0].key);
@@ -544,16 +606,18 @@ function command(p: Bite, but: Bite | null, home: TalkHome, memory: Memory | nul
   const near1 = home.here ? pool.filter((t) => t.room === home.here) : [];
   if (near1.length) return { orders: [order(near1.map((t) => t.entity), group, { ...EMPTY(), rooms: [home.here!] })] };
   // Éteindre sans dire où : ce qui est allumé.
-  const live = act === 'off' || act === 'down' || act === 'pause' || act === 'mute' ? pool.filter((t) => t.on) : pool, use = live.length ? live : pool;
+  const live = act === 'off' || act === 'down' || act === 'pause' || act === 'mute' || (group === 'music' && VOLUME.includes(act)) ? pool.filter((t) => t.on) : pool, use = live.length ? live : pool;
   if (!use.length) return null;
   const rooms = home.rooms.filter((r) => use.some((t) => t.room === r.key));
   if (use.length === 1 || (rooms.length === 1 && use.every((t) => t.room === rooms[0].key))) return { orders: [order(use.map((t) => t.entity), group, { ...EMPTY(), rooms: rooms.map((r) => r.key) })] };
-  if (!kind && act !== 'pause' && act !== 'play' && act !== 'mute') return null;
+  if (!kind && !['pause', 'play', 'mute', 'on', 'off'].includes(act)) return null;
   return rooms.length > 1
     ? { orders: [], which: { order: order([], group, EMPTY()), by: 'room', options: rooms.slice(0, 8).map((r) => ({ id: r.key, label: r.name })) } }
     : { orders: [], which: { order: order([], group, EMPTY()), by: 'thing', options: use.slice(0, 6).map((t) => ({ id: t.entity, label: t.name })) } };
 }
 
+/** Le son se règle aussi sur la télé. */
+const VOLUME: Act[] = ['up', 'down', 'mute', 'set'];
 const kindOf = (t: TalkThing): Kind | null => KINDS.map(([k]) => k).find((k) => isKind(t, k)) ?? null;
 
 /** Le choix fait : l'ordre complet. */
