@@ -36,6 +36,7 @@ const ENTRIES = [
   'src/part-highlight.ts',
   'src/part-tint.ts',
   'src/room-env.ts',
+  'src/gpu-ready.ts',
   'src/part-carry.ts',
   'src/effects-runtime.ts',
   'src/state-value-label.ts',

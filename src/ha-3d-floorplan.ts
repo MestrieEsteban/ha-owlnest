@@ -67,6 +67,7 @@ import { SimulationPanel } from './card/simulation';
 import { ViewManager } from './card/view-manager';
 import { exploreMenu, type ExploreItem } from './card/explore';
 import { Visit } from './walk/visit';
+import { compileReady } from './gpu-ready';
 import { Autos } from './auto/autos';
 import type { Recipe } from './auto/recipe';
 import { Layers, availableLayers, type LayersHost } from './layers/layers';
@@ -6704,9 +6705,8 @@ export class Ha3dFloorplan extends HTMLElement {
       this._compiling = false;
       this._requestRender();
     };
-    // Garde-fou : jamais plus d'une seconde et demie sans image.
-    setTimeout(done, 1500);
-    r.compileAsync(scene, camera).then(done, done);
+    // Jamais plus d'une seconde et demie sans image.
+    compileReady(r, scene, camera, 1500).then(done, done);
   }
 
   /** Ce que la dernière reconstruction a retiré, à jeter après la prochaine image. */
