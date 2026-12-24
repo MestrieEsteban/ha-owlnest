@@ -397,8 +397,8 @@ export class LowWalls {
     this.texture.needsUpdate = true;
   }
 
-  /** Injecte la vue des murs dans une matière (une seule fois). */
-  private patch(material: THREE.Material) {
+  /** Injecte la vue des murs dans une matière (une seule fois) : les portes et fenêtres qui la portent suivent leur mur. */
+  patch(material: THREE.Material) {
     if (material.userData.owlnestLow) return;
     material.userData.owlnestLow = true;
     const previousKey = material.customProgramCacheKey.bind(material);

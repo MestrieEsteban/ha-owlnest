@@ -165,12 +165,23 @@ function _formatSensorValue(raw: string, precision: number | undefined, entityId
   return formatSensor(raw, getLang(), precision ?? haPrecision(hass, entityId));
 }
 
-let litGlassMat: THREE.MeshStandardMaterial | null = null;
-/** La vitre d'une pièce éclairée, la nuit : une lueur chaude, partagée par toutes. */
-function litGlass(): THREE.MeshStandardMaterial {
-  return litGlassMat ??= new THREE.MeshStandardMaterial({
-    color: '#ffe2b0', emissive: '#ffb45a', emissiveIntensity: 1.1, roughness: 0.3, transparent: true, opacity: 0.85,
-  });
+/**
+ * La vitre d'une pièce éclairée, la nuit : une lueur chaude, vue de l'autre
+ * côté seulement. `out` : ce côté-là, dans l'axe z du vantail (1 ou -1). De
+ * l'intérieur, c'est une vitre ordinaire sur la nuit.
+ */
+function litGlass(out: 1 | -1): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ color: '#ffe2b0', emissive: '#ffb45a', emissiveIntensity: 1.1, roughness: 0.3, transparent: true, opacity: 0.85 });
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.owlOut = { value: out };
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float owlOut;\nvarying float vOwlOut;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOwlOut = normal.z * owlOut;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vOwlOut;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nif (vOwlOut < 0.5) diffuseColor = vec4(0.52, 0.77, 0.91, 0.35);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vOwlOut < 0.5) totalEmissiveRadiance = vec3(0.0);');
+  };
+  m.customProgramCacheKey = () => 'owlnest-lit-glass';
+  return m;
 }
 
 /**
@@ -4024,6 +4035,14 @@ export class Ha3dFloorplan extends HTMLElement {
   // ── La maison habitée, le soir ──────────────────────────────────────────
 
   private _glowKey = '';
+  private readonly _litGlass = new Map<1 | -1, THREE.Material>();
+
+  /** La vitre qui luit de ce côté. Elle suit la vue des murs, même si la nuit tombe après. */
+  private _glass(out: 1 | -1): THREE.Material {
+    let m = this._litGlass.get(out);
+    if (!m) { m = litGlass(out); this._lowWalls.patch(m); this._litGlass.set(out, m); }
+    return m;
+  }
 
   /**
    * La nuit, les vitres d'une pièce dont une lampe est allumée prennent une
@@ -4056,15 +4075,16 @@ export class Ha3dFloorplan extends HTMLElement {
       for (let q: THREE.Object3D | null = o; q && q !== root; q = q.parent) {
         if (typeof q.userData.owlnestFloor === 'number') { floor = q.userData.owlnestFloor; break; }
       }
-      const ids = (o.userData.owlnestRooms as string[] | undefined) ?? [];
-      const on = night && ids.some((id) => lit.has(`${floor}:${id}`)), id = o.name.slice('plan_opening_'.length);
+      const [front, back] = ((o.userData.owlnestRooms as (string | null)[] | undefined) ?? []).map((r) => night && !!r && lit.has(`${floor}:${r}`));
+      // Deux pièces éclairées de part et d'autre : la vitre n'a rien à montrer.
+      const on = front !== back, id = o.name.slice('plan_opening_'.length);
       if (on) shining.add(id);
       o.traverse((m) => {
         const mesh = m as THREE.Mesh;
         if (!mesh.isMesh || !mesh.name.endsWith('_pane')) return;
         if (on && !floor && this._shades.shut(id) < 0.75) street.add(id);
         if (!mesh.userData.owlnestGlass) mesh.userData.owlnestGlass = mesh.material;
-        mesh.material = on ? litGlass() : mesh.userData.owlnestGlass;
+        mesh.material = on ? this._glass(front ? -1 : 1) : mesh.userData.owlnestGlass;
       });
     });
     this._shades.glow(shining);

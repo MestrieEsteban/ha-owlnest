@@ -357,11 +357,11 @@ function buildOpening(plan: PlanDoc, o: PlanOpening, pal: Palette, group: THREE.
   const t = thicknessOf(plan, w);
   const frame = new THREE.Group();
   frame.name = `plan_opening_${o.id}`;
-  // Les pièces de part et d'autre : le soir, la vitre s'éclaire si l'une d'elles l'est.
+  // Les pièces de part et d'autre, celle du côté de z local d'abord : le soir,
+  // la vitre s'éclaire, vue de l'autre côté, si l'une d'elles l'est.
   {
     const c = add(a, mul(dir, o.offset)), nrm = perp(dir), probe = t / 2 + 0.1;
-    frame.userData.owlnestRooms = [roomAt(rooms, add(c, mul(nrm, probe))), roomAt(rooms, add(c, mul(nrm, -probe)))]
-      .filter((r): r is PlanRoom => !!r).map((r) => r.id);
+    frame.userData.owlnestRooms = [roomAt(rooms, add(c, mul(nrm, probe))), roomAt(rooms, add(c, mul(nrm, -probe)))].map((r) => r?.id ?? null);
   }
   frame.position.set(a.x + dir.x * o.offset, 0, a.y + dir.y * o.offset);
   // x local suit le mur, de a vers b : « début » et « fin » gardent leur sens.
