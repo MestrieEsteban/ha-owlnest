@@ -57,7 +57,8 @@ Une maison de démo est fournie pour essayer la carte avec vos propres lumières
 
 | Fonctionnalité | Détail |
 |---|---|
-| Création | Votre maison à partir de vos pièces Home Assistant, d'une phrase, d'une photo de votre plan ou d'une conversation avec Claude ou ChatGPT. Elle arrive meublée, avec vos lampes en place. |
+| Création | Votre maison à partir de vos pièces Home Assistant, d'une phrase, d'une photo de votre plan ou d'une conversation avec Claude ou ChatGPT. Elle arrive meublée, avec vos lampes et vos appareils en place. |
+| Partage | Toute votre maison dans un lien : elle s'ouvre en 3D dans n'importe quel navigateur, et se colle dans une autre carte. |
 | Dessin | Un éditeur de plan dans la carte : pièces, murs, portes, fenêtres, limites pour les pièces ouvertes, modèles de logement, une image à décalquer et plus de 200 meubles. |
 | Étages et escaliers | Plusieurs étages empilés en 3D, sous-sols compris ; escaliers droits, en L, en U ou en colimaçon, avec la trémie et le garde-corps à l'étage. |
 | Apparence | Des styles de maison tout faits, des façades (enduit, brique, bois, pierre), un toit en pente, un jardin et un ciel qui suit la météo et l'heure. |
@@ -191,8 +192,10 @@ Essayez d'allumer une lumière reliée. Vous pouvez aussi glisser pour tourner a
 ### Créer votre maison
 
 1. Sur la carte, cliquez sur **Créer ma maison**.
-2. Partez de vos pièces Home Assistant, décrivez votre logement en une phrase, ou montrez une photo de son plan. Il se construit en 3D, meublé, avec vos lampes en place. [Ce que demande chaque façon →](docs/guide-fr.md#créer-sa-maison)
+2. Partez de vos pièces Home Assistant, décrivez votre logement en une phrase, ou montrez une photo de son plan. Il se construit en 3D, meublé, avec vos lampes et vos appareils en place. [Ce que demande chaque façon →](docs/guide-fr.md#créer-sa-maison)
 3. Vérifiez une mesure, demandez un changement si besoin, puis choisissez **Je la garde**.
+
+Vous pouvez aussi la dessiner avant d'installer quoi que ce soit : la [démo en ligne](https://mestrieesteban.github.io/ha-owlnest/?lang=fr) vous donne un lien à coller dans votre carte.
 
 ### Ou la dessiner vous-même
 

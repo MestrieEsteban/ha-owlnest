@@ -22,14 +22,27 @@
 
 ## Créer sa maison
 
-Cliquez sur **Créer ma maison** sur la carte, ou sur **Ma maison en une minute** dans l'éditeur de plan. La maison se construit sous vos yeux en 3D, meublée, avec vos vraies lampes déjà dans les bonnes pièces. À vous de choisir le point de départ :
+Cliquez sur **Créer ma maison** sur la carte, ou sur **Ma maison en une minute** dans l'éditeur de plan. La maison se construit sous vos yeux en 3D, meublée, avec vos vraies lampes et vos appareils déjà dans les bonnes pièces. À vous de choisir le point de départ :
 
 - **Partir de mes pièces** : Owlnest reprend les pièces de votre Home Assistant, leurs étages et leurs lampes. Il ne connaît pas leurs tailles : donnez la surface du logement, ou une seule mesure, et tout suit.
 - **La décrire** : « Un T3 de 70 m² avec cuisine ouverte, deux chambres, une salle de bain et un balcon ». Owlnest comprend et dessine lui-même, sans aucune IA et sans rien envoyer. **Une autre idée** montre une autre disposition.
 - **Partir d'une photo** : un plan, un scan, une capture d'écran ou un croquis à la main. Il faut une IA pour la lire : celle reliée à votre Home Assistant (Google Gemini, Claude, ChatGPT, Ollama), ou celle que vous utilisez déjà, par copier-coller. Un compte gratuit suffit alors.
 - **Avec mon abonnement Claude ou ChatGPT** : parlez-lui, la maison apparaît sur la carte au fur et à mesure. Voir plus bas.
+- **Coller un lien** : une maison dessinée dans la [démo en ligne](https://mestrieesteban.github.io/ha-owlnest/?lang=fr), ou partagée par quelqu'un. Collez-le là où vous décririez votre maison.
 
 Vérifiez ensuite une mesure : changez la largeur d'une seule pièce, toute la maison suit. Vous pouvez aussi demander un changement en quelques mots (« ajoute un bureau », « 90 m² », « sans garage »). Rien n'est enregistré avant **Je la garde**, et tout reste modifiable dans le plan ensuite.
+
+### Vos appareils viennent avec
+
+Owlnest regarde dans quelle pièce Home Assistant range chaque appareil, et le pose là où vous iriez le chercher : la télé sur son meuble, la machine à café dans la cuisine, un volet devant sa fenêtre, les températures dans leurs pièces. Une porte ou une fenêtre qui a un capteur est reliée à lui : elle s'ouvre en 3D quand elle s'ouvre en vrai. Décochez **Mes appareils** pour commencer avec les lampes seules.
+
+Si des appareils sont déjà posés dans votre maison, ils suivent leur pièce quand vous la redessinez ou demandez un changement. Vos vues enregistrées et vos capteurs de porte aussi.
+
+### Partager sa maison
+
+Dans le plan, ouvrez **Mon logement**, puis **Partager ma maison**. Toute votre maison tient dans un lien : n'importe qui peut l'ouvrir en 3D dans un navigateur, sans rien installer, ou le coller dans sa propre carte.
+
+Le lien contient les murs, les meubles et les noms des pièces. Rien de Home Assistant n'y est : aucun appareil, aucun réglage, pas de photo du plan. La maison est écrite après le `#` de l'adresse, une partie que les navigateurs n'envoient jamais au site.
 
 ### Parler à Claude ou à ChatGPT
 

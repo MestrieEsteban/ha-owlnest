@@ -22,14 +22,27 @@
 
 ## Creating your home
 
-Click **Create my home** on the card, or **My home in a minute** in the plan editor. The home is built in front of you in 3D, furnished, and your real lights are already in the right rooms. Pick the way that suits you:
+Click **Create my home** on the card, or **My home in a minute** in the plan editor. The home is built in front of you in 3D, furnished, with your real lights and devices already in the right rooms. Pick the way that suits you:
 
 - **Start from my rooms**: Owlnest uses the areas of your Home Assistant, their floors and their lights. It does not know their sizes: give the surface of your home, or one measurement, and everything follows.
 - **Describe it**: "A 70 m² flat with an open kitchen, two bedrooms, a bathroom and a balcony". Owlnest understands and draws by itself, without any AI and without sending anything. **Another idea** shows another layout.
 - **Start from a photo**: a floor plan, a scan, a screenshot or a sketch by hand. It takes an AI to read it: the one connected to your Home Assistant (Google Gemini, Claude, ChatGPT, Ollama), or the one you already use, by copy and paste. In that case a free account is enough.
 - **With my Claude or ChatGPT subscription**: talk to it, and the home appears on the card as you go. See below.
+- **Paste a link**: a home drawn in the [online demo](https://mestrieesteban.github.io/ha-owlnest/?lang=en), or shared by someone. Paste it where you would describe your home.
 
 Then check one measurement: change the width of a single room, and the whole home follows. You can also ask for a change in a few words ("add an office", "90 m²", "no garage"). Nothing is saved until you choose **Keep it**, and everything can still be edited in the plan afterwards.
+
+### Your devices come along
+
+Owlnest looks at the area of each device in Home Assistant and puts it where you would look for it: the TV on its stand, the coffee machine in the kitchen, a shutter in front of its window, temperatures in their rooms. A door or a window with a sensor is linked to it, so it opens in 3D when it opens for real. Switch **My devices** off to start with lights only.
+
+If your home already has devices on it, they follow their room when you draw it again or ask for a change, and so do your saved viewpoints and door sensors.
+
+### Sharing your home
+
+In the plan, open **My home**, then **Share my home**. Your whole home fits in one link: anyone can open it in 3D in a browser, without installing anything, or paste it in their own card.
+
+The link holds the walls, the furniture and the names of the rooms. Nothing from Home Assistant is in it: no device, no setting, and not the photo of your plan. The home is written after the `#` of the address, a part that browsers never send to the website.
 
 ### Talking to Claude or ChatGPT
 

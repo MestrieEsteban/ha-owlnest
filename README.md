@@ -57,7 +57,8 @@ A demo house is included so you can try the card with your own lights before mak
 
 | Feature | Details |
 |---|---|
-| Create | Your home from your Home Assistant rooms, a sentence, a photo of your plan, or a chat with Claude or ChatGPT. It comes furnished, with your lights in place. |
+| Create | Your home from your Home Assistant rooms, a sentence, a photo of your plan, or a chat with Claude or ChatGPT. It comes furnished, with your lights and devices in place. |
+| Share | Your whole home in one link: it opens in 3D in any browser, and can be pasted in another card. |
 | Draw | A plan editor in the card: rooms, walls, doors, windows, open-plan boundaries, templates, a picture to trace over, and more than 200 pieces of furniture. |
 | Floors and stairs | Several floors stacked in 3D, basements included; straight, L, U or spiral stairs, with an opening and a railing upstairs. |
 | Look | Ready-made house styles, facades (render, brick, timber, stone), a pitched roof, a garden, and a sky that follows the weather and the time of day. |
@@ -191,8 +192,10 @@ Try toggling a linked light. You can also drag to orbit, scroll to zoom, or use 
 ### Create your own home
 
 1. On the card, click **Create my home**.
-2. Start from your Home Assistant rooms, describe your home in a sentence, or show a photo of its plan. It is built in 3D, furnished, with your lights in place. [What each way needs →](docs/guide.md#creating-your-home)
+2. Start from your Home Assistant rooms, describe your home in a sentence, or show a photo of its plan. It is built in 3D, furnished, with your lights and devices in place. [What each way needs →](docs/guide.md#creating-your-home)
 3. Check one measurement, ask for a change if you like, then choose **Keep it**.
+
+You can also draw it before installing anything: the [online demo](https://mestrieesteban.github.io/ha-owlnest/?lang=en) gives you a link to paste in your card.
 
 ### Or draw it yourself
 
