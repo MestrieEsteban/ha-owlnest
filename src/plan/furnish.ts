@@ -22,6 +22,7 @@ import { evokes, normalizeName, roomTypeOf, type RoomType } from './rooms';
 import { layout, toPlan, wellCorners, stairRise, stairAxes } from './stairs';
 import { catalogItem } from './catalog';
 import { SIZES } from './sizes';
+import { accentOf, dress } from './looks';
 
 // ── Ce qu'on pose ──────────────────────────────────────────────────────────
 
@@ -1037,6 +1038,7 @@ export function furnishRoom(doc: PlanDoc, room: string, opts: FurnishOptions = {
   const best = good[(opts.variant ?? 0) % Math.max(1, good.length)];
   if (!best) return [];
 
+  const accent = accentOf(type, rooms.findIndex((r) => r.id === room), opts.variant ?? 0);
   const out: PlanItem[] = best.placed.flatMap((p) => p.parts.map((q): PlanItem => {
     const c = at(p.spot.f, q.x, q.y), wall = catalogItem(q.m)?.wall;
     return {
@@ -1055,7 +1057,7 @@ export function furnishRoom(doc: PlanDoc, room: string, opts: FurnishOptions = {
     const p = table ? table.spot.f.o : space.center;
     out.push({ id: newId('i'), model: ceilingLamp(type), x: round3(p.x), y: round3(p.y), rotation: 0 });
   }
-  return out;
+  return out.map((it) => { const colors = dress(it.model, accent); return colors ? { ...it, colors } : it; });
 }
 
 /** Des rideaux aux fenêtres, là où aucun meuble n'est contre. */

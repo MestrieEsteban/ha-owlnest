@@ -1402,7 +1402,8 @@ export class PlanEditor {
   private useTemplate(id: TemplateId) {
     this.commit();
     const bg = this.plan.background;
-    this.plan = templatePlan(id, this.plan, baseSize);
+    this.plan = templatePlan(id, this.plan);
+    this.plan.items = furnishFloor(this.plan);
     this.plan.background = bg;
     this.roomCounter = this.plan.rooms.length;
     this.sel = null;
