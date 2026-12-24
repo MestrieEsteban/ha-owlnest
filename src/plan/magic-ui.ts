@@ -225,7 +225,7 @@ export class Magic {
     this.ready = (opts.known?.() ?? Promise.resolve(null)).then((home) => {
       this.known = home;
       // La tuile « mes pièces » arrive sans déranger ce qui est déjà écrit.
-      if (this.asking && this.mode === 'create' && !this.photo && this.areas().length) this.ask();
+      if (this.asking && this.mode === 'create' && !this.photo && this.areas().length) this.askAgain();
     }).catch(() => { /* sans elles, il reste la photo et la phrase */ });
     if (proposal) this.offer(proposal);
     else if (mode === 'share') this.share();
@@ -408,6 +408,18 @@ export class Magic {
   private reader(): HomeAi | null {
     const all = homeAis(this.opts.hass());
     return (this.photo ? all.find((a) => a.sees) : all[0]) ?? null;
+  }
+
+  /** La même feuille, avec ce qui vient d'arriver. Qui est en train d'écrire garde son curseur, et son clavier. */
+  private askAgain() {
+    const field = () => this.veil.querySelector<HTMLTextAreaElement>('[data-magic-words]');
+    const old = field(), writing = !!old && (old.getRootNode() as Document | ShadowRoot).activeElement === old;
+    const at = writing ? [old.selectionStart, old.selectionEnd] : [0, 0];
+    this.ask();
+    (this.veil.lastElementChild as HTMLElement).style.animation = 'none';
+    if (!writing) return;
+    field()?.focus({ preventScroll: true });
+    field()?.setSelectionRange(at[0], at[1]);
   }
 
   private ask(problem = '', other = false) {
