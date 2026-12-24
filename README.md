@@ -37,7 +37,7 @@
 
 Owlnest is a Home Assistant card that displays your home in 3D. Lights in the model follow your actual lamps: on/off, colour and brightness. You can also place sensors and have doors or shutters move with their entity's state.
 
-**Draw your home right in the card:** rooms, doors and windows, floors and stairs, furniture, then pick a style. No Blender, no model to make anywhere else. Already have a Sweet Home 3D file? Drop it on the card and it becomes an editable plan.
+**Your home in 3D, in a minute.** Start from your Home Assistant rooms, a photo of your floor plan or a single sentence: the home is built in front of you, furnished, with your real lights in the right rooms. Then push walls, add floors and pick a style, right in the card. No Blender, no model to make anywhere else. Already have a Sweet Home 3D file? Drop it on the card and it becomes an editable plan.
 
 <p align="center">
   <img src="assets/lights.gif" alt="Lights turned on from Home Assistant tiles light up their rooms in the 3D home at dusk" width="800" />
@@ -57,8 +57,9 @@ A demo house is included so you can try the card with your own lights before mak
 
 | Feature | Details |
 |---|---|
+| Create | Your home from your Home Assistant rooms, a sentence, a photo of your plan, or a chat with Claude or ChatGPT. It comes furnished, with your lights in place. |
 | Draw | A plan editor in the card: rooms, walls, doors, windows, open-plan boundaries, templates, a picture to trace over, and more than 200 pieces of furniture. |
-| Floors and stairs | Several floors stacked in 3D; straight, L, U or spiral stairs, with an opening and a railing upstairs. |
+| Floors and stairs | Several floors stacked in 3D, basements included; straight, L, U or spiral stairs, with an opening and a railing upstairs. |
 | Look | Ready-made house styles, facades (render, brick, timber, stone), a pitched roof, a garden, and a sky that follows the weather and the time of day. |
 | Import | Drop a Sweet Home 3D file (`.sh3d`, or its OBJ export) or a `.glb` on the card. Doors and windows are found and set up for you. |
 | Lights | On/off, brightness and colour synchronized with `light.*` entities. |
@@ -187,11 +188,17 @@ Without a `model_url`, Owlnest loads the included house. Click a **+** marker on
 
 Try toggling a linked light. You can also drag to orbit, scroll to zoom, or use touch gestures to explore the house.
 
-### Draw your own home
+### Create your own home
 
-1. On the card, click **Draw my home** (or the pencil, then the **Plan** tab).
-2. Start from a template, a blank page or a picture of your plan. Draw rooms with one drag, add doors and windows on the walls, push walls to the right size.
-3. Add a floor from the floor bar, and stairs with the **Stairs** tool.
+1. On the card, click **Create my home**.
+2. Start from your Home Assistant rooms, describe your home in a sentence, or show a photo of its plan. It is built in 3D, furnished, with your lights in place. [What each way needs →](docs/guide.md#creating-your-home)
+3. Check one measurement, ask for a change if you like, then choose **Keep it**.
+
+### Or draw it yourself
+
+1. Open the plan with the pencil, then the **Plan** tab. Start from a template, a blank page or a picture to trace.
+2. Draw rooms with one drag, add doors and windows on the walls, push walls to the right size.
+3. Add a floor or a basement from the floor bar, and stairs with the **Stairs** tool.
 4. Name the rooms like your Home Assistant areas, then in **Devices**, choose **Place the devices of each room**.
 5. In **Look**, pick a style. Everything is saved as you go.
 
@@ -220,6 +227,7 @@ A plan imported from the card takes precedence over `model_url`.
 
 | Topic | Guide |
 |---|---|
+| Create your home from your rooms, a sentence, a photo or a chat | [Creating your home](docs/guide.md#creating-your-home) |
 | Draw rooms, walls, doors and furniture | [Drawing your home](docs/guide.md#drawing-your-home) |
 | Add floors and stairs | [Floors and stairs](docs/guide.md#floors-and-stairs) |
 | Pick a style, a roof, a garden and a sky | [Look](docs/guide.md#look) |

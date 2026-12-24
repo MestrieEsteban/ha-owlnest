@@ -2,6 +2,7 @@
 
 🇫🇷 [Version française](guide-fr.md) · ← [Back to the README](../README.md)
 
+- [Creating your home](#creating-your-home)
 - [Drawing your home](#drawing-your-home)
 - [Floors and stairs](#floors-and-stairs)
 - [Look](#look)
@@ -19,6 +20,32 @@
 
 ---
 
+## Creating your home
+
+Click **Create my home** on the card, or **My home in a minute** in the plan editor. The home is built in front of you in 3D, furnished, and your real lights are already in the right rooms. Pick the way that suits you:
+
+- **Start from my rooms**: Owlnest uses the areas of your Home Assistant, their floors and their lights. It does not know their sizes: give the surface of your home, or one measurement, and everything follows.
+- **Describe it**: "A 70 m² flat with an open kitchen, two bedrooms, a bathroom and a balcony". Owlnest understands and draws by itself, without any AI and without sending anything. **Another idea** shows another layout.
+- **Start from a photo**: a floor plan, a scan, a screenshot or a sketch by hand. It takes an AI to read it: the one connected to your Home Assistant (Google Gemini, Claude, ChatGPT, Ollama), or the one you already use, by copy and paste. In that case a free account is enough.
+- **With my Claude or ChatGPT subscription**: talk to it, and the home appears on the card as you go. See below.
+
+Then check one measurement: change the width of a single room, and the whole home follows. You can also ask for a change in a few words ("add an office", "90 m²", "no garage"). Nothing is saved until you choose **Keep it**, and everything can still be edited in the plan afterwards.
+
+### Talking to Claude or ChatGPT
+
+Your assistant can draw the home, change it and place your lights, through the MCP server built into Home Assistant. There is no key to buy. On the card, open **With my Claude or ChatGPT subscription**: the steps already done are ticked.
+
+1. **Make your home reachable.** They answer from the internet, so Home Assistant needs an https address that works from outside: Home Assistant Cloud, or your own domain name.
+2. **Add the MCP server** in **Settings → Devices & Services → Add Integration → Model Context Protocol Server**.
+3. **Connect yours.** In the settings of Claude or ChatGPT, add a custom connector with the address shown on the card (`https://your-address/api/mcp`), then log in to Home Assistant with an administrator account.
+4. **Talk to it, with your photo**: "Here is the floor plan of my home. Draw it in Owlnest."
+
+What it draws is only a proposal: it shows up on your card, and you keep it or not. It never changes a saved home by itself.
+
+> The MCP server also lets the assistant use what you expose to Assist in Home Assistant. Choose what you share in **Settings → Voice assistants → Expose**.
+
+---
+
 ## Drawing your home
 
 <p align="center">
@@ -30,6 +57,7 @@ Click **Draw my home** on the card, or open the editor with the pencil and choos
 - **Start**: a blank page, a template (studio, one or two bedrooms, house, furnished), or **From a picture**: load a plan or a photo, set its scale by measuring one known length, and draw on top.
 - **Room** (R): drag a rectangle. **Wall** (M): click point after point, type a length on the keyboard if you like, close on a corner to finish. **Boundary** (L): an invisible line that splits an open space into two rooms (an open kitchen and a living room).
 - **Door** (P), **Window** (F), **Slider** (B), **Opening** (O): click a wall. Drag them along the wall; flip the hinge side or the side they open towards in their bubble.
+- **Furnish** a room in one tap: select it and choose **Furnish this room**, or **Furnish every room** in **My home**. Doors stay clear and you can walk around. **Another layout** tries something else.
 - **Furniture** (N): more than 200 pieces, by room. Drag one onto the plan; it snaps to walls and corners, and a small object dropped on a table rests on it (hold Alt to place freely). **My furniture** takes your own GLB or OBJ files. A lamp can be linked to a Home Assistant light: its shade lights up with it.
 - **Select** (V): drag a wall, a corner, a door or a piece of furniture. A room on its own moves as a block. Double-click a room to rename it, right-click for more. **Eraser** (E) removes what you click.
 - Select a room to set its floor (plain, wood, tiles, concrete, carpet), its colour and its wall colour.
@@ -47,7 +75,8 @@ Everything is saved as you draw; **Ctrl+Z** and **Ctrl+Y** undo and redo.
   <img src="../assets/floors.gif" alt="Adding a floor and an L-shaped staircase, then switching floors on the card" width="700" />
 </p>
 
-- **Add a floor** with **+** in the floor bar, at the top left of the plan. It copies the walls and rooms of the level below; remove or move what changes. The level below shows as a dashed ghost so you draw right above it. Tap the active floor to rename it.
+- **Add a level** with **+** in the floor bar, at the top left of the plan. **Floor above** copies the walls and rooms of the level below; remove or move what changes. The level below shows as a dashed ghost so you draw right above it. Tap the active level to rename it.
+- **Basement** goes under the ground, with the outer walls of the house. If you drew your basement first, tap the level you enter from and choose **This is street level**: the levels below go under the ground.
 - **Stairs** (H): click where they start. In their bubble, choose the **shape** (straight, L-shaped, U-shaped, spiral), the side they **turn** to, the **width** (or the **radius** of a spiral) and the **slope** (gentle, normal, steep). The number of steps and the length follow from the height: steps are never taller than 20 cm. **Rotate** turns them a quarter, **Turn around** reverses the way up.
 - The floor above gets an **opening** with a **railing**, open on the side where you arrive. On its plan, the opening is shown crossed out.
 - On the card, the floor switch in the rooms bar moves between floors; the floors above the one you look at are hidden. A pitched roof shows on the top floor, with walls up.

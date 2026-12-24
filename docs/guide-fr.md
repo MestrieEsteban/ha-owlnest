@@ -2,6 +2,7 @@
 
 🇬🇧 [English version](guide.md) · ← [Retour au README](../README-FR.md)
 
+- [Créer sa maison](#créer-sa-maison)
 - [Dessiner sa maison](#dessiner-sa-maison)
 - [Étages et escaliers](#étages-et-escaliers)
 - [Apparence](#apparence)
@@ -19,6 +20,32 @@
 
 ---
 
+## Créer sa maison
+
+Cliquez sur **Créer ma maison** sur la carte, ou sur **Ma maison en une minute** dans l'éditeur de plan. La maison se construit sous vos yeux en 3D, meublée, avec vos vraies lampes déjà dans les bonnes pièces. À vous de choisir le point de départ :
+
+- **Partir de mes pièces** : Owlnest reprend les pièces de votre Home Assistant, leurs étages et leurs lampes. Il ne connaît pas leurs tailles : donnez la surface du logement, ou une seule mesure, et tout suit.
+- **La décrire** : « Un T3 de 70 m² avec cuisine ouverte, deux chambres, une salle de bain et un balcon ». Owlnest comprend et dessine lui-même, sans aucune IA et sans rien envoyer. **Une autre idée** montre une autre disposition.
+- **Partir d'une photo** : un plan, un scan, une capture d'écran ou un croquis à la main. Il faut une IA pour la lire : celle reliée à votre Home Assistant (Google Gemini, Claude, ChatGPT, Ollama), ou celle que vous utilisez déjà, par copier-coller. Un compte gratuit suffit alors.
+- **Avec mon abonnement Claude ou ChatGPT** : parlez-lui, la maison apparaît sur la carte au fur et à mesure. Voir plus bas.
+
+Vérifiez ensuite une mesure : changez la largeur d'une seule pièce, toute la maison suit. Vous pouvez aussi demander un changement en quelques mots (« ajoute un bureau », « 90 m² », « sans garage »). Rien n'est enregistré avant **Je la garde**, et tout reste modifiable dans le plan ensuite.
+
+### Parler à Claude ou à ChatGPT
+
+Votre assistant peut dessiner la maison, la modifier et placer vos lampes, grâce au serveur MCP intégré à Home Assistant. Aucune clé à acheter. Sur la carte, ouvrez **Avec mon abonnement Claude ou ChatGPT** : les étapes déjà faites sont cochées.
+
+1. **Rendez votre maison joignable.** Ils répondent depuis internet : Home Assistant a besoin d'une adresse en https qui marche de l'extérieur, avec Home Assistant Cloud ou votre propre nom de domaine.
+2. **Ajoutez le serveur MCP** dans **Paramètres → Appareils et services → Ajouter une intégration → Model Context Protocol Server**.
+3. **Reliez le vôtre.** Dans les réglages de Claude ou de ChatGPT, ajoutez un connecteur personnalisé avec l'adresse affichée sur la carte (`https://votre-adresse/api/mcp`), puis connectez-vous à Home Assistant avec un compte administrateur.
+4. **Parlez-lui, avec votre photo** : « Voici le plan de ma maison. Dessine-la dans Owlnest. »
+
+Ce qu'il dessine n'est qu'une proposition : elle apparaît sur votre carte, et vous la gardez ou non. Il ne modifie jamais tout seul une maison enregistrée.
+
+> Le serveur MCP permet aussi à l'assistant d'utiliser ce que vous exposez à Assist dans Home Assistant. Choisissez ce que vous partagez dans **Paramètres → Assistants vocaux → Exposer**.
+
+---
+
 ## Dessiner sa maison
 
 <p align="center">
@@ -30,6 +57,7 @@ Cliquez sur **Dessiner mon logement** sur la carte, ou ouvrez l'éditeur avec le
 - **Pour commencer** : une page blanche, un modèle (studio, une ou deux chambres, maison, meublés), ou **Depuis une image** : chargez un plan ou une photo, réglez son échelle en mesurant une longueur connue, et dessinez par-dessus.
 - **Pièce** (R) : tirez un rectangle. **Mur** (M) : cliquez point après point, tapez une longueur au clavier si besoin, refermez sur un coin pour finir. **Limite** (L) : une ligne invisible qui sépare un espace ouvert en deux pièces (une cuisine ouverte et un salon).
 - **Porte** (P), **Fenêtre** (F), **Baie** (B), **Passage** (O) : cliquez sur un mur. Faites-les glisser le long du mur ; inversez le côté des gonds ou le sens d'ouverture dans leur bulle.
+- **Meubler** une pièce d'un clic : sélectionnez-la et choisissez **Meubler la pièce**, ou **Meubler toutes les pièces** dans **Mon logement**. Les portes restent dégagées et l'on peut circuler. **Autre disposition** essaie autre chose.
 - **Meubles** (N) : plus de 200 meubles, rangés par pièce. Glissez-en un sur le plan ; il s'aimante aux murs et aux coins, et un petit objet posé sur une table reste dessus (Alt pour le placer librement). **Mes meubles** accueille vos propres fichiers GLB ou OBJ. Une lampe peut être reliée à une lumière de Home Assistant : son abat-jour s'allume avec elle.
 - **Sélection** (V) : faites glisser un mur, un coin, une porte ou un meuble. Une pièce isolée se déplace d'un bloc. Double-cliquez sur une pièce pour la renommer, clic droit pour plus de choix. **Gomme** (E) efface ce que vous touchez.
 - Sélectionnez une pièce pour régler son sol (uni, parquet, carrelage, béton, moquette), sa couleur et celle de ses murs.
@@ -47,7 +75,8 @@ Tout est enregistré au fur et à mesure ; **Ctrl+Z** et **Ctrl+Y** annulent et 
   <img src="../assets/floors.gif" alt="Ajouter un étage et un escalier en L, puis passer d'un étage à l'autre sur la carte" width="700" />
 </p>
 
-- **Ajoutez un étage** avec **+** dans la barre des niveaux, en haut à gauche du plan. Il reprend les murs et les pièces du niveau du dessous ; retirez ou déplacez ce qui change. Le niveau du dessous apparaît en pointillés, pour dessiner pile au-dessus. Touchez l'étage actif pour le renommer.
+- **Ajoutez un niveau** avec **+** dans la barre des niveaux, en haut à gauche du plan. **Étage au-dessus** reprend les murs et les pièces du niveau du dessous ; retirez ou déplacez ce qui change. Le niveau du dessous apparaît en pointillés, pour dessiner pile au-dessus. Touchez le niveau actif pour le renommer.
+- **Sous-sol** se place sous terre, avec les murs extérieurs de la maison. Si vous aviez dessiné la cave en premier, touchez le niveau par lequel vous entrez et choisissez **C'est le niveau de la rue** : les niveaux en dessous passent sous terre.
 - **Escalier** (H) : cliquez là où il commence. Dans sa bulle, choisissez la **forme** (droit, en L, en U, colimaçon), le côté où il **tourne**, la **largeur** (ou le **rayon** d'un colimaçon) et la **pente** (douce, normale, raide). Le nombre de marches et la longueur découlent de la hauteur : une marche ne dépasse jamais 20 cm. **Tourner** le fait pivoter d'un quart de tour, **Retourner** inverse le sens de montée.
 - L'étage du dessus reçoit une **trémie** avec un **garde-corps**, ouverte du côté où l'on arrive. Sur son plan, la trémie est barrée.
 - Sur la carte, le choix d'étage de la barre des pièces passe d'un niveau à l'autre ; les étages au-dessus de celui qu'on regarde sont masqués. Un toit en pente se voit au dernier étage, murs debout.

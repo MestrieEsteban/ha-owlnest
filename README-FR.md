@@ -37,7 +37,7 @@
 
 Owlnest est une carte Home Assistant qui affiche votre logement en 3D. Les lumières du modèle suivent vos vraies lampes : allumage, couleur et intensité. Vous pouvez aussi y placer vos capteurs et faire bouger les portes ou les volets selon leur état.
 
-**Dessinez votre maison directement dans la carte :** pièces, portes et fenêtres, étages et escaliers, meubles, puis choisissez un style. Pas de Blender, aucun modèle à faire ailleurs. Vous avez déjà un fichier Sweet Home 3D ? Déposez-le sur la carte, il devient un plan modifiable.
+**Votre maison en 3D, en une minute.** Partez de vos pièces Home Assistant, d'une photo de votre plan ou d'une simple phrase : la maison se construit sous vos yeux, meublée, avec vos vraies lampes dans les bonnes pièces. Poussez ensuite les murs, ajoutez des étages et choisissez un style, directement dans la carte. Pas de Blender, aucun modèle à faire ailleurs. Vous avez déjà un fichier Sweet Home 3D ? Déposez-le sur la carte, il devient un plan modifiable.
 
 <p align="center">
   <img src="assets/lights.gif" alt="Des lampes allumées depuis des tuiles de Home Assistant éclairent leurs pièces dans la maison 3D, au crépuscule" width="800" />
@@ -57,8 +57,9 @@ Une maison de démo est fournie pour essayer la carte avec vos propres lumières
 
 | Fonctionnalité | Détail |
 |---|---|
+| Création | Votre maison à partir de vos pièces Home Assistant, d'une phrase, d'une photo de votre plan ou d'une conversation avec Claude ou ChatGPT. Elle arrive meublée, avec vos lampes en place. |
 | Dessin | Un éditeur de plan dans la carte : pièces, murs, portes, fenêtres, limites pour les pièces ouvertes, modèles de logement, une image à décalquer et plus de 200 meubles. |
-| Étages et escaliers | Plusieurs étages empilés en 3D ; escaliers droits, en L, en U ou en colimaçon, avec la trémie et le garde-corps à l'étage. |
+| Étages et escaliers | Plusieurs étages empilés en 3D, sous-sols compris ; escaliers droits, en L, en U ou en colimaçon, avec la trémie et le garde-corps à l'étage. |
 | Apparence | Des styles de maison tout faits, des façades (enduit, brique, bois, pierre), un toit en pente, un jardin et un ciel qui suit la météo et l'heure. |
 | Import | Déposez un fichier Sweet Home 3D (`.sh3d`, ou son export OBJ) ou un `.glb` sur la carte. Portes et fenêtres sont trouvées et réglées pour vous. |
 | Lumières | Allumage, intensité et couleur synchronisés avec les entités `light.*`. |
@@ -187,11 +188,17 @@ Sans `model_url`, Owlnest charge la maison incluse. Cliquez sur un repère **+**
 
 Essayez d'allumer une lumière reliée. Vous pouvez aussi glisser pour tourner autour de la maison, utiliser la molette pour zoomer ou naviguer avec les gestes tactiles.
 
-### Dessiner votre maison
+### Créer votre maison
 
-1. Sur la carte, cliquez sur **Dessiner mon logement** (ou le crayon, puis l'onglet **Plan**).
-2. Partez d'un modèle, d'une page blanche ou d'une image de votre plan. Tracez les pièces d'un glissé, posez portes et fenêtres sur les murs, poussez les murs à la bonne taille.
-3. Ajoutez un étage depuis la barre des niveaux, et un escalier avec l'outil **Escalier**.
+1. Sur la carte, cliquez sur **Créer ma maison**.
+2. Partez de vos pièces Home Assistant, décrivez votre logement en une phrase, ou montrez une photo de son plan. Il se construit en 3D, meublé, avec vos lampes en place. [Ce que demande chaque façon →](docs/guide-fr.md#créer-sa-maison)
+3. Vérifiez une mesure, demandez un changement si besoin, puis choisissez **Je la garde**.
+
+### Ou la dessiner vous-même
+
+1. Ouvrez le plan avec le crayon, puis l'onglet **Plan**. Partez d'un modèle, d'une page blanche ou d'une image à décalquer.
+2. Tracez les pièces d'un glissé, posez portes et fenêtres sur les murs, poussez les murs à la bonne taille.
+3. Ajoutez un étage ou un sous-sol depuis la barre des niveaux, et un escalier avec l'outil **Escalier**.
 4. Nommez les pièces comme vos pièces de Home Assistant, puis dans **Appareils**, choisissez **Poser les appareils de chaque pièce**.
 5. Dans **Apparence**, choisissez un style. Tout est enregistré au fur et à mesure.
 
@@ -220,6 +227,7 @@ Un plan importé depuis la carte passe devant `model_url`.
 
 | Sujet | Guide |
 |---|---|
+| Créer sa maison à partir de ses pièces, d'une phrase, d'une photo ou d'une conversation | [Créer sa maison](docs/guide-fr.md#créer-sa-maison) |
 | Dessiner pièces, murs, portes et meubles | [Dessiner sa maison](docs/guide-fr.md#dessiner-sa-maison) |
 | Ajouter des étages et des escaliers | [Étages et escaliers](docs/guide-fr.md#étages-et-escaliers) |
 | Choisir un style, un toit, un jardin et un ciel | [Apparence](docs/guide-fr.md#apparence) |
