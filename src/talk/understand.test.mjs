@@ -153,6 +153,11 @@ test('quand il manque un mot : la pièce qu’on regarde, ou un choix', () => {
   assert.deepEqual(chosen(r.which, '0:c', home).entities, ['light.cuisine']);
   const t = understand('allume le plafonnier', home);
   assert.deepEqual(chosen(t.which, 'light.plafonnier_salon', home).entities, ['light.plafonnier_salon']);
+  // Regarder une pièce demande la même chose, et rien d'autre ne bouge.
+  const DESKS = 'which room Bureau Esteban|Bureau Cindie';
+  table([['montre le bureau', DESKS], ['où est le bureau ?', DESKS], ['visite le bureau', DESKS], ['une ambiance cosy dans le bureau', DESKS], ['montre-moi la chaleur du bureau', 'see heat'], ['montre le bureau du voisin', null]]);
+  const s = understand('une ambiance cosy dans le bureau', home);
+  assert.deepEqual(chosen(s.which, s.which.options[1].id, home), { ...s.which.order, place: { rooms: [s.which.options[1].id], floors: [], all: false } });
 });
 
 test('la phrase mise à plat garde ses nombres', () => {

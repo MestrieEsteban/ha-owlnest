@@ -176,9 +176,10 @@ function action(text: string, home: TalkHome, near: string | null): Recipe['then
   if (!u || u.orders.length !== (u.which ? 0 : 1)) return null;
   if (u.which) {
     // « Coupe le chauffage » : partout. « Allume la lumière », sans dire où : en rentrant, c'est l'entrée.
-    const { which } = u, hall = which.options.find((o) => roomTypeOf(o.label) === 'entrance'), pick = which.order.kind === 'climate' ? which.options : hall ? [hall] : [];
-    if (which.by !== 'room' || !pick.length) return null;
-    return thenOf({ ...which.order, entities: pick.flatMap((o) => chosen(which, o.id, home).entities) });
+    const { which } = u, { order } = which;
+    if (which.by !== 'room' || order.type !== 'do') return null;
+    const hall = which.options.find((o) => roomTypeOf(o.label) === 'entrance'), pick = order.kind === 'climate' ? which.options : hall ? [hall] : [];
+    return pick.length ? thenOf({ ...order, entities: pick.flatMap((o) => (chosen(which, o.id, home) as DoOrder).entities) }) : null;
   }
   const o = u.orders[0];
   if (o.type === 'run') { const d = domain(o.entity); return d === 'scene' ? { kind: 'scene', entities: [o.entity] } : d === 'script' ? { kind: 'run', entities: [o.entity] } : { kind: 'on', entities: [o.entity] }; }

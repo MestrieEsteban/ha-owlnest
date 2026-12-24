@@ -36,7 +36,7 @@ export interface AskOrder {
 }
 export interface SeeOrder { type: 'see'; what: See; place: Place; /** Une autre journée : combien de jours en arrière, et à partir de quelle heure. */ back?: number; hour?: number; mood?: MoodId }
 export type Order = DoOrder | AskOrder | SeeOrder | { type: 'run'; entity: string } | { type: 'undo' };
-export interface Which { order: DoOrder; by: 'room' | 'thing'; options: { id: string; label: string }[] }
+export interface Which { order: DoOrder | SeeOrder; by: 'room' | 'thing'; options: { id: string; label: string }[] }
 export interface Understood { orders: Order[]; /** Une phrase claire à qui il manque un mot : on propose de choisir. */ which?: Which }
 
 export const say = (s: string) => new RegExp(`\\b(?:${s})\\b`);
@@ -376,7 +376,7 @@ function clause(s: string, home: TalkHome, memory: Memory | null, asked: boolean
     p.eatAll(VISIT);
     const { place, which } = placesIn(p, home);
     p.eatAll(say('fais|faire|make|guide|a pied|on foot|around|through'));
-    return p.left.length || which ? null : { orders: [{ type: 'see', what: 'visit', place }] };
+    return p.left.length ? null : seeIn({ type: 'see', what: 'visit', place }, which);
   }
   if (PRINT.test(first)) return { orders: [{ type: 'see', what: 'print', place: EMPTY() }] };
   if (DECORATE.test(first)) return { orders: [{ type: 'see', what: 'christmas', place: EMPTY() }] };
@@ -388,9 +388,9 @@ function clause(s: string, home: TalkHome, memory: Memory | null, asked: boolean
     if (p.has(PAST)) return replayOf(p, home);
     const layer = LAYERS.find(([, re]) => p.eat(re) !== null)?.[0] ?? LAYER_OF[ABOUT.find(([a, re]) => LAYER_OF[a] && p.eat(re) !== null)?.[0] ?? 'who'];
     const { place, which, whole } = placesIn(p, home);
-    if (which) return null;
     if (p.left.length) return null;
     if (layer) return { orders: [{ type: 'see', what: layer, place }] };
+    if (which) return seeIn({ type: 'see', what: 'room', place }, which);
     if (place.rooms.length) return { orders: [{ type: 'see', what: 'room', place }] };
     if (place.floors.length) return { orders: [{ type: 'see', what: 'floor', place }] };
     return whole ? { orders: [{ type: 'see', what: 'home', place }] } : null;
@@ -415,8 +415,11 @@ function moodOf(s: string, home: TalkHome): Understood | null {
   if (!named && !/\b(?:ambiance|atmosphere|mood)s?\b/.test(s)) return null;
   const { place, which } = placesIn(p, home);
   p.eatAll(say('mets|mettre|fais|faire|essai\\w*|essay\\w*|montre\\w*|set|make|try|show|open|ouvre|voir|see'));
-  return p.left.length || which ? null : { orders: [{ type: 'see', what: 'moods', place, ...(named ? { mood: named } : {}) }] };
+  return p.left.length ? null : seeIn({ type: 'see', what: 'moods', place, ...(named ? { mood: named } : {}) }, which);
 }
+
+/** « La chambre », quand il y en a trois : on demande laquelle. */
+const seeIn = (order: SeeOrder, which: TalkRoom[] | null): Understood => (which ? { orders: [], which: { order, by: 'room', options: which.slice(0, 8).map((r) => ({ id: r.key, label: r.name })) } } : { orders: [order] });
 
 const PAST = say('hier|yesterday|cette nuit|la nuit derniere|last night|ce matin|this morning');
 function replayOf(p: Bite, home: TalkHome): Understood | null {
@@ -453,7 +456,7 @@ function question(p: Bite, home: TalkHome, asks: boolean): Understood | null {
     if (where && !person.length && !p.has(PEAKS[0][0]) && !p.has(PEAKS[1][0])) {
       const q = new Bite(all0.trim()), { place, which } = placesIn(q, home);
       q.eatAll(say('ou|where|trouvent?'));
-      if (!q.left.length && !which && (place.rooms.length || place.floors.length)) return { orders: [{ type: 'see', what: place.rooms.length ? 'room' : 'floor', place }] };
+      if (!q.left.length && (which || place.rooms.length || place.floors.length)) return seeIn({ type: 'see', what: which || place.rooms.length ? 'room' : 'floor', place }, which);
     }
     if (!p.left.length) return make('who', EMPTY(), person.map((t) => t.entity));
     if (person.length) return null;
@@ -621,8 +624,9 @@ const VOLUME: Act[] = ['up', 'down', 'mute', 'set'];
 const kindOf = (t: TalkThing): Kind | null => KINDS.map(([k]) => k).find((k) => isKind(t, k)) ?? null;
 
 /** Le choix fait : l'ordre complet. */
-export function chosen(w: Which, id: string, home: TalkHome): DoOrder {
-  if (w.by === 'thing') return { ...w.order, entities: [id] };
-  const place: Place = { ...w.order.place, rooms: [...w.order.place.rooms, id] };
-  return { ...w.order, place, entities: home.things.filter((t) => t.room !== null && place.rooms.includes(t.room) && (!w.order.kind || isKind(t, w.order.kind)) && CAN[w.order.act].includes(domain(t.entity))).map((t) => t.entity) };
+export function chosen(w: Which, id: string, home: TalkHome): DoOrder | SeeOrder {
+  const { order } = w, place: Place = { ...order.place, rooms: [...order.place.rooms, id] };
+  if (order.type === 'see') return { ...order, place };
+  if (w.by === 'thing') return { ...order, entities: [id] };
+  return { ...order, place, entities: home.things.filter((t) => t.room !== null && place.rooms.includes(t.room) && (!order.kind || isKind(t, order.kind)) && CAN[order.act].includes(domain(t.entity))).map((t) => t.entity) };
 }
