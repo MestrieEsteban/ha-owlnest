@@ -39,6 +39,7 @@ import { formatSensor, haPrecision } from './entities/format';
 import { deviceTint } from './ui/device-tint';
 import { knownHome, matchAreas } from './plan/known-home';
 import { followDoors, followRooms, followViews, mover } from './plan/follow-rooms';
+import type { Settled } from './plan/known-devices';
 import { ShadowPlanner, type Casting } from './lamp-shadows';
 import { Sharpness } from './sharpness';
 import { LampStage, needsLights, type Lamp } from './lamp-stage';
@@ -77,7 +78,7 @@ import { modelScale } from './scale';
 import { partIndexOf, partFrame, guessPart, verticalAxis } from './parts';
 import { separateCoplanarSlabs } from './coplanar';
 import { StaticBatch } from './batching';
-import { buildPlan } from './plan/build';
+import { buildPlan, leafName } from './plan/build';
 import { buildHouse, floorGroup, buildRoof, ROOF_NAME, ROOF_COLORS } from './plan/house';
 import {
   floorViews, floorDoc, withFloorDoc, addFloor, addBasement, removeFloor, renameFloor, setStreetLevel, allOpenings, hasWalls,
@@ -651,23 +652,41 @@ export class Ha3dFloorplan extends HTMLElement {
    * montrait. On part toujours de la maison d'avant : essayer dix idées n'use
    * pas les positions, et renoncer les rend telles quelles.
    */
-  private _bringAlong(was: OwlnestScene | null, plan: PlanDoc) {
-    if (!this._scene || !was?.plan || !hasWalls(was.plan) || !was.anchors) return;
-    const hass = this._hass, reg = cachedRegistry();
-    const places = hass ? matchAreas(plan, knownHome(reg, hass).areas) : null;
-    const move = mover({
-      before: was.plan, after: plan, from: this._planOrigin(was.plan), to: this._planOrigin(plan), ground: this._groundY,
-      placeOf: (entity) => { const area = areaOf(reg, entity)?.area_id; return area ? places?.get(area) : undefined; },
-    });
+  private _bringAlong(was: OwlnestScene | null, plan: PlanDoc, devices?: Settled | null) {
+    if (!this._scene) return;
     const lamps = floorViews(plan).flatMap((v) => (v.doc.items ?? []).filter((i) => i.entity && catalogItem(i.model)?.light).map((i) => ({ id: i.id, entity: i.entity! })));
-    this._scene = {
-      ...this._scene,
-      anchors: followRooms(was.anchors, move, lamps),
-      camera_views: followViews(was.camera_views ?? [], move),
-      parts: followDoors(was.parts ?? [], was.plan, plan),
-    };
+    let anchors = was?.anchors ?? [], parts = was?.parts ?? [];
+    if (was?.plan && hasWalls(was.plan)) {
+      const move = this._moverTo(was.plan, plan);
+      anchors = followRooms(anchors, move, lamps);
+      parts = followDoors(parts, was.plan, plan);
+      this._scene = { ...this._scene, camera_views: followViews(was.camera_views ?? [], move) };
+    }
+    if (devices) {
+      const there = new Set([...anchors, ...lamps, ...parts].map((x) => x.entity)), o = this._planOrigin(plan), floors = floorViews(plan);
+      const ground = this._modelRoot?.name === 'owlnest_plan' ? this._modelRoot.position.y : -buildHouse(plan, 0).groundBox!.getCenter(new THREE.Vector3()).y;
+      anchors = [...anchors, ...devices.pins.filter((d) => !there.has(d.entity)).map((d) => ({
+        id: `anchor_${d.entity.replace('.', '_')}`, entity: d.entity, label: d.name,
+        position: [d.at.x - o.x, ground + (floors[d.floor]?.elevation ?? 0) + d.height, d.at.y - o.y].map((v) => Math.round(v * 1000) / 1000) as [number, number, number],
+      }))];
+      // La géométrie du battant vient ensuite du plan (voir plan/parts.ts).
+      parts = [...parts, ...devices.doors.filter((d) => !there.has(d.entity)).flatMap((d) => Array.from({ length: d.leaves }, (_, n) => ({
+        id: `part_${d.opening}_${n + 1}`, entity: d.entity, label: d.name, node: leafName(d.opening, n + 1), mesh: '', triangle: 0, motion: 'swing', angle: 90, travel: 0.9, duration: 1.2,
+      }) as OwlnestPart))];
+    }
+    this._scene = { ...this._scene, anchors, parts };
     if (!this._editMode) this._rebuildAnchors();
     this._ui?.refreshViews();
+  }
+
+  /** Où va ce qui était posé dans une maison, quand une autre la remplace. */
+  private _moverTo(before: PlanDoc, plan: PlanDoc) {
+    const hass = this._hass, reg = cachedRegistry();
+    const places = hass ? matchAreas(plan, knownHome(reg, hass).areas) : null;
+    return mover({
+      before, after: plan, from: this._planOrigin(before), to: this._planOrigin(plan), ground: this._groundY,
+      placeOf: (entity) => { const area = areaOf(reg, entity)?.area_id; return area ? places?.get(area) : undefined; },
+    });
   }
 
   /** Une autre maison à la place : la 3D se recentre sur elle, contrairement à une retouche. */
@@ -1087,13 +1106,14 @@ export class Ha3dFloorplan extends HTMLElement {
         answered: (id, keep) => this._answerProposal(id, keep),
         replay: () => this._playConstruction(),
         begin: () => { stopPreview(); kept = { scene: this._scene, floor: this._activeFloor, demo: fromDemo }; },
-        show: (plan, build) => {
+        arranged: () => !fromDemo && (this._scene?.anchors ?? []).some((a) => !a.id.startsWith('plan_lamp_')),
+        show: (plan, build, devices) => {
           leaveDemo(plan);
           // Pendant la construction on voit toute la maison, étages compris ;
           // après une correction, on reste au niveau qu'on regardait.
           const count = floorViews(plan).length;
           this._goFloor(build || count !== this._floors().length ? topFloor(plan) : Math.min(this._floorIndex(), count - 1));
-          this._bringAlong(kept?.scene ?? null, plan);
+          this._bringAlong(kept && !kept.demo ? kept.scene : null, plan, devices);
           this._replaceHouse(plan);
           this._ui?.refreshFloors();
           this._setFairWeather(true);

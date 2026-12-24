@@ -35,6 +35,7 @@ import { furnishHouse } from './furnish';
 import { readWords, type HomeWish, type Understood } from './describe';
 import { arrangeAnyway, type NameOf } from './arrange';
 import { adoptNames, areaType, lightsInRooms, placeLights, wishFromAreas, type KnownHome, type Lit } from './known-home';
+import { placeDevices, type Settled } from './known-devices';
 import { ROOM_TYPES, type RoomType } from './rooms';
 import { homeInText, homeLink } from './share';
 import { floorViews, hasWalls, withFloorDoc } from './floors';
@@ -56,8 +57,10 @@ export interface MagicOptions {
   current: () => PlanDoc;
   /** Les pièces et les lampes que Home Assistant connaît. */
   known?: () => Promise<KnownHome>;
-  /** Montre cette maison, sans rien enregistrer ; `build` : en train de se construire. */
-  show: (plan: PlanDoc, build: boolean) => void;
+  /** Montre cette maison, sans rien enregistrer ; `build` : en train de se construire ; `devices` : ce qu'on y pose. */
+  show: (plan: PlanDoc, build: boolean, devices?: Settled | null) => void;
+  /** Des appareils sont déjà posés : ils suivent leur pièce, et on n'en ajoute pas sans qu'on le demande. */
+  arranged?: () => boolean;
   /** Remet la maison d'avant, la feuille restant ouverte. */
   reset: () => void;
   /** Les niveaux de la maison montrée, pour passer de l'un à l'autre. */
@@ -176,6 +179,9 @@ export class Magic {
   private lit = true;
   private lamps: Lit | null = null;
   private keepPhoto = true;
+  /** Télé, capteurs, portes : ce que Home Assistant range dans ces pièces, et si on le pose. */
+  private devices: Settled | null = null;
+  private settled: boolean;
   /** Ce qu'un assistant relié à Home Assistant propose, pendant qu'on le montre. */
   private proposal: Proposal | null = null;
   /** Les pièces et les lampes de Home Assistant sont lues. */
@@ -190,6 +196,7 @@ export class Magic {
 
   constructor(private opts: MagicOptions, private mode: 'create' | 'change' | 'share' = 'create', proposal?: Proposal) {
     this.before = opts.current();
+    this.settled = !opts.arranged?.();
     this.veil = el('div');
     this.veil.dataset.magic = '';
     // Rien de ce qu'on tape ici n'est un raccourci de Home Assistant.
@@ -859,8 +866,14 @@ export class Magic {
     if (this.photo && this.keepPhoto && !d.base) plan = this.underlay(plan, made.image, d.square);
     this.plan = plan;
     this.report = made.report;
-    this.opts.show(plan, animate);
+    this.settle(plan, fresh, animate);
     this.result();
+  }
+
+  /** Montre la maison, avec ses appareils si elle est neuve : une correction garde ceux qui y sont. */
+  private settle(plan: PlanDoc, fresh: boolean, animate: boolean) {
+    this.devices = fresh && this.known?.devices?.length ? placeDevices(plan, this.known) : null;
+    this.opts.show(plan, animate, this.settled ? this.devices : null);
   }
 
   /** La maison d'un lien, telle quelle : seules les pièces et les lampes de Home Assistant s'y ajoutent. */
@@ -871,7 +884,7 @@ export class Magic {
     if (this.lamps && this.lit) plan = this.lamps.plan;
     this.plan = plan;
     this.report = { ...countHome(plan), dropped: 0, scale: 'given', unit: 1, spread: 0, added: 0 };
-    this.opts.show(plan, animate);
+    this.settle(plan, true, animate);
     this.result();
   }
 
@@ -987,6 +1000,8 @@ export class Magic {
       const toggles = el('div', 'display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;');
       toggles.append(this.toggle(t('magicFurnished'), this.furnished, (v) => { this.furnished = v; this.build(false); }));
       if (this.lamps?.placed) toggles.append(this.toggle(t('magicLights').replace('{n}', String(this.lamps.placed)), this.lit, (v) => { this.lit = v; this.build(false); }));
+      const found = new Set([...(this.devices?.pins ?? []), ...(this.devices?.doors ?? [])].map((d) => d.entity)).size;
+      if (found) toggles.append(this.toggle(t('magicDevices').replace('{n}', String(found)), this.settled, (v) => { this.settled = v; this.build(false); }));
       if (this.photo && !this.draft?.base) toggles.append(this.toggle(t('magicKeepPhoto'), this.keepPhoto, (v) => { this.keepPhoto = v; this.build(false); }));
       box.append(toggles);
     }

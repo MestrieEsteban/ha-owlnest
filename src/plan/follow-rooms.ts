@@ -144,7 +144,8 @@ export function followViews<T extends { position: Triple; target: Triple }>(view
   });
 }
 
-interface Door {
+/** Une porte ou une fenêtre, et ce qu'elle relie. */
+export interface Door {
   opening: PlanOpening;
   floor: number;
   at: Pt;
@@ -152,19 +153,22 @@ interface Door {
   n: Pt;
   front: string;
   back: string;
+  /** Les identifiants de ces deux pièces ; un seul, si l'autre côté est dehors. */
+  rooms: string[];
   /** Sa place dans la maison, de 0 à 1 : départage deux fenêtres d'une même pièce. */
   spot: Pt;
 }
 
-function doorsOf(plan: PlanDoc): Door[] {
+export function doorsOf(plan: PlanDoc): Door[] {
   return floorViews(plan).flatMap((v) => {
     const rooms = planRooms(v.doc), frame = boxOf(v.doc.nodes.length ? v.doc.nodes : [{ x: 0, y: 0 }]);
-    const nameAt = (p: Pt) => normalizeName(rooms.slice().reverse().find((r) => pointInPolygon(p, r.poly))?.name ?? '');
+    const roomAt = (p: Pt) => rooms.slice().reverse().find((r) => pointInPolygon(p, r.poly));
     return v.doc.openings.flatMap((opening) => {
       const wall = v.doc.walls.find((w) => w.id === opening.wall), at = openingPoint(v.doc, opening);
       if (!wall || !at) return [];
       const [a, b] = wallEnds(v.doc, wall), n = norm(perp(sub(b, a)));
-      return [{ opening, floor: v.index, at, n, front: nameAt(add(at, mul(n, 0.35))), back: nameAt(sub(at, mul(n, 0.35))), spot: { x: (at.x - frame.x) / (frame.w || 1), y: (at.y - frame.y) / (frame.h || 1) } }];
+      const front = roomAt(add(at, mul(n, 0.35))), back = roomAt(sub(at, mul(n, 0.35)));
+      return [{ opening, floor: v.index, at, n, front: normalizeName(front?.name ?? ''), back: normalizeName(back?.name ?? ''), rooms: [front, back].flatMap((r) => (r ? [r.id] : [])), spot: { x: (at.x - frame.x) / (frame.w || 1), y: (at.y - frame.y) / (frame.h || 1) } }];
     });
   });
 }

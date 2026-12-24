@@ -19,13 +19,15 @@ import { floorDoc, floorViews, withFloorDoc } from './floors';
 import { catalogItem } from './catalog';
 import { SIZES } from './sizes';
 import { ceilingLamp, itemsIn, placeOne } from './furnish';
-import { spreadPoints } from './auto-place';
+import { onePerDevice, placeable, spreadPoints } from './auto-place';
 import { readWords, type HomeWish, type WishRoom } from './describe';
 
 /** Une pièce de Home Assistant. `level` : 0 au rez-de-chaussée, 1 au-dessus, -1 au sous-sol ; absent, on ne sait pas. */
 export interface HomeArea { id: string; name: string; aliases?: string[]; level?: number }
 export interface HomeLight { entity: string; name: string; /** Identifiant de sa pièce. */ area?: string }
-export interface KnownHome { areas: HomeArea[]; lights: HomeLight[] }
+/** Tout ce qui n'est pas une lampe et a sa place sur la carte ; `kind` : sa classe dans Home Assistant (« door », « temperature »). */
+export interface HomeDevice { entity: string; name: string; area: string; kind?: string }
+export interface KnownHome { areas: HomeArea[]; lights: HomeLight[]; devices?: HomeDevice[] }
 
 // ── Lire les registres ─────────────────────────────────────────────────────
 
@@ -68,7 +70,14 @@ export function knownHome(reg: Registry, hass: Pick<Hass, 'states'>): KnownHome 
     else out.delete(id);
   }
   const lights = [...out].map((id): HomeLight => { const area = areaId(id); return { entity: id, name: displayName(reg, hass as Hass, id), ...(area ? { area } : {}) }; });
-  return { areas, lights };
+  // Le reste n'a pas de forme dans la maison : sans pièce, on ne saurait pas où le mettre.
+  const kindOf = (id: string) => { const k = hass.states[id]?.attributes?.device_class; return typeof k === 'string' ? k : undefined; };
+  const rest = Object.keys(hass.states).filter((id) => {
+    const e = reg.entities.get(id);
+    return !id.startsWith('light.') && !e?.hidden && !e?.disabled && !isTechnical(reg, id) && !deviceOf(reg, id)?.service && !!areaId(id) && placeable(id, hass.states[id]?.attributes ?? {});
+  });
+  const devices = onePerDevice(rest, (id) => deviceOf(reg, id)?.id, kindOf).map((id): HomeDevice => { const kind = kindOf(id); return { entity: id, name: displayName(reg, hass as Hass, id), area: areaId(id)!, ...(kind ? { kind } : {}) }; });
+  return { areas, lights, devices };
 }
 
 // ── Des pièces à une demande ───────────────────────────────────────────────

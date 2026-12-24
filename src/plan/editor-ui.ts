@@ -37,6 +37,7 @@ import { Magic, magicCover, type AssistantLink } from './magic-ui';
 import type { Proposal } from '../ai/drafts';
 import type { AiHass } from '../ai/home-ai';
 import type { KnownHome } from './known-home';
+import type { Settled } from './known-devices';
 import {
   ROOM_TYPES, FLOOR_COLORS, WALL_COLORS, DOOR_COLORS, FRAME_COLORS, FLOOR_MATERIALS, type RoomType,
 } from './rooms';
@@ -126,8 +127,10 @@ export interface PlanHouseApi {
   get: () => PlanDoc;
   /** Retient la maison telle qu'elle est, avant d'en essayer une autre. */
   begin: () => void;
-  /** Montre une autre maison sans l'enregistrer. `build` : en train de se construire. */
-  show: (plan: PlanDoc, build: boolean) => void;
+  /** Montre une autre maison sans l'enregistrer. `build` : en train de se construire ; `devices` : ce qu'on y pose. */
+  show: (plan: PlanDoc, build: boolean, devices?: Settled | null) => void;
+  /** Des appareils sont déjà posés dans la maison. */
+  arranged?: () => boolean;
   /** Garde la maison montrée, ou remet celle d'avant ; rend le plan du niveau à dessiner. */
   end: (kept: boolean) => PlanDoc;
   /** Rejoue la construction de la maison actuelle. */
@@ -2562,10 +2565,11 @@ export class PlanEditor {
       hass: house.hass,
       known: house.known,
       current: () => clone(house.get()),
-      show: (plan, build) => {
+      ...(house.arranged ? { arranged: house.arranged } : {}),
+      show: (plan, build, devices) => {
         // La maison en grand pendant qu'elle se construit et qu'on l'ajuste.
         if (!shown) { shown = true; this.setMode('3d'); }
-        house.show(plan, build);
+        house.show(plan, build, devices);
       },
       reset: () => { shown = false; house.end(false); house.begin(); this.setMode(was); },
       ...(api ? { floors: { list: api.list, active: api.active, go: (k) => void api.switchTo(k) } } : {}),

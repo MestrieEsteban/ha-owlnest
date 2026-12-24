@@ -17,7 +17,7 @@ import { readBrief } from '../src/plan/brief-read';
 import { planFromBrief, roomsBeside } from '../src/plan/brief';
 import { furnishHouse, itemsIn } from '../src/plan/furnish';
 import { adoptNames, placeLights, type KnownHome } from '../src/plan/known-home';
-import { spreadPoints } from '../src/plan/auto-place';
+import { placeDevices } from '../src/plan/known-devices';
 import { ROOM_TYPES, roomTypeOf, type RoomType } from '../src/plan/rooms';
 import { catalogItem } from '../src/plan/catalog';
 import { floorDoc, floorViews, withFloorDoc } from '../src/plan/floors';
@@ -159,13 +159,16 @@ export function demoRegistries(lang: DemoLang) {
 
 const nameOf = (k: RoomType | 'landing' | 'basement' | 'floor') => t(k === 'landing' ? 'planRoomLanding' : k === 'basement' ? 'floorBasement' : k === 'floor' ? 'floorUpper' : ROOM_TYPES[k].label);
 
+const knownOf = (lang: DemoLang): KnownHome => ({
+  areas: Object.entries(ROOMS).map(([id, names]) => ({ id, name: pickName(names, lang) })),
+  lights: Object.entries(LIGHTS).map(([entity, [room, en, fr]]) => ({ entity, name: pickName([en, fr], lang), area: room })),
+  devices: Object.entries(DEVICES).map(([entity, [room, en, fr, , , attributes]]) => ({ entity, name: pickName([en, fr], lang), area: room, kind: attributes.device_class as string | undefined })),
+});
+
 /** Le plan que la carte tire de la phrase, meublé, avec les lampes de ce Home Assistant. */
 export function demoPlan(lang: DemoLang): PlanDoc {
   setLang(lang);
-  const known: KnownHome = {
-    areas: Object.entries(ROOMS).map(([id, names]) => ({ id, name: pickName(names, lang) })),
-    lights: Object.entries(LIGHTS).map(([entity, [room, en, fr]]) => ({ entity, name: pickName([en, fr], lang), area: room })),
-  };
+  const known = knownOf(lang);
   const { plan, wanted } = planFromBrief(readBrief(arrangeAnyway(readWords(SENTENCE[lang]).wish, nameOf).brief), { aspect: 1 });
   return placeLights(furnishHouse(adoptNames(plan, known.areas), wanted), known).plan;
 }
@@ -191,32 +194,20 @@ export function demoScene(lang: DemoLang, shared?: PlanDoc | null): OwlnestScene
     const r = plan.rooms.find((q) => q.name === pickName(ROOMS[k], lang))!;
     return { id: r.id, poly: all.filter((f) => pointInPolygon(r.seed, f.poly)).sort((a, b) => a.area - b.area)[0].poly };
   };
-  const item = (k: RoomKey, model: RegExp) => itemsIn(plan, room(k).id).find((it) => model.test(it.model));
-  /** Un coin libre de la pièce : le n-ième d'une répartition régulière. */
-  const spot = (k: RoomKey, n: number, of: number) => spreadPoints(room(k).poly, of, 0.45)[n];
-
   const door = plan.openings.find((o) => { const w = plan.walls.find((q) => q.id === o.wall)!, s = roomsBeside(plan, w, all); return o.kind === 'door' && o.style === 'entry' && (!s.front || !s.back); })!;
   const step = openingPoint(plan, door)!, hall = plan.rooms.find((r) => r.id === room('entrance').id)!.seed;
   // Droit vers l'intérieur : la caméra attend dehors, face à la porte.
   const wall = plan.walls.find((w) => w.id === door.wall)!, [a, b] = wallEnds(plan, wall), n = norm(perp(sub(b, a)));
   const inward = mul(n, Math.sign(n.x * (hall.x - step.x) + n.y * (hall.y - step.y)) || 1);
-  const places: Record<string, [number, number, number]> = {
-    'media_player.tv': at(item('living', /television/i) ?? spot('living', 0, 5), 1.15),
-    'sensor.living_temperature': at(spot('living', 4, 5), 1.5),
-    'switch.coffee_machine': at(item('kitchen', /coffee/i) ?? spot('kitchen', 0, 4), 1.3),
-    'sensor.bedroom_temperature': at(spot('bedroom1', 0, 4), 1.5),
-    'climate.bedroom': at(spot('bedroom1', 3, 4), 0.9),
-    'binary_sensor.front_door': at(step, 2.45),
-  };
+  const settled = placeDevices(plan, knownOf(lang));
   return {
     ...base, plan,
-    anchors: Object.entries(places).map(([entity, position]) => {
-      const [, en, fr, icon] = DEVICES[entity];
+    anchors: settled.pins.map(({ entity, name, at: spot, height }) => ({
       // Dans la démo, un appui sur le capteur fait comme si la porte s'ouvrait.
-      return { id: `demo_${entity.split('.')[1]}`, entity, kind: 'entity', label: pickName([en, fr], lang), icon, position, ...(entity.startsWith('binary') ? { tapAction: 'toggle' } : {}) };
-    }),
+      id: `demo_${entity.split('.')[1]}`, entity, kind: 'entity', label: name, icon: DEVICES[entity][3], position: at(spot, height), ...(entity.startsWith('binary') ? { tapAction: 'toggle' } : {}),
+    })),
     // La carte retrouve la géométrie du vantail d'après le plan.
-    parts: [{ id: 'demo_front_door', label: pickName(ROOMS.entrance, lang), node: leafName(door.id, 0), mesh: '', triangle: 0, motion: 'swing', entity: 'binary_sensor.front_door', angle: 95, duration: 1.2, openColor: '#ff7043' }],
+    parts: settled.doors.map(({ entity, name, opening }) => ({ id: `demo_${opening}`, label: name, node: leafName(opening, 1), mesh: '', triangle: 0, motion: 'swing', entity, angle: 95, duration: 1.2, openColor: '#ff7043' })),
     camera_views: [{
       id: 'entrance', label: text.entrance, icon: '',
       position: at({ x: step.x - inward.x * 5.2 - inward.y * 2.2, y: step.y - inward.y * 5.2 + inward.x * 2.2 }, 4.4), target: at(add(step, mul(inward, 0.9)), 0.9),
