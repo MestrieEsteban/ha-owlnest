@@ -31,4 +31,4 @@ Octobre 2026 : neuf PR de Roberto (cacharritos), écrites sur la 1.5.4, intégr�
 - **#31** : `state-watch.ts` ne redessine que si une entité citée par la scène change, et ne refait les ombres que si le soleil ou la météo change. Restent à faire : couper les ombres des lampes pendant une rotation, réduire les draw calls.
 - **#30** : réglée par la #26.
 - **#24** : l'import Sweet Home 3D pose le niveau le plus bas au niveau du sol (`homeToHouse`, `base`). Un sous-sol enterré demande un niveau de rue dans le plan ; pas fait.
-- **#28** : l'essai avec les icônes réparées est sur la branche locale `try-28`. Restent les pastilles allumées, plus ternes qu'avant.
+- **#28** : fusionnée pour la 2.0.1. Corrigé au passage : icônes en police, thème lu sur `overlayContainer` lui-même (pas dedans), halo identique à l'ancien `box-shadow`, contour net des pastilles éteintes, clic limité au disque (`DISC_HIT_RADIUS`).
