@@ -50,7 +50,9 @@ if (owlSnow > 0.002 || owlWet > 0.002) {
   diffuseColor.rgb *= 1.0 - owlDamp * (0.3 + 0.35 * owlPuddle);
   owlPool = owlDamp * owlPuddle;
   // Plus claire que nature : sous un ciel gris, une neige fidèle paraît sale à l'écran.
-  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.8, 0.88, 1.0), vec3(1.0, 1.03, 1.08), owlPatch) * owlShine, owlLies);
+  // Entre les plaques, l'herbe est poudrée : sans ce voile, une neige qui fond faisait des taches sombres.
+  float owlVeil = smoothstep(owlPatch - 0.5, owlPatch + 0.12, owlSnow * 1.3 - 0.15) * smoothstep(0.0, 0.2, owlSnow) * smoothstep(0.3, 0.7, vOwlUp) * 0.45;
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.8, 0.88, 1.0), vec3(1.0, 1.03, 1.08), owlPatch) * owlShine, max(owlLies, owlVeil));
 }`;
 const FRAGMENT_GLOW = /* glsl */ `
 if (owlPool > 0.0) {

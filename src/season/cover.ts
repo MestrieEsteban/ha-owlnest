@@ -34,7 +34,8 @@ export function weather(c: Cover, state: string, temp: number | null, hours: num
     wet += hours / 0.2;
   } else {
     const was = snow;
-    snow -= hours * (t <= 0 ? (sun ? 1 / 40 : 1 / 96) : t / 36 + (sun ? 1 / 24 : 0));
+    // Par grand froid rien ne fond : elle se tasse à peine, soleil ou pas.
+    snow -= hours * (t <= -1 ? 1 / 400 : t <= 0 ? (sun ? 1 / 60 : 1 / 120) : t / 36 + (sun ? 1 / 24 : 0));
     const dry = (t <= 0 ? 10 : clamp(4 - t * 0.12, 0.8, 4)) / (sun ? 1.6 : 1);
     wet -= hours / dry;
     // Sous une neige qui fond, le sol reste trempé.

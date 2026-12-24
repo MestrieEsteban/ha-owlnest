@@ -16,6 +16,8 @@ test('la neige s’accumule, tient au gel, fond au redoux', () => {
   assert.ok(at(days, 31).snow < at(days, 29).snow);
   assert.ok(at(days, 31).wet > 0.4, 'le sol est trempé pendant qu’elle fond');
   assert.equal(at(days, 40).snow, 0);
+  // Deux jours de grand froid, même au soleil : le jardin reste blanc d'un bout à l'autre.
+  assert.ok(at(past([0, 'snowy', -4], [3, 'sunny', -5]), 51).snow > 0.85);
 });
 
 test('la pluie mouille vite, le sol sèche selon la température', () => {
