@@ -9,7 +9,8 @@
  *   - l'IA reliée à Home Assistant, en un clic ;
  *   - celle que la personne utilise déjà, par copier-coller (un compte gratuit
  *     ou un abonnement suffit, sans aucune clé) ;
- *   - pour une phrase, le dessinateur d'Owlnest, sur place et sans réseau.
+ *   - pour une phrase, l'architecte d'Owlnest (`describe.ts` comprend,
+ *     `arrange.ts` dessine), sur place, sans IA ni réseau.
  *
  * Rien n'est perdu tant qu'on n'a pas dit « je la garde » : la maison d'avant
  * revient telle quelle.
@@ -24,6 +25,9 @@ import { sampleAnswer, sampleSketch } from '../ai/sample';
 import { planFromBrief, briefFromPlan, type BriefReport } from './brief';
 import { BriefError, readBrief, type HomeBrief } from './brief-read';
 import { furnishHouse } from './furnish';
+import { readWords, type HomeWish, type Understood } from './describe';
+import { arrange, type NameOf } from './arrange';
+import { ROOM_TYPES, type RoomType } from './rooms';
 import { floorViews, withFloorDoc } from './floors';
 import { faces } from './graph';
 import { pointInPolygon } from './geometry';
@@ -54,6 +58,9 @@ export interface MagicOptions {
 /** Ce qui a été lu, et de quoi le reconstruire quand on donne une mesure. */
 interface Draft { brief: HomeBrief; aspect: number; square: boolean; unit?: number; base?: PlanDoc }
 
+/** Une maison dessinée ici, d'après une phrase : de quoi en montrer une autre, ou la corriger. */
+interface Own { wish: HomeWish; idea: number; ideas: number; missed: string[]; placed: boolean }
+
 const PROVIDERS: { name: string; domain: string; key?: string; price: StringKey }[] = [
   { name: 'Google Gemini', domain: 'google_generative_ai_conversation', key: 'https://aistudio.google.com/apikey', price: 'magicFree' },
   { name: 'Claude', domain: 'anthropic', key: 'https://platform.claude.com/settings/keys', price: 'magicPaid' },
@@ -76,6 +83,26 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, css = '', text = ''):
 
 const number = (v: number, digits = 0) => v.toLocaleString(getLang() === 'fr' ? 'fr-FR' : 'en-GB', { maximumFractionDigits: digits });
 const count = (key: StringKey, n: number) => t(key).replace('{n}', number(n));
+
+/** Nos noms de pièces, pour celles que la personne n'a pas nommées. */
+const nameOf: NameOf = (k) => t(k === 'landing' ? 'planRoomLanding' : k === 'basement' ? 'floorBasement' : k === 'floor' ? 'floorUpper' : ROOM_TYPES[k].label);
+
+/** Ce qu'on a compris d'une phrase, en quelques mots : « 90 m² », « 3 × Chambre », « Garage ». */
+function told(wish: HomeWish): string[] {
+  const out: string[] = [], alike = new Map<RoomType, number>();
+  if (wish.area) out.push(`${number(wish.area)} m²`);
+  if (wish.size) out.push(`${number(wish.size.w, 1)} × ${number(wish.size.d, 1)} m`);
+  if ((wish.levels ?? 1) > 1) out.push(count('magicFloors', wish.levels!));
+  const times = (n: number, name: string) => (n > 1 ? `${n} × ${name}` : name);
+  if (wish.bedrooms && !wish.rooms.some((r) => r.type === 'bedroom')) out.push(times(wish.bedrooms, nameOf('bedroom')));
+  for (const r of wish.rooms) {
+    if (r.name || r.area) out.push(`${r.name ?? nameOf(r.type)}${r.area ? ` ${number(r.area)} m²` : ''}`);
+    else alike.set(r.type, (alike.get(r.type) ?? 0) + 1);
+  }
+  for (const [type, n] of alike) out.push(times(n, nameOf(type)));
+  if (wish.open && !wish.rooms.some((r) => r.type === 'living')) out.push(t('magicOpenPlan'));
+  return out;
+}
 
 /** La même maison, vide. */
 function bare(plan: PlanDoc): PlanDoc {
@@ -106,6 +133,8 @@ export class Magic {
   private draft: Draft | null = null;
   private report: BriefReport | null = null;
   private plan: PlanDoc | null = null;
+  /** Dessinée ici, sans IA. */
+  private own: Own | null = null;
   private furnished = true;
   private keepPhoto = true;
   /** La maison d'avant : son apparence sert à la nouvelle, et c'est elle qu'on modifie. */
@@ -252,22 +281,31 @@ export class Magic {
     return (this.photo ? all.find((a) => a.sees) : all[0]) ?? null;
   }
 
-  private ask(problem = '') {
+  private ask(problem = '', other = false) {
     const change = this.mode === 'change';
     const box = this.sheet(t(change ? 'magicEditTitle' : 'magicTitle'), t(change ? 'magicEditText' : 'magicIntro'));
     this.asking = true;
     const status = el('div', 'min-height:20px;margin-top:12px;text-align:center;');
     const ai = this.reader();
-    const told = this.sample ? t('magicSampleOn') : ai ? t('magicBy').replace('{name}', ai.name) : t('magicNoAi');
-    status.append(this.note(problem || told, problem ? C.bad : C.muted));
+    const how = this.sample ? t('magicSampleOn') : !change && !this.photo ? t('magicWordsLocal') : ai ? t('magicBy').replace('{name}', ai.name) : t('magicNoAi');
+    status.append(this.note(problem || how, problem ? C.bad : C.muted));
+    if (other) {
+      const more = this.button(t('magicOther'), () => this.relay(this.words));
+      more.style.marginTop = '10px';
+      status.append(more);
+    }
     if (!change) box.append(this.dropZone());
-    const words = this.area(this.words, t(change ? 'magicEditPh' : this.photo ? 'magicDetailPh' : 'magicWordsPh'), this.photo ? 2 : 3, (v) => { this.words = v; });
+    const heard = el('div', 'display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;');
+    const local = !change && !this.photo;
+    const words = this.area(this.words, t(change ? 'magicEditPh' : this.photo ? 'magicDetailPh' : 'magicWordsPh'), this.photo ? 2 : 3, (v) => { this.words = v; if (local) this.hear(heard); });
+    words.dataset.magicWords = '';
     words.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) this.start(); });
     const go = this.button(t(change ? 'magicEditGo' : 'magicGo'), () => this.start(), 'main', 'wand');
     go.style.cssText += ';width:100%;margin-top:16px;';
     go.dataset.magicGo = '';
     // Le croquis d'exemple est déjà lu : rien à préciser.
     if (!this.sample) box.append(...(change ? [] : [this.label(t(this.photo ? 'magicDetail' : 'magicWords'))]), words);
+    if (local) { this.hear(heard); box.append(heard); }
     box.append(go, status);
     if (!change && !this.photo) {
       const link = el('button', `display:block;margin:10px auto 0;padding:4px 8px;border:none;background:none;color:${C.sky};font:600 13px ${FONT};cursor:pointer;text-decoration:underline;text-underline-offset:3px;`, t('magicSample'));
@@ -276,6 +314,24 @@ export class Magic {
       box.append(link);
     }
     if (change) setTimeout(() => words.focus(), 0);
+  }
+
+  /** Sous la phrase : ce qu'on en comprend, au fur et à mesure ; ou des exemples, tant qu'elle est vide. */
+  private hear(row: HTMLElement) {
+    row.innerHTML = '';
+    if (!this.words.trim()) {
+      for (const key of ['magicTry1', 'magicTry2', 'magicTry3'] as const) {
+        const b = el('button', `padding:7px 12px;border-radius:999px;border:1px solid ${C.line};background:transparent;color:#cbd5e1;font:600 12.5px ${FONT};cursor:pointer;`, t(key));
+        b.dataset.magicTry = '';
+        b.addEventListener('click', () => { this.words = t(key); this.start(); });
+        row.append(b);
+      }
+      return;
+    }
+    const u = readWords(this.words);
+    const pill = (text: string, css: string) => row.append(el('span', `padding:5px 10px;border-radius:999px;font-size:12.5px;font-weight:600;${css}`, text));
+    for (const text of told(u.wish)) pill(text, 'background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.4);color:#e0f2fe;');
+    for (const text of u.missed.slice(0, 4)) pill(text, `border:1px dashed ${C.line};color:${C.muted};text-decoration:line-through;`);
   }
 
   private dropZone(): HTMLElement {
@@ -342,7 +398,31 @@ export class Magic {
       return;
     }
     if (!this.photo && !this.words.trim()) { this.ask(t('magicNeedInput')); return; }
+    if (this.mode === 'create' && !this.photo) {
+      const u = readWords(this.words), ai = this.reader();
+      // « La cuisine à gauche de l'entrée » : une IA sait placer les pièces, notre architecte les range à sa façon.
+      if (u.found && !(u.placed && ai)) { this.draw(u); return; }
+      if (!ai) { this.ask(t('magicWordsMiss'), true); return; }
+    }
     void this.read(this.words);
+  }
+
+  /** Dessine ici, sans IA, ce qu'une phrase demande. */
+  private draw(u: Understood, idea = 0) {
+    let made;
+    try { made = arrange(u.wish, nameOf, idea); } catch { this.ask(t('magicCantFit'), true); return; }
+    const first = !this.plan;
+    this.own = { wish: made.wish, idea, ideas: made.ideas, missed: u.missed, placed: u.placed };
+    this.draft = { brief: readBrief(made.brief), aspect: 1, square: false };
+    this.build(first);
+  }
+
+  /** Corrige la maison montrée : sur place si elle a été dessinée ici et qu'on comprend, sinon par une IA. */
+  private correct(words: string) {
+    if (!words.trim()) return;
+    const u = this.own && readWords(words, this.own.wish, Math.round(this.report?.area ?? 0));
+    if (u && u.found && !(u.placed && this.reader())) this.draw(u);
+    else void this.read(words);
   }
 
   private async read(words: string) {
@@ -483,6 +563,7 @@ export class Magic {
   /** La réponse d'une IA. Lève `BriefError` si on n'y trouve pas de plan. */
   private receive(answer: string, square: boolean) {
     const brief = readBrief(answer);
+    this.own = null;
     const changing = this.mode === 'change' || !!this.plan;
     this.draft = {
       brief, square, aspect: this.photo && !square && brief.units === 'image' ? this.photo.aspect : 1,
@@ -574,21 +655,34 @@ export class Magic {
       });
       box.append(row);
     }
-    if (r.notes && !small) {
-      const said = this.note(r.notes);
+    const own = this.own;
+    const notes = own ? [
+      own.missed.length ? t('magicMissed').replace('{what}', own.missed.slice(0, 5).join(', ')) : '',
+      own.placed ? t('magicPlaced') : '',
+    ].filter(Boolean).join(' ') : r.notes;
+    if (notes && !small) {
+      const said = this.note(notes);
       said.style.cssText += ';padding:0 0 0 10px;border-left:2px solid rgba(56,189,248,0.6);margin-bottom:14px;';
       box.append(said);
     }
+    const another = () => this.draw({ wish: own!.wish, found: true, missed: own!.missed, placed: own!.placed }, (own!.idea + 1) % own!.ideas);
+    if (own && own.ideas > 1 && !small) {
+      const b = this.button(t('magicAnother'), another, 'soft', 'shuffle');
+      b.dataset.magicAnother = '';
+      b.style.cssText += ';width:100%;margin-bottom:14px;';
+      b.append(el('span', `color:${C.muted};font-weight:600;`, `${own.idea + 1}/${own.ideas}`));
+      box.append(b);
+    }
     // Une échelle devinée se vérifie tout de suite, même sur un petit écran.
-    if (!this.draft?.base && (!small || r.scale === 'guessed')) box.append(this.scaleRow(r.scale === 'guessed'));
+    if (!own && !this.draft?.base && (!small || r.scale === 'guessed')) box.append(this.scaleRow(r.scale === 'guessed'));
 
     // Corriger avec des mots : par l'IA reliée, ou en repassant par la sienne.
     const row = el('div', 'display:flex;flex-direction:column;gap:8px;margin-bottom:14px;');
     let words = '';
-    const fix = this.button(t('magicChangeGo'), () => { if (words.trim()) void this.read(words); });
-    const field = this.area('', t('magicChangePh'), 2, (v) => { words = v; fix.style.display = v.trim() ? '' : 'none'; });
+    const fix = this.button(t('magicChangeGo'), () => this.correct(words));
+    const field = this.area('', t(own ? 'magicChangeOwnPh' : 'magicChangePh'), 2, (v) => { words = v; fix.style.display = v.trim() ? '' : 'none'; });
     field.dataset.magicFix = '';
-    field.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && words.trim()) { e.preventDefault(); void this.read(words); } });
+    field.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && words.trim()) { e.preventDefault(); this.correct(words); } });
     fix.style.display = 'none';
     row.append(el('div', 'font-size:13px;font-weight:700;color:#cbd5e1;', t('magicChange')), field, fix);
     if (!small) box.append(row);
@@ -606,7 +700,15 @@ export class Magic {
     if (small) {
       const adjust = this.button(t('magicAdjust'), () => { this.more = true; this.result(); });
       adjust.dataset.magicAdjust = '';
-      end.append(keep, adjust);
+      end.append(keep);
+      if (own && own.ideas > 1) {
+        const b = this.button('', another, 'soft', 'shuffle');
+        b.title = t('magicAnother');
+        b.setAttribute('aria-label', t('magicAnother'));
+        b.dataset.magicAnother = '';
+        end.append(b);
+      }
+      end.append(adjust);
       box.append(end);
       this.veil.append(box);
       return;
@@ -617,6 +719,7 @@ export class Magic {
       this.more = false;
       this.plan = null;
       this.draft = null;
+      this.own = null;
       this.ask();
     }));
     box.append(end);

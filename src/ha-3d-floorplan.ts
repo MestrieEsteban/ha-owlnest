@@ -1016,8 +1016,10 @@ export class Ha3dFloorplan extends HTMLElement {
         begin: () => { stopPreview(); kept = { scene: this._scene, floor: this._activeFloor, demo: fromDemo }; },
         show: (plan, build) => {
           leaveDemo(plan);
-          // Pendant la construction on voit toute la maison, étages compris.
-          this._goFloor(floorViews(plan).length - 1);
+          // Pendant la construction on voit toute la maison, étages compris ;
+          // après une correction, on reste au niveau qu'on regardait.
+          const top = floorViews(plan).length - 1;
+          this._goFloor(build || top !== this._floors().length - 1 ? top : Math.min(this._floorIndex(), top));
           this._replaceHouse(plan);
           this._ui?.refreshFloors();
           this._setFairWeather(true);

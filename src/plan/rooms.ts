@@ -50,11 +50,11 @@ const CALLED: [RoomType, RegExp][] = [
   ['entrance', /entree|entrance|foyer|diele|entrada|recibidor|ingresso|vestibule|\bhall?\b|mudroom|porch|\bsas\b|eingang|\bentry/],
   ['office', /bureau|office|\bstudy\b|arbeits|despacho|kantoor|escritorio|\bburo\b|\bkontor/],
   ['bedroom', /chambre|\bbed|schlaf|dormitorio|habitacion|\bcamera\b|slaapkamer|\bquarto\b|master|kinder|enfant|parent|nursery|guest|suite|sovrum|soverom|\bch ?\d*$/],
-  ['living', /salon|sejour|living|lounge|wohn|\bsala\b|soggiorno|woonkamer|family room|great room|piece a vivre|piece principale|sitting room|\bstue\b|vardagsrum|\bestar\b/],
+  ['living', /salon|sejour|living|lounge|wohn|\bsala\b|soggiorno|woonkamer|family room|great room|piece (?:a|de) vi(?:vr)?e|piece principale|sitting room|\bstue\b|vardagsrum|\bestar\b/],
 ];
 
 /** Un salon, même quand son nom parle aussi de cuisine ou de repas (« séjour cuisine », « Wohnküche »). */
-const LOUNGE = /salon|sejour|living|lounge|wohn|soggiorno|woonkamer|family room|great room|piece a vivre|piece principale|studio\b(?! photo)/;
+const LOUNGE = /salon|sejour|living|lounge|wohn|soggiorno|woonkamer|family room|great room|piece (?:a|de) vi(?:vr)?e|piece principale|studio\b(?! photo)/;
 
 /** Ce nom évoque-t-il aussi cette sorte de pièce ? « Séjour cuisine » : salon et cuisine. */
 export function evokes(name: string, type: RoomType): boolean {
