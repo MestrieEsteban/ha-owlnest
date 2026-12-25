@@ -3,11 +3,15 @@
  * carte, le soleil qui traverse le ciel, les lampes et les portes telles
  * qu'elles étaient. Rien n'est commandé pendant ce temps : on regarde.
  *
+ * Un cran plus loin que maintenant, la même barre montre ce qui vient : les
+ * prochaines 24 heures, puis demain (voir `tomorrow.ts`).
+ *
  * La carte donne de quoi afficher un état et rend la main à chaque image ; le
  * passé est lu dans `past.ts`.
  */
 import type { Hass, HassState } from '../types';
-import { t, getLang } from '../i18n';
+import { t, getLang, type StringKey } from '../i18n';
+import { WET } from '../talk/forecast';
 import { icon } from '../ui/icons';
 import { askHistory, Pace, Past, type Happening, type Kind } from './past';
 import { sunAt, type SunPlace } from './sun';
@@ -18,6 +22,10 @@ export interface ReplayHost {
   root: HTMLElement;
   /** Les entités que la maison montre. */
   ids: () => string[];
+  /** Ce qui devrait arriver entre ces deux instants. */
+  ahead: (from: number, to: number) => Promise<Past>;
+  /** L'entité météo de la carte ; `null` : elle n'en montre pas. */
+  weather: () => string | null;
   /** La maison telle qu'elle était : ses états et son soleil. */
   show: (states: Record<string, HassState>, sun: SunPlace) => void;
   /** Le soleil seul a bougé. */
@@ -54,17 +62,27 @@ export function skyInk(elevation: number): string {
   return `rgb(${[1, 2, 3].map((j) => Math.round(a[j] + (b[j] - a[j]) * k)).join(',')})`;
 }
 
-/** La fenêtre montrée : les dernières 24 h, puis hier, avant-hier… en journées entières. */
+/** Demain, en nombre de jours « avant » : au-delà, on ne devine plus rien. */
+export const TOMORROW = -2;
+
+/** La fenêtre montrée : 0, les dernières 24 h, puis hier, avant-hier… en journées entières ; -1, les prochaines 24 h ; -2, demain. */
 export function dayWindow(back: number, now: number): { from: number; to: number } {
-  if (back <= 0) return { from: now - DAY, to: now };
-  const d = new Date(now);
+  if (back === 0) return { from: now - DAY, to: now };
+  if (back === -1) return { from: now, to: now + DAY };
+  const d = new Date(now), k = back < 0 ? back + 1 : back;
   // Par le calendrier, pas par tranches de 24 h : deux journées par an n'en font pas 24.
-  const from = new Date(d.getFullYear(), d.getMonth(), d.getDate() - back).getTime();
-  return { from, to: new Date(d.getFullYear(), d.getMonth(), d.getDate() - back + 1).getTime() };
+  const from = new Date(d.getFullYear(), d.getMonth(), d.getDate() - k).getTime();
+  return { from, to: new Date(d.getFullYear(), d.getMonth(), d.getDate() - k + 1).getTime() };
 }
 
-/** La dernière fois qu'il était cette heure-là, dans la fenêtre montrée. */
-export function momentIn(w: { from: number; to: number }, hour: number): number {
+/** La dernière fois qu'il était cette heure-là, dans la fenêtre montrée ; `next` : la prochaine fois. */
+export function momentIn(w: { from: number; to: number }, hour: number, next = false): number {
+  if (next) {
+    const d = new Date(w.from), today = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hour).getTime();
+    const at = today >= w.from ? today : new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, hour).getTime();
+    // « Ce soir », dit à 20 h : la soirée a commencé.
+    return at - w.from > 18 * 3_600_000 && w.to - w.from <= DAY && d.getHours() > 4 ? w.from : at;
+  }
   const d = new Date(w.to - 1), at = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hour).getTime();
   const last = at <= w.to ? at : new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1, hour).getTime();
   return Math.max(w.from, last);
@@ -105,10 +123,10 @@ export class Replay {
 
   constructor(private readonly host: ReplayHost, live: Hass, start: { back?: number; hour?: number } = {}) {
     this.live = live;
-    this.back = Math.max(0, start.back ?? 0);
+    this.back = Math.max(TOMORROW, start.back ?? 0);
     this.hour = start.hour ?? null;
     this.window = dayWindow(this.back, Date.now());
-    this.at = this.window.to;
+    this.at = this.ahead ? this.window.from : this.window.to;
     this.sun = this.sunOf(this.at);
     this.bar = this.build();
     host.root.append(this.bar);
@@ -116,6 +134,9 @@ export class Replay {
     this.resize?.observe(this.strip);
     void this.load();
   }
+
+  /** On regarde ce qui vient, pas ce qui est passé. */
+  get ahead(): boolean { return this.back < 0; }
 
   private get place() {
     const c = this.live.config as { latitude?: number; longitude?: number } | undefined;
@@ -136,13 +157,15 @@ export class Replay {
     this.pace = null;
     this.backdrop = null;
     this.bar.classList.add('ow-busy');
-    this.say(t('replayLoading'));
+    this.bar.classList.toggle('ow-ahead', this.ahead);
+    this.bar.setAttribute('aria-label', t(this.ahead ? 'exploreAhead' : 'replayTitle'));
+    this.say(t(this.ahead ? 'aheadLoading' : 'replayLoading'));
     this.paintDay();
     this.paint();
     const { from, to } = this.window, ids = this.host.ids();
     let past: Past;
     try {
-      past = new Past(await askHistory(this.live, ids, from, to), ids, this.live.states, from, to);
+      past = this.ahead ? await this.host.ahead(from, to) : new Past(await askHistory(this.live, ids, from, to), ids, this.live.states, from, to);
     } catch (e) {
       if (token !== this.token || this.closed) return;
       console.warn('[Owlnest] history', e);
@@ -157,15 +180,17 @@ export class Replay {
     // Un lever ou un coucher de soleil se regarde, même quand la maison dort.
     this.pace = new Pace(from, to, past.happenings.map((h) => h.t), (at) => Math.max(0, 1.6 - Math.abs(this.sunOf(at).elevation - 2) / 6));
     this.shownAt = null;
-    this.seek(this.hour === null ? 0 : this.pace.partOf(momentIn(this.window, this.hour)));
+    this.seek(this.hour === null ? 0 : this.pace.partOf(momentIn(this.window, this.hour, this.ahead)));
     this.hour = null;
+    // Sans histoire à raconter, le soleil et la météo valent quand même le coup d'œil.
+    if (this.ahead && !past.happenings.length) this.say(t('aheadNothing'));
     if (past.empty) { this.say(t('replayEmpty')); return; }
     this.setPlaying(true);
   }
 
   private turnDay(by: number) {
     const back = this.back + by;
-    if (back < 0) return;
+    if (back < TOMORROW) return;
     this.back = back;
     void this.load();
   }
@@ -352,9 +377,10 @@ export class Replay {
   private paintDay() {
     const lang = getLang();
     const { from } = this.window;
-    this.dayName.textContent = this.back === 0 ? t('replayLast') : this.back === 1 ? t('replayYesterday')
+    const named: Record<number, StringKey> = { [TOMORROW]: 'aheadTomorrow', [-1]: 'aheadNext', 0: 'replayLast', 1: 'replayYesterday' };
+    this.dayName.textContent = this.back in named ? t(named[this.back])
       : new Intl.DateTimeFormat(lang, { weekday: 'short', day: 'numeric', month: 'short' }).format(from);
-    this.next.disabled = this.back === 0;
+    this.next.disabled = this.back <= TOMORROW;
   }
 
   private paintClock() {
@@ -364,14 +390,23 @@ export class Replay {
     this.strip.setAttribute('aria-valuenow', String(Math.round(this.part * 100)));
     this.strip.setAttribute('aria-valuetext', `${this.date.textContent}, ${this.clock.textContent}`);
     if (this.film) return;
-    const h = this.past?.latest(this.at) ?? null;
-    if (h) this.sayThat(h); else this.say('');
+    const h = this.past?.latest(this.at) ?? null, sky = h ? null : this.skyNow();
+    if (h) this.sayThat(h); else if (sky) this.sayThat(sky); else if (this.past?.happenings.length !== 0) this.say('');
   }
 
+  /** Rien de particulier à cet instant : le temps qu'il faisait, ou qu'il fera. */
+  private skyNow(): Happening | null {
+    const id = this.host.weather(), s = id ? this.past?.stateAt(id, this.at) : undefined;
+    return id && s && s.state !== 'unavailable' && s.state !== 'unknown' ? { t: 0, id, kind: 'other', state: s.state, on: true } : null;
+  }
+
+  /** Demain, on dit aussi d'où on le tient. */
+  private source(h: Happening): string { return h.by === undefined ? '' : ` · ${h.by || t('aheadUsual')}`; }
+
   private words(h: Happening): string {
-    const state = this.past?.statesAt(h.t, this.live.states)[h.id] ?? { state: h.state, attributes: {} };
+    const state = this.past?.stateAt(h.id, h.t) ?? { state: h.state, attributes: this.live.states[h.id]?.attributes ?? {} };
     const w = this.host.tell(h.id, state);
-    return `${w.name} · ${w.text}`;
+    return `${w.name} · ${w.text}${this.source(h)}`;
   }
 
   private lastTold = '';
@@ -382,18 +417,20 @@ export class Replay {
   }
 
   private sayThat(h: Happening) {
-    const key = `${h.id}@${h.t}`;
+    // La météo n'a pas d'instant à elle : c'est celle du moment montré.
+    const at = h.t || this.at, state = this.past?.stateAt(h.id, at) ?? { state: h.state, attributes: this.live.states[h.id]?.attributes ?? {} };
+    const key = `${h.id}@${h.t || `${state.state}${String(state.attributes?.temperature)}`}`;
     if (this.lastTold === key) return;
     this.lastTold = key;
-    const w = this.host.tell(h.id, { state: h.state, attributes: this.live.states[h.id]?.attributes ?? {} });
+    const w = this.host.tell(h.id, state);
     const dot = document.createElement('i');
     dot.style.setProperty('--ink', KIND_COLOR[h.kind]);
     dot.append(icon(w.icon, 14));
     const name = document.createElement('span');
     name.textContent = w.name;
-    const state = document.createElement('small');
-    state.textContent = w.text;
-    this.told.replaceChildren(dot, name, state);
+    const said = document.createElement('small');
+    said.textContent = w.text + this.source(h);
+    this.told.replaceChildren(dot, name, said);
   }
 
   /** La frise : le ciel de la journée, ce qui s'y est passé, et le curseur. */
@@ -441,6 +478,7 @@ export class Replay {
     ctx.fill();
     ctx.save();
     ctx.clip();
+    this.paintWet(ctx, w, track);
     if (this.past) {
       const n = Math.max(24, Math.min(144, Math.floor(w / 6))), slots = this.past.activity(n), bw = w / n;
       slots.forEach((s, i) => {
@@ -454,6 +492,17 @@ export class Replay {
           ctx.fillRect(i * bw + 0.75, y, Math.max(1.5, bw - 1.5), tall - 0.75);
         }
       });
+    }
+    // Ce qui partira tout seul, à l'heure dite.
+    for (const h of this.ahead ? this.past?.happenings ?? [] : []) {
+      if (!h.by && !h.id.startsWith('automation.')) continue;
+      const x = ((h.t - from) / (to - from)) * w;
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.moveTo(x - 4.5, 0);
+      ctx.lineTo(x + 4.5, 0);
+      ctx.lineTo(x, 6.5);
+      ctx.fill();
     }
     ctx.restore();
     // Les heures, toutes les trois ou six heures selon la place.
@@ -471,6 +520,29 @@ export class Replay {
       ctx.fillText(new Intl.DateTimeFormat(getLang(), { hour: 'numeric' }).format(k), x, h - 3);
     }
     return c;
+  }
+
+  /** La pluie et la neige sur la frise, en fines gouttes et en flocons. */
+  private paintWet(ctx: CanvasRenderingContext2D, w: number, track: number) {
+    const id = this.host.weather(), { from, to } = this.window;
+    if (!id || !this.past) return;
+    for (const s of this.past.stretches(id)) {
+      const kind = WET[s.state];
+      if (!kind) continue;
+      const x0 = ((s.from - from) / (to - from)) * w, x1 = ((s.to - from) / (to - from)) * w, veil = ctx.createLinearGradient(0, 0, 0, track);
+      veil.addColorStop(0, kind === 'snow' ? 'rgba(255,255,255,0.42)' : 'rgba(96,165,250,0.5)');
+      veil.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = veil;
+      ctx.fillRect(x0, 0, x1 - x0, track);
+      ctx.fillStyle = ctx.strokeStyle = kind === 'snow' ? 'rgba(255,255,255,0.95)' : 'rgba(191,219,254,0.9)';
+      ctx.lineWidth = 1.2;
+      // Posées sur une grille calée sur le temps : les heures qui se suivent se raccordent.
+      for (let i = Math.ceil(x0 / 5); i * 5 < x1; i++) {
+        const x = i * 5 + 2, y = 4 + ((i * 7) % 5) * (track * 0.13);
+        ctx.beginPath();
+        if (kind === 'snow') { ctx.arc(x, y, 1.3, 0, Math.PI * 2); ctx.fill(); } else { ctx.moveTo(x + 1, y - 2.5); ctx.lineTo(x - 1, y + 2.5); ctx.stroke(); }
+      }
+    }
   }
 
   /** Hauteur de la barre : la maison se cadre au-dessus. */

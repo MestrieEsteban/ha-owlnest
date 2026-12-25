@@ -12,7 +12,7 @@ export interface Step { datetime: string; condition?: string | null; temperature
 export interface Forecast { text: string; detail?: string; entity: string }
 
 const HOUR = 3_600_000;
-const WET: Record<string, 'rain' | 'snow'> = { rainy: 'rain', pouring: 'rain', 'lightning-rainy': 'rain', hail: 'rain', snowy: 'snow', 'snowy-rainy': 'snow' };
+export const WET: Record<string, 'rain' | 'snow'> = { rainy: 'rain', pouring: 'rain', 'lightning-rainy': 'rain', hail: 'rain', snowy: 'snow', 'snowy-rainy': 'snow' };
 /** Du plus remarquable au plus banal : ce qu'on retient d'une journée. */
 const TELLING = ['snowy', 'snowy-rainy', 'hail', 'lightning-rainy', 'pouring', 'lightning', 'rainy', 'fog', 'windy', 'windy-variant', 'cloudy', 'partlycloudy', 'sunny', 'clear-night'];
 

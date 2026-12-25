@@ -24,6 +24,19 @@ test('il pleut et une fenêtre est ouverte', () => {
   assert.deepEqual(say(world(rows)), ['3 Il pleut, fenêtre ouverte | Salon et Salle de bain [Fermer: close cover.velux]']);
 });
 
+test('la pluie qui arrive : on ferme avant ; la neige : on la regarde venir', () => {
+  const rows = [HOME, ['weather.x', 'Météo', null, null, 'cloudy'], ['binary_sensor.w', 'x', '0:a', 'window', 'on'], ['cover.velux', 'Velux', '0:s', 'window', 'open']], shut = rows.slice(0, 2);
+  const local = (h) => { const d = new Date(NOW); d.setHours(d.getHours() + h, 0, 0, 0); return d.getTime(); }, coming = (kind, h) => ({ coming: { kind, from: local(h), entity: 'weather.x' } }), hour = (h) => new Date(local(h)).getHours();
+  assert.deepEqual(say(world(rows, coming('rain', 2))), [`2 Pluie vers ${hour(2)} h, fenêtre ouverte | Salon et Salle de bain [Fermer: close cover.velux]`]);
+  assert.deepEqual(say(world(rows, coming('rain', 6))), [], 'dans six heures, elle sera peut-être refermée');
+  assert.deepEqual(say(world(shut, coming('rain', 2))), [], 'tout est fermé');
+  const [snow] = noticesOf(world(shut, coming('snow', 5)));
+  assert.equal(`${snow.level} ${snow.text} | ${snow.detail}`, `1 Il va neiger | Vers ${hour(5)} h`);
+  assert.equal(snow.see.hour, hour(5) + 1);
+  assert.deepEqual(say(world(shut, coming('snow', -1))), [], 'c’est déjà passé');
+  assert.deepEqual(say(world([HOME, ['weather.x', 'Météo', null, null, 'snowy']], coming('snow', 2))), [], 'elle tombe déjà');
+});
+
 test('tout le monde est parti', () => {
   const rows = [OUT, ['light.a', 'Lampe', '0:a', null, 'on'], ['light.b', 'Lampe', '0:b', null, 'off'], ['binary_sensor.p', 'Porte', '0:b', 'door', 'on'], ['light.new', 'Lampe', '0:g', null, 'on', 1]];
   assert.deepEqual(say(world(rows)), ['3 Personne à la maison, porte ou fenêtre ouverte | Cuisine', '3 Personne à la maison, lumière allumée | Salon [Éteindre: off light.a]']);

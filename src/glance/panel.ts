@@ -12,6 +12,8 @@ export interface GlanceHost {
   notices: () => Notice[];
   look: (n: Notice) => void;
   fix: (o: DoOrder) => void;
+  /** Va voir la maison à cette heure-là, dans la journée qui vient. */
+  see: (hour: number) => void;
   raise: (px: number) => void;
   close: () => void;
 }
@@ -89,6 +91,14 @@ export class GlancePanel {
       f.className = 'ow-btn ow-primary ow-small';
       f.textContent = fix.label;
       f.addEventListener('click', (e) => { e.stopPropagation(); f.disabled = true; this.pick(n); this.host.fix(fix.order); });
+      el.append(f);
+    }
+    if (n.see) {
+      const { see } = n, f = document.createElement('button');
+      f.type = 'button';
+      f.className = 'ow-btn ow-primary ow-small';
+      f.textContent = see.label;
+      f.addEventListener('click', (e) => { e.stopPropagation(); this.host.see(see.hour); });
       el.append(f);
     }
     if (n.level < 4) {

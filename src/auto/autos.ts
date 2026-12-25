@@ -12,8 +12,8 @@
 import type { Hass } from '../types';
 import { t, tn, getLang, type StringKey } from '../i18n';
 import { icon } from '../ui/icons';
-import { normalizeName } from '../plan/rooms';
-import { type AutoLink, type End, type LinkHome, type Outside, readAutomation, scriptsIn } from './links';
+import { type AutoLink, type End, type Outside, readAutomation } from './links';
+import { linkHome, readConfigs } from './read';
 import { type Idea, ideasFor } from './ideas';
 import {
   type Only, type Recipe, type ThenKind, type WhenKind, OUTSIDE_WHENS, canUndo, undoTimes, fromOutside, linkOf, onlyLabel, onlysFor, sensible, sentence, thenLabel, thenNeeds, thensFor,
@@ -139,30 +139,9 @@ export class Autos {
     // Ce qu'on relie est peut-être à un autre étage.
     if (this.state.kind === 'make') { const { when, then } = this.state.recipe, id = then.entities[0] ?? when.entities[0]; if (id) this.host.reveal(id); }
     const { host } = this, hass = host.hass(), ids = Object.keys(hass.states).filter((id) => id.startsWith('automation.') && hass.states[id].state !== 'unavailable');
-    const configs = new Map<string, unknown>(), scripts = new Map<string, unknown>();
-    const each = async <T>(all: T[], run: (x: T) => Promise<void>) => {
-      const queue = [...all];
-      await Promise.all(Array.from({ length: 8 }, async () => { for (let x = queue.shift(); x !== undefined; x = queue.shift()) await run(x).catch(() => {}); }));
-    };
-    const ask = async (type: string, entity_id: string) => (await hass.callWS<{ config?: unknown }>({ type, entity_id }))?.config ?? null;
-    await each(ids, async (id) => { configs.set(id, await ask('automation/config', id)); });
-    // Un script appelé par une automatisation agit pour elle : deux niveaux suffisent.
-    for (let wave = new Set([...configs.values()].flatMap(scriptsIn)), n = 0; wave.size && n < 2; n++) {
-      const todo = [...wave].filter((id) => !scripts.has(id));
-      await each(todo, async (id) => { scripts.set(id, await ask('script/config', id)); });
-      wave = new Set(todo.flatMap((id) => scriptsIn(scripts.get(id))));
-    }
+    const { configs, scripts } = await readConfigs(hass, ids);
     if (this.closed) return;
-    const names = new Map<string, string>();
-    for (const d of host.devices()) if (d.name) names.set(normalizeName(d.name), d.id);
-    const home: LinkHome = {
-      known: (id) => !!hass.states[id],
-      ofDevice: host.ofDevice,
-      ofArea: host.ofArea,
-      named: (n) => { const d = names.get(normalizeName(n)); return d ? host.ofDevice(d) : []; },
-      scene: (id) => { const l = hass.states[id]?.attributes?.entity_id; return Array.isArray(l) ? l.filter((x): x is string => typeof x === 'string') : []; },
-      script: (id) => { const c = scripts.get(id) as { sequence?: unknown } | null | undefined; return c?.sequence; },
-    };
+    const home = linkHome(hass, host.devices(), host.ofDevice, host.ofArea, scripts);
     this.links = ids.map((id) => ({ ...this.live(id), ...readAutomation(configs.get(id), home) }));
     this.reading = false;
     this.paint();

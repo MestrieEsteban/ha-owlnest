@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
-import type { Hass, CardConfig, AnchorEntry, SavedView, EditableAnchor, OwlnestScene, OwlnestPart } from './types';
+import type { Hass, HassState, CardConfig, AnchorEntry, SavedView, EditableAnchor, OwlnestScene, OwlnestPart } from './types';
 import { syncLights, stepTransitions } from './lights';
 import { rankLightBudgetEntries, reassignLightSlots } from './light-budget';
 import { mentionedEntities, StateWatch } from './state-watch';
@@ -72,11 +72,11 @@ import { Autos } from './auto/autos';
 import type { Recipe } from './auto/recipe';
 import { Layers, availableLayers, type LayersHost } from './layers/layers';
 import { Talk } from './talk/talk';
-import { readForecast, tellForecast, type Forecast } from './talk/forecast';
+import { readForecast, tellForecast, wetSoon, type Forecast } from './talk/forecast';
 import type { SeeOrder, TalkHome } from './talk/understand';
 import type { Measure, Source as TalkSource } from './talk/answers';
 import { RoomMarks } from './card/room-marks';
-import { LEVEL_INK, noticesOf, shown, type Notice } from './glance/glance';
+import { LEVEL_INK, noticesOf, shown, type Coming, type Notice } from './glance/glance';
 import { GlancePanel } from './glance/panel';
 import { Idle, type IdleFacts } from './idle/idle';
 import { Moods } from './moods/moods';
@@ -96,7 +96,8 @@ import { abilities, type Lamp as MoodLamp, type MoodId } from './moods/recipes';
 import { planOf } from './talk/act';
 import { sunAt } from './replay/sun';
 import { LAYERS, cssAt, feeds, isOutside, layerOf, valuesNow, type LayerId, type Source } from './layers/measures';
-import { Replay } from './replay/replay';
+import { Replay, TOMORROW } from './replay/replay';
+import { lookAhead } from './replay/tomorrow';
 import { EditPanel, editorTabs } from './card/edit-panel';
 import { SceneCardRenderer } from './cards/renderer';
 import { PanelGizmo } from './panels/gizmo';
@@ -1060,6 +1061,8 @@ export class Ha3dFloorplan extends HTMLElement {
       ...(this._plan && hasWalls(this._plan)
         ? [{ id: 'visit', icon: 'walk', ink: '#34d399', title: 'exploreVisit', text: 'exploreVisitHint', run: () => this._openVisit() } as ExploreItem] : []),
       { id: 'replay', icon: 'history', ink: '#38bdf8', title: 'exploreReplay', text: 'exploreReplayHint', run: () => this._openReplay() },
+      // Le soir et la nuit, « demain » commence maintenant.
+      { id: 'ahead', icon: 'ahead', ink: '#818cf8', title: 'exploreAhead', text: 'exploreAheadHint', run: () => { const h = new Date().getHours(); this._openReplay(h < 5 || h >= 18 ? -1 : TOMORROW); } },
       ...(this._moodLamps(null).length ? [{ id: 'moods', icon: 'bulb', ink: '#f472b6', title: 'exploreMoods', text: 'exploreMoodsHint', run: () => this._openMoods() } as ExploreItem] : []),
       { id: 'autos', icon: 'link', ink: '#fbbf24', title: 'exploreAutos', text: 'exploreAutosHint', run: () => this._openAutos() },
       ...(this._plan && hasWalls(this._plan)
@@ -1193,11 +1196,26 @@ export class Ha3dFloorplan extends HTMLElement {
   }
 
   /** « 7,5° · Pluie » : la météo choisie pour la carte, sinon la première de Home Assistant. */
-  private _weatherNow(): { text: string; entity: string } | null {
-    const states = this._hass?.states ?? {}, id = this._effectiveConfig.weather_entity ?? Object.keys(states).find((x) => x.startsWith('weather.')), s = id ? states[id] : undefined, key = s && WEATHER_LABEL[s.state];
+  private _weatherNow(states: Record<string, HassState> = this._hass?.states ?? {}): { text: string; entity: string } | null {
+    const id = this._effectiveConfig.weather_entity ?? Object.keys(states).find((x) => x.startsWith('weather.')), s = id ? states[id] : undefined, key = s && WEATHER_LABEL[s.state];
     if (!id || !s) return null;
-    const temp = Number(s.attributes?.temperature), unit = String(s.attributes?.temperature_unit ?? '°');
-    return { entity: id, text: [Number.isFinite(temp) ? `${formatSensor(String(temp), getLang(), 1)}${unit.startsWith('°') ? '°' : ` ${unit}`}` : '', key ? t(key) : ''].filter(Boolean).join(' · ') };
+    return { entity: id, text: [this._degrees(s), key ? t(key) : ''].filter(Boolean).join(' · ') };
+  }
+
+  /** « 7,5° » ; vide si la météo ne dit pas la température. */
+  private _degrees(s: HassState): string {
+    const temp = Number(s.attributes?.temperature ?? NaN), unit = String(s.attributes?.temperature_unit ?? '°');
+    return Number.isFinite(temp) ? `${formatSensor(String(temp), getLang(), 1)}${unit.startsWith('°') ? '°' : ` ${unit}`}` : '';
+  }
+
+  /** Ce qu'il faut pour suivre une automatisation : les entités d'un appareil, d'une pièce. */
+  private _registryLinks() {
+    const reg = cachedRegistry();
+    return {
+      devices: [...reg.devices.values()].map((d) => ({ id: d.id, name: d.name })),
+      ofDevice: (d: string) => [...reg.entities.values()].filter((x) => x.device_id === d && !x.disabled).map((x) => x.entity_id),
+      ofArea: (a: string) => [...reg.entities.keys()].filter((id) => areaOf(reg, id)?.area_id === a),
+    };
   }
 
   /** « Pluie vers 18 h » : heure par heure si le service météo le sait, sinon jour par jour. */
@@ -1433,11 +1451,27 @@ export class Ha3dFloorplan extends HTMLElement {
     const key = `${Object.keys(hass.states).length}|${this.anchors.size}|${this._plan?.nodes.length}|${getLang()}`, seen = this._homeSeen;
     if (!seen || seen.key !== key || Date.now() - seen.at > 300_000) this._homeSeen = { key, at: Date.now(), home: this._talkHome() };
     const { home } = this._homeSeen!, known = new Set(this._notices.filter((n) => n.level === 4).map((n) => n.id));
-    this._notices = noticesOf({ home, states: hass.states, now: Date.now(), hour: new Date().getHours(), placed: (id) => !!this._deviceSpot(id) });
+    this._readComing(hass);
+    this._notices = noticesOf({ home, states: hass.states, now: Date.now(), hour: new Date().getHours(), placed: (id) => !!this._deviceSpot(id), coming: this._coming.next });
     this._ui?.refreshStatus();
     this._glance?.update();
     // De l'eau, de la fumée : on n'attend pas qu'on touche l'écran.
     if (this._notices.some((n) => n.level === 4 && !known.has(n.id)) && !this._visit && !this._planEditor) { this._idle?.passed(); this._openGlance(); }
+  }
+
+  /** La pluie ou la neige annoncée ; relue toutes les demi-heures, pas plus : une prévision ne change pas à chaque instant. */
+  private _coming: { at: number; next: Coming | null } = { at: 0, next: null };
+  private _readComing(hass: Hass) {
+    const entity = this._weatherNow()?.entity;
+    if (!entity || Date.now() - this._coming.at < 30 * 60_000) return;
+    this._coming.at = Date.now();
+    void readForecast(hass, entity, 'hourly').then((hours) => {
+      const wet = hours && wetSoon(hours, Date.now());
+      this._coming.next = wet ? { kind: wet.kind, from: wet.from, entity } : null;
+      if (!wet || !this.modelLoaded) return;
+      this._noticesAt = 0;
+      this._updateNotices();
+    });
   }
 
   private _openGlance() {
@@ -1452,6 +1486,7 @@ export class Ha3dFloorplan extends HTMLElement {
       notices: () => this._notices,
       look: (n) => { this._lookAt(n.entities, n.rooms); this._pulseAll(n.entities); this._marks?.glow(n.rooms, LEVEL_INK[n.level], 3400); },
       fix: (o) => { for (const c of planOf(o, this._hass!.states).calls) this._hass?.callService(c.domain, c.service, c.data); this._noticesAt = Date.now() - 2800; this._updateNotices(); },
+      see: (hour) => { this._closeGlance(); this._openReplay(-1, hour); },
       raise: (px) => this._raiseView(px),
       close: () => this._closeGlance(),
     });
@@ -1688,9 +1723,8 @@ export class Ha3dFloorplan extends HTMLElement {
         const pin = this._findPin(id), at = pin ? this.anchors.get(pin)?.worldPos : undefined;
         return (this._plan && at ? this._roomNameAt(at) : null) ?? areaOf(cachedRegistry(), id)?.name ?? null;
       },
-      ofDevice: (d) => [...cachedRegistry().entities.values()].filter((x) => x.device_id === d && !x.disabled).map((x) => x.entity_id),
-      ofArea: (a) => { const reg = cachedRegistry(); return [...reg.entities.keys()].filter((id) => areaOf(reg, id)?.area_id === a); },
-      devices: () => [...cachedRegistry().devices.values()].map((d) => ({ id: d.id, name: d.name })),
+      ...this._registryLinks(),
+      devices: () => this._registryLinks().devices,
       reveal: (id) => {
         const pin = this._findPin(id), at = pin ? this.anchors.get(pin)?.worldPos : undefined;
         if (at && this._plan?.floors?.length) { const k = this._floorOfY(at.y); if (k !== this._floorIndex()) this._setFloor(k); }
@@ -1820,13 +1854,26 @@ export class Ha3dFloorplan extends HTMLElement {
         const id = this._effectiveConfig.sun_entity;
         if (id) states[id] = { state: sun.elevation > 0 ? 'above_horizon' : 'below_horizon', attributes: { ...states[id]?.attributes, ...sun } };
         // Un geste sur une pastille ne doit pas commander la vraie maison pendant qu'on regarde hier.
-        this._take({ ...from, states, callService: () => this._showToast(t('replayWatching')) });
+        this._take({ ...from, states, callService: () => this._showToast(t(this._replay?.ahead ? 'aheadWatching' : 'replayWatching')) });
         if (!id) this._env?.applySunLight(sun.elevation, sun.azimuth);
         this._requestRender();
       },
       shine: (sun) => this._env?.applySunLight(sun.elevation, sun.azimuth),
       pulse: (id) => { const name = this._findPin(id); if (name) this._pulsePin(name, 1400); },
+      weather: () => (this._effectiveConfig.weather_entity && live.states[this._effectiveConfig.weather_entity] ? this._effectiveConfig.weather_entity : null),
+      ahead: async (from, to) => {
+        const hass = this._replay?.live ?? live, c = hass.config as { latitude?: number; longitude?: number } | undefined;
+        // Sans les pièces ni les appareils, une automatisation « toute la chambre » ne se lit pas ; le reste, si.
+        await loadRegistry(hass).catch((e) => console.warn('[Owlnest] registry', e));
+        const { past, sky } = await lookAhead({
+          hass, ids: this._shownEntities(), from, to, now: Date.now(), place: { lat: c?.latitude ?? 48.86, lon: c?.longitude ?? 2.35 }, weather: this._effectiveConfig.weather_entity ?? null, ...this._registryLinks(),
+        });
+        this._env?.foresee(sky);
+        return past;
+      },
       tell: (id, state) => {
+        if (id.startsWith('weather.')) return { name: WEATHER_LABEL[state.state] ? t(WEATHER_LABEL[state.state]) : state.state, icon: WEATHER_ICON[state.state] ?? 'partly', text: this._degrees(state) };
+        if (id.startsWith('automation.')) return { name: String(state.attributes?.friendly_name ?? id), icon: 'link', text: t('aheadRuns') };
         const pin = this._findPin(id), entry = pin ? this.anchors.get(pin) : undefined;
         const part = this._scene?.parts?.find((p) => p.entity === id);
         return {
@@ -1879,6 +1926,7 @@ export class Ha3dFloorplan extends HTMLElement {
     if (!replay) return;
     this._replay = null;
     replay.dispose();
+    this._env?.foresee([]);
     this._ui?.setMode(false);
     this._raiseView(0);
     this._skyBack?.();
@@ -4388,7 +4436,8 @@ export class Ha3dFloorplan extends HTMLElement {
     if (!hass || !this.modelLoaded) return null;
     let lightsOn = 0;
     this.anchors.forEach((a) => { if (a.domain === 'light' && hass.states[a.entityId]?.state === 'on') lightsOn++; });
-    const out: HudStatus = { lightsOn }, notices = shown(this._notices);
+    // Ce qui mérite un coup d'œil, c'est maintenant : pas pendant qu'on regarde hier ou demain.
+    const out: HudStatus = { lightsOn }, notices = this._replay ? [] : shown(this._notices);
     if (notices.length) out.notices = { count: notices.length, ink: LEVEL_INK[notices[0].level] };
     const id = this._effectiveConfig.weather_entity;
     const w = id ? hass.states[id] : undefined;
@@ -8682,6 +8731,10 @@ const WEATHER_LABEL: Record<string, StringKey> = {
   rainy: 'simWeatherRain', pouring: 'simWeatherRain', 'snowy-rainy': 'simWeatherSnow', snowy: 'simWeatherSnow',
   lightning: 'simWeatherStorm', 'lightning-rainy': 'simWeatherStorm', hail: 'simWeatherHail', fog: 'simWeatherFog',
   windy: 'simWeatherWind', 'windy-variant': 'simWeatherWind',
+};
+const WEATHER_ICON: Record<string, string> = {
+  sunny: 'sun', 'clear-night': 'moon', cloudy: 'cloud', rainy: 'rain', pouring: 'rain', 'snowy-rainy': 'snow', snowy: 'snow',
+  lightning: 'storm', 'lightning-rainy': 'storm', hail: 'hail', fog: 'fog', windy: 'wind', 'windy-variant': 'wind',
 };
 
 /**

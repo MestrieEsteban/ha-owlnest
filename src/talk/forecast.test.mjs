@@ -19,8 +19,8 @@ test('la prochaine pluie : quand elle commence, quand elle s’arrête', () => {
 
 test('« il va pleuvoir ? »', () => {
   const say = (h, d = null, ahead = 'soon') => { const a = tellForecast(ahead, h, d, NOW, label); return a && [a.text, a.detail].filter(Boolean).join(' | '); };
-  assert.equal(say(hours(['cloudy', 'cloudy', 'rainy', 'cloudy'])), 'Pluie vers 16 h 00 | jusque vers 17 h 00');
-  assert.equal(say(hours(['snowy', 'snowy', 'cloudy'])), 'Il neige | jusque vers 16 h 00');
+  assert.equal(say(hours(['cloudy', 'cloudy', 'rainy', 'cloudy'])), 'Pluie vers 16 h | jusque vers 17 h');
+  assert.equal(say(hours(['snowy', 'snowy', 'cloudy'])), 'Il neige | jusque vers 16 h');
   assert.equal(say(hours(['cloudy', 'sunny'])), 'Pas de pluie dans les prochaines 24 h');
   assert.equal(say(null, [{ datetime: at(12), condition: 'rainy', temperature: 6, templow: 1 }]), '1° à 6° · Pluie');
   assert.equal(say(null, null), null);

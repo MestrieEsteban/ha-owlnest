@@ -26,6 +26,7 @@ export const ICONS: Record<string, string> = {
   arrow: '<path d="M4 12h15M13 6l6 6-6 6"/>',
   compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
   history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3 4v4h4"/><path d="M12 7.5V12l3 2"/>',
+  ahead: '<path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/><path d="M21 4v4h-4"/><path d="M12 7.5V12l3 2"/>',
   pause: '<path d="M8 5v14M16 5v14"/>',
   film: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10.5l6-3v9l-6-3"/>',
   walk: '<circle cx="13" cy="4.3" r="1.8"/><path d="M13 8.5l-3 4 3 3v5.5M13 8.5l2.5 3H19M10 12.5L9 17l-3 3.5"/>',

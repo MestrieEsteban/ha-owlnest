@@ -58,7 +58,7 @@ export function agoText(from: number, now = Date.now()): string {
 }
 
 /** « 16 h 57 », « 4:57 PM ». */
-export const clock = (at: number): string => (getLang() === 'fr' ? new Intl.DateTimeFormat('fr', { hour: 'numeric', minute: '2-digit' }).format(at).replace(':', ' h ') : new Intl.DateTimeFormat(getLang(), { hour: 'numeric', minute: '2-digit' }).format(at));
+export const clock = (at: number): string => (getLang() === 'fr' ? new Intl.DateTimeFormat('fr', { hour: 'numeric', minute: '2-digit' }).format(at).replace(':', ' h ').replace(/ h 00$/, ' h') : new Intl.DateTimeFormat(getLang(), { hour: 'numeric', minute: '2-digit' }).format(at));
 
 /** « Bureau : 18° » en français, « Office: 18° » en anglais. */
 const pair = (name: string, value: string) => `${name}${getLang() === 'fr' ? ' ' : ''}: ${value}`;
@@ -202,7 +202,7 @@ export function examples(home: TalkHome, layers: LayerId[], turn = 0): string[] 
   if (has('cover')) out.push(t('talkTryShutters'));
   if (layers.includes('open')) out.push(t('talkTryOpen'));
   if (pick) out.push(t('talkTryShow').replace('{x}', theRoom(pick.name)));
-  out.push(t('talkTryReplay'));
+  out.push(t('talkTryReplay'), t('talkTryAhead'));
   if (pick && home.things.some((x) => domain(x.entity) === 'light' && x.room === pick.key)) out.push(t('talkTryMood').replace('{x}', theRoom(pick.name)));
   // Une automatisation se dit aussi : avec un détecteur de cette maison, sinon à une heure fixe.
   const lights = new Set(home.things.filter((x) => domain(x.entity) === 'light' && x.room).map((x) => x.room)), eye = home.things.find((x) => domain(x.entity) === 'binary_sensor' && ['motion', 'occupancy', 'presence'].includes(x.cls ?? '') && lights.has(x.room)), seen = rooms.find((r) => r.key === eye?.room);

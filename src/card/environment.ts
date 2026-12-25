@@ -224,7 +224,8 @@ export class EnvironmentController {
       const weatherState = hass.states[cfg.weather_entity];
       if (weatherState) {
         if (!place) this._note(weatherState as HassState & { last_changed?: string });
-        this.applyWeather(weatherState.state, this._past.length ? coverOf(this._past, place?.at ?? Date.now()) : settled(weatherState.state), !!place);
+        const at = place?.at ?? Date.now(), notes = this._skyUntil(at);
+        this.applyWeather(weatherState.state, notes.length ? coverOf(notes, at) : settled(weatherState.state), !!place);
       }
     }
   }
@@ -490,6 +491,14 @@ export class EnvironmentController {
   knowPast(past: SkyNote[]) {
     this._past = past;
     if (past.length) this._coverSet = false;
+  }
+
+  /** Le temps annoncé, quand on regarde demain : la neige à venir se posera aussi. */
+  foresee(sky: SkyNote[]) { this._ahead = sky; }
+  private _ahead: SkyNote[] = [];
+  private _skyUntil(at: number): SkyNote[] {
+    const next = this._ahead;
+    return next.length && at >= next[0].t ? [...this._past.filter((s) => s.t < next[0].t), ...next] : this._past;
   }
 
   private _note(s: HassState & { last_changed?: string }) {

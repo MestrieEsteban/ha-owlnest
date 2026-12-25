@@ -286,6 +286,9 @@ export const STYLES = `
 @keyframes ow-rec { 50% { opacity: .55; } }
 .ow-strip { grid-column: 1 / -1; display: block; width: 100%; height: 50px; cursor: pointer; touch-action: none; border-radius: 9px; }
 .ow-busy .ow-strip { animation: ow-rec 1.2s ease-in-out infinite; }
+/* Ce qui vient n'a pas la couleur de ce qui est passé. */
+.ow-replay.ow-ahead { --ow-acc: #a5b4fc; --ow-acc-ink: #11163a; }
+.ow-told small { flex: 0 8 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @container (max-width: 760px) {
   .ow-replay { grid-template-columns: auto minmax(0, 1fr) auto; }
   .ow-replay .ow-told { grid-column: 1 / -1; grid-row: 3; }

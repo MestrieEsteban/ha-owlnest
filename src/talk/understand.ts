@@ -369,6 +369,7 @@ function clause(s: string, home: TalkHome, memory: Memory | null, asked: boolean
   }
 
   // ── Regarder autrement ────────────────────────────────────────────────────
+  if (p.has(FORESEE)) return aheadOf(p, home);
   if (p.has(REPLAY) || (asks && /\b(?:passe|happen\w*)\b/.test(first))) return replayOf(p, home);
   const show = p.eat(SHOW) !== null;
   if (p.has(AUTOS) && (show || p.left.length <= 1)) { p.eat(AUTOS); return p.left.length ? null : { orders: [{ type: 'see', what: 'autos', place: EMPTY() }] }; }
@@ -384,8 +385,10 @@ function clause(s: string, home: TalkHome, memory: Memory | null, asked: boolean
   if (mood) return mood;
   if (show && !asks) {
     p.eatAll(say('(?:en|in) 3d'));
-    // « Montre-moi hier » : c'est revoir.
+    // « Montre-moi hier » : c'est revoir. « Montre-moi demain » : c'est voir avant l'heure ; la météo de demain, elle, se dit.
     if (p.has(PAST)) return replayOf(p, home);
+    if (p.has(COMING) && !p.has(WEATHER)) return aheadOf(p, home);
+    if (p.has(SKY)) return question(p, home, true);
     const layer = LAYERS.find(([, re]) => p.eat(re) !== null)?.[0] ?? LAYER_OF[ABOUT.find(([a, re]) => LAYER_OF[a] && p.eat(re) !== null)?.[0] ?? 'who'];
     const { place, which, whole } = placesIn(p, home);
     if (p.left.length) return null;
@@ -436,6 +439,22 @@ function replayOf(p: Bite, home: TalkHome): Understood | null {
   if (h && Number(h[1]) < 24) { hour = Number(h[1]); p.s = p.s.replace(h[0], ' '); }
   placesIn(p, home);
   p.eatAll(say('la journee|journee|les dernieres 24 h(?:eures)?|les 24 dernieres h(?:eures)?|the day|my day|last 24 hours|pendant mon absence|quand j etais pas la|while i was (?:away|out|gone)|passe|today|aujourd hui|s est|happened'));
+  return p.left.length ? null : { orders: [{ type: 'see', what: 'replay', place: EMPTY(), back, ...(hour === undefined ? {} : { hour }) }] };
+}
+
+/** Ce qui vient : « montre-moi demain », « qu'est-ce qui va se passer cette nuit ? ». */
+const FORESEE = say('(?:qu est ce qui|qu est ce qu il|que|ce qui|ce qu il|il|quoi) (?:va|vas|doit)(?: t)?(?: il)?(?: se)? (?:passer|arriver)|va(?: t)?(?: il)? se passer|(?:a quoi|comment) (?:va |vas )?(?:ressembler|ressemblera|sera)|(?:les )?prochaines (?:24 )?h(?:eures)?|(?:les )?24 prochaines h(?:eures)?|what (?:will|is going to|s going to|is about to) happen|what (?:will|is) (?:my |the )?(?:home|house|place) (?:be like|look like|going to be like|going to look like)|next 24 h(?:ours)?|look ahead');
+const COMING = say('demain|tomorrow|ce soir|tonight|this evening|cet apres midi|this afternoon'), SKY = say('meteo|weather|previsions?|forecast'), WEATHER = say('meteo|weather|temps|pluie|rain|neige|snow|temperatures?|previsions?|forecast');
+function aheadOf(p: Bite, home: TalkHome): Understood | null {
+  p.eatAll(FORESEE);
+  let back = -1, hour: number | undefined;
+  const at = (re: string, b: number, h?: number) => { if (p.eat(say(re)) === null) return false; back = b; hour = h; return true; };
+  void (at('demain matin|tomorrow morning', -2, 7) || at('demain midi|tomorrow (?:noon|at noon)', -2, 12) || at('demain apres midi|tomorrow afternoon', -2, 14) || at('demain soir|tomorrow (?:evening|night)', -2, 19)
+    || at('demain|tomorrow', -2) || at('ce soir|this evening|tonight', -1, 19) || at('cette nuit|la nuit|during the night', -1, 23) || at('cet apres midi|this afternoon', -1, 14));
+  const h = /\b(?:a|at|vers|around)?\s*(\d{1,2}) ?h(?:eures?)?(?: ?\d+)?\b/.exec(p.s);
+  if (h && Number(h[1]) < 24) { hour = Number(h[1]); p.s = p.s.replace(h[0], ' '); }
+  placesIn(p, home);
+  p.eatAll(say('la journee|journee|the day|my day|(?:my|the) (?:home|house|place)|maison|chez moi|a la maison|at home|look like|be like|passer|arriver|happen'));
   return p.left.length ? null : { orders: [{ type: 'see', what: 'replay', place: EMPTY(), back, ...(hour === undefined ? {} : { hour }) }] };
 }
 

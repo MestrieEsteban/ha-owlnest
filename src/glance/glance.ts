@@ -8,7 +8,7 @@
 import { t, tn, getLang, type StringKey } from '../i18n';
 import { feeds, reading } from '../layers/measures';
 import { roomTypeOf, type RoomType } from '../plan/rooms';
-import { andList, cellName } from '../talk/answers';
+import { andList, cellName, clock } from '../talk/answers';
 import type { DoOrder, TalkHome, TalkThing } from '../talk/understand';
 
 interface State { state: string; attributes?: Record<string, unknown>; last_changed?: string }
@@ -26,8 +26,12 @@ export interface Notice {
   rooms: string[];
   /** Le geste qui règle la question. */
   fix?: { label: string; order: DoOrder };
+  /** Ou l'heure à aller regarder, dans la journée qui vient. */
+  see?: { label: string; hour: number };
 }
-export interface World { home: TalkHome; states: Record<string, State | undefined>; now: number; /** Les appareils posés dans la maison dessinée. */ placed: (entity: string) => boolean; hour: number }
+/** La prochaine pluie, ou la prochaine neige, d'après les prévisions. */
+export interface Coming { kind: 'rain' | 'snow'; from: number; entity: string }
+export interface World { home: TalkHome; states: Record<string, State | undefined>; now: number; /** Les appareils posés dans la maison dessinée. */ placed: (entity: string) => boolean; hour: number; coming?: Coming | null }
 
 export const LEVEL_INK: Record<Level, string> = { 4: '#ef4444', 3: '#f59e0b', 2: '#38bdf8', 1: '#94a3b8' };
 
@@ -69,6 +73,10 @@ export function noticesOf(w: World): Notice[] {
   const windows = open.filter((x) => x.cls === 'window'), garages = open.filter((x) => ['garage', 'gate', 'garage_door'].includes(x.cls ?? ''));
 
   if (sky && windows.length) add('rain', 3, 'drop', t(st(sky)!.state.startsWith('snow') ? 'glanceSnow' : 'glanceRain'), windows, undefined, act('talkCloseIt', 'close', 'cover', windows.filter((x) => domain(x.entity) === 'cover')));
+  // Une averse dans les trois heures : c'est maintenant qu'on ferme. La neige, elle, se regarde venir.
+  const next = !sky && w.coming && w.coming.from > now ? w.coming : null;
+  if (next && next.from - now < 180 * MINUTE && windows.length) add('rainSoon', 2, next.kind === 'snow' ? 'snow' : 'rain', t(next.kind === 'snow' ? 'glanceSnowSoon' : 'glanceRainSoon').replace('{x}', clock(next.from)), windows, undefined, act('talkCloseIt', 'close', 'cover', windows.filter((x) => domain(x.entity) === 'cover')));
+  else if (next?.kind === 'snow') out.push({ id: `snowComing:${new Date(next.from).toDateString()}`, level: 1, icon: 'snow', text: t('glanceSnowComing'), detail: t('glanceAround').replace('{x}', clock(next.from)), entities: [next.entity], rooms: [], see: { label: t('glanceSee'), hour: new Date(next.from).getHours() + 1 } });
   if (away) {
     const lit = here.filter((x) => domain(x.entity) === 'light' && is(x, 'on') && age(x) > 3 * MINUTE), unlocked = ways.filter((x) => domain(x.entity) === 'lock' && is(x, 'unlocked'));
     add('awayOpen', 3, 'door', t('glanceAwayOpen'), [...open, ...unlocked], undefined, act('talkCloseIt', 'close', 'garage', garages.filter((x) => domain(x.entity) === 'cover')) ?? act('glanceLock', 'lock', 'lock', unlocked));

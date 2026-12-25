@@ -19,7 +19,7 @@ interface Track { at: number[]; states: HassState[] }
 /** De quoi colorer la frise : lampe, porte ou fenêtre, mouvement, personne, le reste. */
 export type Kind = 'light' | 'opening' | 'motion' | 'people' | 'other';
 
-export interface Happening { t: number; id: string; kind: Kind; state: string; on: boolean }
+export interface Happening { t: number; id: string; kind: Kind; state: string; on: boolean; /** Demain : l'automatisation qui le fera, ou vide pour une habitude. */ by?: string }
 
 /** Leurs attributs comptent : la couleur d'une lampe, l'ouverture d'un volet. */
 const DETAILED = new Set(['light', 'cover', 'climate', 'media_player', 'weather', 'fan', 'humidifier', 'water_heater', 'vacuum']);
@@ -33,6 +33,9 @@ const NOT_A_STATE = new Set(['unavailable', 'unknown', '']);
 const ON = new Set(['on', 'open', 'opening', 'playing', 'unlocked', 'cleaning', 'home', 'triggered']);
 
 const domain = (id: string) => id.split('.')[0];
+export const domainOf = domain;
+export const isOn = (state: string) => ON.has(state);
+export const isOpening = (attributes: Record<string, unknown> | undefined) => OPENINGS.has(String(attributes?.device_class ?? ''));
 
 function kindOf(id: string, attributes: Record<string, unknown> | undefined): Kind {
   const d = domain(id), c = String(attributes?.device_class ?? '');
@@ -64,6 +67,19 @@ const when = (r: Row): number => {
   return Date.parse(r.last_updated ?? r.last_changed ?? '');
 };
 
+/** Un état et son instant, dans l'ordre. */
+export interface Reading { t: number; state: string; attributes?: Record<string, unknown> }
+export function readRows(rows: Row[] | undefined): Reading[] {
+  const out: Reading[] = [];
+  let attributes: Record<string, unknown> | undefined;
+  for (const r of rows ?? []) {
+    const t = when(r), state = r.s ?? r.state, given = r.a ?? r.attributes;
+    if (given && Object.keys(given).length) attributes = given;
+    if (Number.isFinite(t) && state !== undefined) out.push({ t, state, attributes });
+  }
+  return out;
+}
+
 export class Past {
   private readonly tracks = new Map<string, Track>();
   /** Entités demandées dont Home Assistant n'a rien gardé. */
@@ -72,7 +88,8 @@ export class Past {
   private readonly ticks: number[];
   readonly happenings: Happening[] = [];
 
-  constructor(raw: RawHistory, ids: string[], live: Record<string, HassState>, readonly from: number, readonly to: number) {
+  /** `by` : qui annonce ce changement, quand c'est demain qu'on montre. */
+  constructor(raw: RawHistory, ids: string[], live: Record<string, HassState>, readonly from: number, readonly to: number, private readonly by?: (id: string, t: number) => string | undefined) {
     const ticks: number[] = [];
     for (const id of ids) {
       const track: Track = { at: [], states: [] };
@@ -113,17 +130,33 @@ export class Past {
       if (first || track.at[i] <= this.from) return;
       // Un détecteur qui se calme n'est pas une nouvelle.
       if (kind === 'motion' && !on) return;
-      this.happenings.push({ t: track.at[i], id, kind, state: s.state, on });
+      const by = this.by?.(id, track.at[i]);
+      this.happenings.push({ t: track.at[i], id, kind, state: s.state, on, ...(by === undefined ? {} : { by }) });
     });
   }
 
   get empty(): boolean { return !this.tracks.size; }
+
+  /** Ce qui arrive sans laisser d'état : une automatisation qui se lance. */
+  note(list: Happening[]) { this.happenings.push(...list); this.happenings.sort((a, b) => a.t - b.t); }
+
+  /** Les états successifs d'un appareil, avec leur durée. */
+  stretches(id: string): { from: number; to: number; state: string }[] {
+    const track = this.tracks.get(id);
+    return track ? track.states.map((s, i) => ({ from: track.at[i], to: track.at[i + 1] ?? this.to, state: s.state })) : [];
+  }
 
   /** Quelque chose a-t-il changé après `a`, jusqu'à `b` compris (dans un sens ou dans l'autre) ? */
   changed(a: number, b: number): boolean {
     const lo = Math.min(a, b), hi = Math.max(a, b);
     const i = firstAfter(this.ticks, lo);
     return i < this.ticks.length && this.ticks[i] <= hi;
+  }
+
+  /** L'état d'un seul appareil à cet instant. */
+  stateAt(id: string, t: number): HassState | undefined {
+    const track = this.tracks.get(id);
+    return track?.states[firstAfter(track.at, t) - 1];
   }
 
   /** Les états de la maison à cet instant, posés sur ceux du direct. */
