@@ -79,6 +79,8 @@ export interface AssistantLink {
   share: () => Promise<boolean>;
   /** Son adresse vue d'internet, si elle en a une. */
   address: () => Promise<string | null>;
+  /** Son adresse dans la maison, pour un outil installé sur un ordinateur. */
+  local: string;
 }
 
 /** Ce qui a été lu, et de quoi le reconstruire quand on donne une mesure. */
@@ -808,7 +810,8 @@ export class Magic {
     let address: string | null = null, open: Door = 'none';
     const draw = () => {
       if (address) reach(true, t('magicLink1Ok').replace('{url}', address.replace('https://', '')));
-      else reach(false, t('magicLink1No'), this.link(t('magicLink1Btn'), 'https://my.home-assistant.io/redirect/network/'), this.link('Home Assistant Cloud', 'https://my.home-assistant.io/redirect/cloud/'));
+      // Personne n'est obligé d'ouvrir sa maison : la photo se pose à l'écran d'avant, et la demande se copie.
+      else reach(false, t('magicLink1No'), this.button(t('magicLink1Paste'), () => (this.photo ? this.relay(this.words) : this.ask()), 'soft', 'copy'), this.link(t('magicLink1Btn'), 'https://my.home-assistant.io/redirect/network/'), this.link('Home Assistant Cloud', 'https://my.home-assistant.io/redirect/cloud/'));
       if (open === 'open') door(true, t('magicLink2Ok'));
       else if (open === 'closed') {
         const add = this.button(t('magicLink2Share'), () => {
@@ -820,10 +823,10 @@ export class Magic {
         door(false, t('magicLink2Shut'), add);
       } else if (open === 'sealed') door(false, t('magicLink2Hand'), this.link(t('magicLink2See'), 'https://my.home-assistant.io/redirect/integration/?domain=mcp_server', true));
       else door(false, t('magicLink2No'), this.link(t('magicLink2Btn'), 'https://my.home-assistant.io/redirect/config_flow_start/?domain=mcp_server', true));
-      const url = `${address ?? 'https://…'}/api/mcp`;
-      const field = el('div', `flex:1 1 220px;min-width:0;padding:8px 12px;border-radius:12px;background:${C.field};border:1px solid ${C.line};font:12.5px ui-monospace,monospace;color:${address ? '#e2e8f0' : C.muted};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;`, url);
-      join(false, t('magicLink3Text'), field, ...(address ? [copy('magicRelayCopy', () => url)] : []),
-        this.link('Claude', 'https://claude.ai/new#customize/connectors'), this.link('ChatGPT', 'https://chatgpt.com/plugins'));
+      const url = `${address ?? link.local}/api/mcp`;
+      const field = el('div', `flex:1 1 220px;min-width:0;padding:8px 12px;border-radius:12px;background:${C.field};border:1px solid ${C.line};font:12.5px ui-monospace,monospace;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;`, url);
+      join(false, t(address ? 'magicLink3Text' : 'magicLink3Local'), field, copy('magicRelayCopy', () => url),
+        ...(address ? [this.link('Claude', 'https://claude.ai/new#customize/connectors'), this.link('ChatGPT', 'https://chatgpt.com/plugins')] : []));
     };
     const say = t('magicLink4Say');
     talk(false, getLang() === 'fr' ? `« ${say} »` : `“${say}”`, copy('magicRelayCopy', () => say));

@@ -47,14 +47,41 @@ In the plan, open **My home**, then **Share my home**. Your whole home fits in o
 
 The link holds the walls, the furniture and the names of the rooms. Nothing from Home Assistant is in it: no device, no setting, and not the photo of your plan. The home is written after the `#` of the address, a part that browsers never send to the website.
 
-### Talking to Claude or ChatGPT
+### Using an AI
+
+**You never have to open your home to the internet.** It depends on who calls whom:
+
+| Way | Home reachable from the internet? | Who it suits |
+|---|---|---|
+| Copy and paste with Claude, ChatGPT or Gemini | No | Everyone, even with a free account |
+| AI connected to Home Assistant (Gemini, Claude, ChatGPT, Ollama) | No: Home Assistant calls it | People who already have one |
+| Tool installed on your computer, such as Codex or Claude Code | No: the computer talks to Home Assistant on your network | People who already use them |
+| Claude or ChatGPT app or website, live | Yes, over https | Talking to the AI and watching the home change |
+
+**The simplest, with nothing to open:** add the photo of your floor plan on the card and start the reading. If no AI is connected, the card prepares the request: copy it, send it to your AI with the photo, then paste its answer.
+
+In every case, except with an AI running at home such as Ollama, the photo and the description go to the company behind the AI. What stays closed is the access to your Home Assistant.
+
+### Talking live to Claude or ChatGPT
 
 Your assistant can draw the home, change it and place your lights, through the MCP server built into Home Assistant. There is no key to buy. On the card, open **With my Claude or ChatGPT subscription**: the steps already done are ticked.
 
-1. **Make your home reachable.** They answer from the internet, so Home Assistant needs an https address that works from outside: Home Assistant Cloud, or your own domain name.
+1. **Make your home reachable.** Their apps answer from the internet, even Claude's desktop app, so Home Assistant needs an https address that works from outside: Home Assistant Cloud, or your own domain name.
 2. **Add the MCP server** in **Settings → Devices & Services → Add Integration → Model Context Protocol Server**. If it asks what to share, pick **Owlnest**. If you already have it, the card tells you when Owlnest is missing from it, and **Add Owlnest** puts it in without changing anything else (Home Assistant 2026.10 or later; before that, remove the server and add it again).
 3. **Connect yours.** In the settings of Claude or ChatGPT, add a custom connector with the address shown on the card (`https://your-address/api/mcp`), then log in to Home Assistant with an administrator account.
 4. **Talk to it, with your photo**: "Here is the floor plan of my home. Draw it in Owlnest."
+
+<details>
+<summary>Without the internet, with a tool on your computer</summary>
+
+Do step 2, then give the tool the local address of Home Assistant. The computer has to be on the same network.
+
+- **Codex**: `codex mcp add homeassistant --url http://homeassistant.local:8123/api/mcp`, then log in on the page that opens.
+- **Claude Code** refuses to log in through that page on an http address. Create a long-lived access token in your Home Assistant profile, then: `claude mcp add --transport http homeassistant http://homeassistant.local:8123/api/mcp --header "Authorization: Bearer YOUR_TOKEN"`
+
+This token has the same rights as your account: do not share it, and delete it when you no longer need it.
+
+</details>
 
 What it draws is only a proposal: it shows up on your card, and you keep it or not. It never changes a saved home by itself.
 

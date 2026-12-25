@@ -47,14 +47,41 @@ Dans le plan, ouvrez **Mon logement**, puis **Partager ma maison**. Toute votre 
 
 Le lien contient les murs, les meubles et les noms des pièces. Rien de Home Assistant n'y est : aucun appareil, aucun réglage, pas de photo du plan. La maison est écrite après le `#` de l'adresse, une partie que les navigateurs n'envoient jamais au site.
 
-### Parler à Claude ou à ChatGPT
+### Se servir d'une IA
+
+**Rien ne vous oblige à ouvrir votre maison sur internet.** Tout dépend de qui appelle qui :
+
+| Façon de faire | Maison joignable d'internet ? | Pour qui |
+|---|---|---|
+| Copier-coller avec Claude, ChatGPT ou Gemini | Non | Tout le monde, même avec un compte gratuit |
+| IA reliée à Home Assistant (Gemini, Claude, ChatGPT, Ollama) | Non : c'est Home Assistant qui l'appelle | Ceux qui en ont déjà une |
+| Outil installé sur votre ordinateur, comme Codex ou Claude Code | Non : l'ordinateur parle à Home Assistant sur votre réseau | Ceux qui les utilisent déjà |
+| Application ou site de Claude ou ChatGPT, en direct | Oui, en https | Parler à l'IA et voir la maison changer |
+
+**Le plus simple, sans rien ouvrir :** ajoutez la photo de votre plan sur la carte et lancez la lecture. Si aucune IA n'est reliée, la carte prépare la demande : copiez-la, envoyez-la à votre IA avec la photo, puis collez sa réponse.
+
+Dans tous les cas, sauf avec une IA qui tourne chez vous comme Ollama, la photo et la description partent chez le fournisseur de l'IA. C'est l'accès à votre Home Assistant qui reste fermé.
+
+### Parler en direct à Claude ou à ChatGPT
 
 Votre assistant peut dessiner la maison, la modifier et placer vos lampes, grâce au serveur MCP intégré à Home Assistant. Aucune clé à acheter. Sur la carte, ouvrez **Avec mon abonnement Claude ou ChatGPT** : les étapes déjà faites sont cochées.
 
-1. **Rendez votre maison joignable.** Ils répondent depuis internet : Home Assistant a besoin d'une adresse en https qui marche de l'extérieur, avec Home Assistant Cloud ou votre propre nom de domaine.
+1. **Rendez votre maison joignable.** Leurs applications répondent depuis internet, même celle de Claude sur ordinateur : Home Assistant a besoin d'une adresse en https qui marche de l'extérieur, avec Home Assistant Cloud ou votre propre nom de domaine.
 2. **Ajoutez le serveur MCP** dans **Paramètres → Appareils et services → Ajouter une intégration → Model Context Protocol Server**. S'il demande quoi partager, choisissez **Owlnest**. Si vous l'avez déjà, la carte vous dit quand Owlnest y manque, et **Ajouter Owlnest** l'y met sans rien changer d'autre (Home Assistant 2026.10 ou plus récent ; avant, supprimez le serveur puis ajoutez-le à nouveau).
 3. **Reliez le vôtre.** Dans les réglages de Claude ou de ChatGPT, ajoutez un connecteur personnalisé avec l'adresse affichée sur la carte (`https://votre-adresse/api/mcp`), puis connectez-vous à Home Assistant avec un compte administrateur.
 4. **Parlez-lui, avec votre photo** : « Voici le plan de ma maison. Dessine-la dans Owlnest. »
+
+<details>
+<summary>Sans internet, avec un outil sur votre ordinateur</summary>
+
+Faites l'étape 2, puis donnez à l'outil l'adresse locale de Home Assistant. L'ordinateur doit être sur le même réseau.
+
+- **Codex** : `codex mcp add homeassistant --url http://homeassistant.local:8123/api/mcp`, puis connectez-vous dans la page qui s'ouvre.
+- **Claude Code** refuse de se connecter par cette page sur une adresse en http. Créez un jeton d'accès longue durée dans votre profil Home Assistant, puis : `claude mcp add --transport http homeassistant http://homeassistant.local:8123/api/mcp --header "Authorization: Bearer VOTRE_JETON"`
+
+Ce jeton donne les mêmes droits que votre compte : ne le partagez pas, et supprimez-le quand vous n'en avez plus besoin.
+
+</details>
 
 Ce qu'il dessine n'est qu'une proposition : elle apparaît sur votre carte, et vous la gardez ou non. Il ne modifie jamais tout seul une maison enregistrée.
 

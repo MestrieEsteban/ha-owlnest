@@ -51,7 +51,17 @@ Et un serveur MCP **qui partage Owlnest**, ce qui n'est pas la même chose qu'un
 - Cocher Owlnest ne renomme aucun autre outil : un préfixe n'apparaît que si deux jeux d'outils portent le même nom. Les droits d'accès ne changent pas non plus.
 - **Le texte d'accueil (`PROMPT`) n'est pas donné à la connexion.** Tout ce que l'assistant doit savoir tient donc dans la description des outils et dans la réponse de `get_home_plan`.
 
+## Sans ouvrir la maison sur internet
+
+Ce qui compte est la machine qui appelle Home Assistant, pas l'IA. Vérifié dans les docs officielles le 25 décembre 2026 :
+
+- Les connecteurs de Claude partent de ses serveurs, **même depuis l'appli de bureau** : https joignable obligatoire.
+- Un outil local (Codex, Claude Code) appelle depuis l'ordinateur : l'adresse locale suffit. Claude Code refuse la connexion par compte en http hors `localhost`, il lui faut un jeton.
+- Le copier-coller et une IA reliée à Home Assistant n'ouvrent rien. C'est ce que le guide montre en premier.
+
 ## Jamais essayé
+
+- Codex et Claude Code sur l'adresse locale : seul un appel direct avec un jeton a été fait.
 
 - Un vrai Claude ou ChatGPT qui se relie par internet, avec la connexion à Home Assistant, puis dessine. **À faire avant de publier.**
 - `draw_home_plan` et `place_lights_on_plan` sur un vrai Home Assistant. Le banc fait tourner le vrai code Python derrière un faux serveur, avec les types de Home Assistant remplacés par des doublures.

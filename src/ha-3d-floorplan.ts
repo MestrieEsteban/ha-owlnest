@@ -2359,6 +2359,7 @@ export class Ha3dFloorplan extends HTMLElement {
             door: async () => (this._hass ? door.state(this._hass) : 'none'),
             share: async () => !!this._hass && door.share(this._hass),
             address: async () => (this._hass ? assistantAddress(this._hass, location.origin) : null),
+            local: location.origin,
           };
         },
         answered: (id, keep) => this._answerProposal(id, keep),
