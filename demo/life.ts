@@ -65,6 +65,7 @@ function dayPlan(start: number): Map<string, Span[]> {
   on('light.kitchen', [up + 0.45, up + (free ? 1.9 : 1.2)]);
   stay('kitchen', up + 0.45, up + (free ? 1.9 : 1.2));
   on('switch.coffee_machine', [up + 0.5, up + 0.58]);
+  on('media_player.kitchen_speaker', [up + 0.45, up + 1.15], [18.9, 19.6]);
   on('light.bedroom_3', [up + 0.4, up + 1]);
   on('light.bedside_2', [up + 0.45, up + 1.05]);
   on('binary_sensor.bedroom_window', [up + 1.3, up + 1.75]);
@@ -73,6 +74,7 @@ function dayPlan(start: number): Map<string, Span[]> {
     const out1 = about(10.9, 'out'), in1 = about(12.4, 'in');
     door(out1);
     door(in1);
+    on('vacuum.robot', [out1 + 0.1, in1 - 0.2]);
     on('person.emma', [0, out1], [in1, 24]);
     on('person.leo', [0, out1], [in1, 24]);
     on('light.kitchen', [12.6, 14.1]);
@@ -86,6 +88,8 @@ function dayPlan(start: number): Map<string, Span[]> {
     const gone = about(8.1, 'gone', 0.08), back = about(16.9, 'back');
     door(gone);
     door(back);
+    // Le robot passe quand la maison est calme.
+    on('vacuum.robot', [gone + 1.2, gone + 2.1]);
     // Emma emmène les enfants ; Léo travaille à la maison.
     on('person.emma', [0, gone], [back, 24]);
     on('person.leo', [0, 24]);
@@ -209,7 +213,7 @@ function skyOf(month: number, back: number): [hour: number, state: string][] {
 interface Row { s: string; a?: Record<string, unknown>; lu: number }
 const row = (at: number, s: string, a?: Record<string, unknown>): Row => ({ s, ...(a ? { a } : {}), lu: Math.round(at) / 1000 });
 
-const WORDS: Record<string, [on: string, off: string]> = { person: ['home', 'not_home'], media_player: ['playing', 'off'], cover: ['closed', 'open'] };
+const WORDS: Record<string, [on: string, off: string]> = { person: ['home', 'not_home'], media_player: ['playing', 'off'], cover: ['closed', 'open'], vacuum: ['cleaning', 'docked'] };
 
 export class Life {
   private readonly days = new Map<number, Map<string, Span[]>>();
@@ -260,7 +264,7 @@ export class Life {
     }
     if (id === 'climate.bedroom') return this.heating(from, to, live);
     const domain = id.split('.')[0], words = WORDS[domain] ?? ['on', 'off'];
-    if (!['light', 'switch', 'binary_sensor', 'media_player', 'person', 'cover'].includes(domain)) return live ? [row(from, live.state, live.attributes)] : [];
+    if (!['light', 'switch', 'binary_sensor', 'media_player', 'person', 'cover', 'vacuum'].includes(domain)) return live ? [row(from, live.state, live.attributes)] : [];
     const at = (t: number) => row(t, words[Number(!this.lit(id, t))], this.look(id, this.lit(id, t), live)), out = [at(from)];
     for (let start = midnight(from); start < to; start = midnight(start, 1)) for (const [a, b] of this.spans(id, start)) for (const h of [a, b]) {
       const t = start + h * HOUR;

@@ -17,7 +17,8 @@ import { readBrief } from '../src/plan/brief-read';
 import { planFromBrief, roomsBeside } from '../src/plan/brief';
 import { furnishHouse, itemsIn } from '../src/plan/furnish';
 import { adoptNames, placeLights, type KnownHome } from '../src/plan/known-home';
-import { placeDevices } from '../src/plan/known-devices';
+import { placeDevices, withMachines } from '../src/plan/known-devices';
+import { tells } from '../src/alive/spots';
 import { ROOM_TYPES, roomTypeOf, type RoomType } from '../src/plan/rooms';
 import { catalogItem } from '../src/plan/catalog';
 import { floorDoc, floorViews, withFloorDoc } from '../src/plan/floors';
@@ -83,6 +84,8 @@ const DEVICES: Record<string, [room: RoomKey, en: string, fr: string, icon: stri
   'binary_sensor.office_window': ['office', 'Office window', 'Fenêtre du bureau', 'mdi:window-open-variant', 'on', { device_class: 'window' }],
   'binary_sensor.bedroom_window': ['bedroom1', 'Bedroom window', 'Fenêtre de la chambre', 'mdi:window-closed-variant', 'off', { device_class: 'window' }],
   'climate.office': ['office', 'Office heating', 'Chauffage du bureau', 'mdi:radiator', 'heat', { hvac_modes: ['off', 'heat'], hvac_action: 'idle', current_temperature: 20.4, temperature: 20, min_temp: 7, max_temp: 28, target_temp_step: 0.5, supported_features: 385 }],
+  'vacuum.robot': ['living', 'Robot vacuum', 'Robot aspirateur', 'mdi:robot-vacuum', 'docked', { battery_level: 100, supported_features: 12316 }],
+  'media_player.kitchen_speaker': ['kitchen', 'Kitchen speaker', 'Enceinte de la cuisine', 'mdi:speaker', 'idle', { device_class: 'speaker', volume_level: 0.35 }],
   'cover.living_shutter': ['living', 'Living room shutter', 'Volet du salon', 'mdi:window-shutter-open', 'open', { device_class: 'shutter', current_position: 100, supported_features: 15 }],
   'cover.living_curtains': ['living', 'Living room curtains', 'Rideaux du salon', 'mdi:curtains', 'open', { device_class: 'curtain', current_position: 100, supported_features: 15 }],
   'cover.bedroom_shutter': ['bedroom1', 'Bedroom shutter', 'Volet de la chambre', 'mdi:window-shutter-open', 'open', { device_class: 'shutter', current_position: 100, supported_features: 15 }],
@@ -225,6 +228,10 @@ const knownOf = (lang: DemoLang): KnownHome => ({
   areas: Object.entries(ROOMS).map(([id, names]) => ({ id, name: pickName(names, lang) })),
   lights: Object.entries(LIGHTS).map(([entity, [room, en, fr]]) => ({ entity, name: pickName([en, fr], lang), area: room })),
   devices: Object.entries(DEVICES).map(([entity, [room, en, fr, , , attributes]]) => ({ entity, name: pickName([en, fr], lang), area: room, kind: attributes.device_class as string | undefined })),
+  machines: [
+    ...Object.entries(DEVICES).map(([entity, [area, en, fr, , , attributes]]) => ({ entity, area, name: pickName([en, fr], lang), kind: attributes.device_class as string | undefined })),
+    ...Object.entries(SENSORS).map(([entity, [area, en, fr, [kind]]]) => ({ entity, area, name: pickName([en, fr], lang), kind })),
+  ].flatMap(({ area, ...thing }) => tells(thing).map((role) => ({ role, area }))),
 });
 
 /** Le plan que la carte tire de la phrase, meublé, avec les lampes de ce Home Assistant. */
@@ -232,7 +239,7 @@ export function demoPlan(lang: DemoLang): PlanDoc {
   setLang(lang);
   const known = knownOf(lang);
   const { plan, wanted } = planFromBrief(readBrief(arrangeAnyway(readWords(SENTENCE[lang]).wish, nameOf).brief), { aspect: 1 });
-  return placeLights(furnishHouse(adoptNames(plan, known.areas), wanted), known).plan;
+  return withMachines(placeLights(furnishHouse(adoptNames(plan, known.areas), wanted), known).plan, known);
 }
 
 /** La scène complète, telle que la carte l'enregistrerait. */

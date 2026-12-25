@@ -138,7 +138,7 @@ export class FakeHass {
       locale: { language: this.lang },
       user: { name: 'Demo', is_admin: true },
       config: { ...PLACE, components: ['assist_pipeline'], version: '2026.12.0' },
-      services: { light: {}, switch: {}, climate: {}, cover: {}, notify: { mobile_app_phone: {} } },
+      services: { light: {}, switch: {}, climate: {}, cover: {}, media_player: {}, vacuum: {}, notify: { mobile_app_phone: {} } },
       ...this.registries,
       callService(domain: string, service: string, data: Record<string, unknown>) {
         self.byHand(domain, service, data);
@@ -167,6 +167,7 @@ export class FakeHass {
       else if (d === 'media_player') this.mediaService(id, service);
       else if (d === 'climate') this.climateService(id, service, data);
       else if (d === 'cover') this.coverService(id, service, data);
+      else if (d === 'vacuum') this.vacuumService(id, service);
       else if (d === 'scene') this.sceneService(id);
       else if (d === 'automation') this.automationService(id, service);
       else if (d === 'switch' || d === 'input_boolean' || d === 'binary_sensor' || domain === 'homeassistant') this.toggleService(id, service);
@@ -214,6 +215,17 @@ export class FakeHass {
       : service === 'turn_on' ? 'heat'
       : s.state === 'off' ? 'heat' : 'off';
     this.set(id, mode, { hvac_action: mode === 'off' ? 'off' : 'heating' });
+  }
+
+  /** Le robot part, s'arrête, ou rentre : il met quelques secondes à retrouver sa base. */
+  private vacuumService(id: string, service: string) {
+    const s = this.states[id];
+    if (!s) return;
+    const busy = s.state === 'cleaning', next = service === 'start' || (!busy && (service === 'toggle' || service === 'turn_on' || service === 'start_pause')) ? 'cleaning'
+      : service === 'pause' || service === 'start_pause' ? 'paused' : service === 'stop' ? 'idle' : 'returning';
+    if (next === s.state || (next === 'returning' && s.state === 'docked')) return;
+    this.set(id, next);
+    if (next === 'returning') setTimeout(() => { if (this.states[id]?.state === 'returning') this.set(id, 'docked'); }, 9000);
   }
 
   private readonly moving = new Map<string, number>();
@@ -290,7 +302,7 @@ export class FakeHass {
       await wait(450);
       const said = this.answer(String((msg.input as Bag | undefined)?.text ?? ''));
       heard({ type: 'intent-progress', data: { chat_log_delta: { role: 'assistant' } } });
-      for (const word of said.text.split(/(?<= )/)) { if (over) return; heard({ type: 'intent-progress', data: { chat_log_delta: { content: word } } }); await wait(38); }
+      for (const word of said.text.match(/\S+\s*/g) ?? []) { if (over) return; heard({ type: 'intent-progress', data: { chat_log_delta: { content: word } } }); await wait(38); }
       if (over) return;
       this.act(said);
       heard({ type: 'intent-end', data: { intent_output: this.output(said) } });

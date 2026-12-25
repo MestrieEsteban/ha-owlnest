@@ -12,7 +12,8 @@
 import logoUrl from '../assets/logo.svg?url';
 import { homeInText, homeLink } from '../src/plan/share';
 import { FakeHass, type DemoLang } from './fake-hass';
-import { scenario, TOUCH, YOURS } from './scenario';
+import { SHUTTERS } from './helpers';
+import { scenario, type Sight, TOUCH, YOURS } from './scenario';
 import { sunAt } from './home';
 import { Tour } from './tour';
 
@@ -100,6 +101,9 @@ const shared = homeInText(location.hash);
 const fake = new FakeHass(lang, shared);
 const stage = document.getElementById('stage')!;
 
+/** Un point de la scène. */
+interface Place { constructor: new (x: number, y: number, z: number) => Place }
+
 /** Ce que la page touche dans la carte, au-delà de son contrat public. */
 type CardInternals = HTMLElement & {
   setConfig(c: Record<string, unknown>): void;
@@ -113,6 +117,8 @@ type CardInternals = HTMLElement & {
   _requestRender(): void;
   _frameModel(animate?: boolean): void;
   _flyToRoom(id: string | null): void;
+  camera: { position: Place } | null;
+  _camAnimTo: { pos: Place; target: Place } | null;
   _exitEditMode(): void;
   _editMode: boolean;
   _exploreItems(): { id: string; run(): void }[];
@@ -201,12 +207,49 @@ async function copyLink(): Promise<boolean> {
 
 document.getElementById('draw')!.addEventListener('click', create);
 
-/** Ouvre une des façons de regarder la maison : celles d'« Explorer », ou la conversation. */
+/** D'où regarder la télé, le robot, le linge ou la façade : l'œil, puis ce qu'il vise. */
+const SIGHTS: Record<Sight, [eye: number[], at: number[]]> = {
+  tv: [[-6.2, 4.6, -2.4], [0.1, 0.4, -0.8]],
+  floor: [[-3.6, 7.4, 3.4], [-3.2, -1.1, -0.6]],
+  laundry: [[-1.7, 2.2, 5.6], [-1.55, -0.85, 4.2]],
+  street: [[9.6, 3.6, 11], [1.6, -1.1, 3.1]],
+};
+
+function look(at: Sight) {
+  const { camera } = card;
+  if (!camera || !card.modelLoaded) return;
+  const P = camera.position.constructor, [eye, to] = SIGHTS[at];
+  // Un écran étroit recule, et vise plus bas : la bulle de la visite est en bas.
+  const narrow = card.clientWidth < 640, far = narrow ? 1.5 : 1, down = narrow ? 1.3 : 0;
+  card._camAnimTo = { pos: new P(to[0] + (eye[0] - to[0]) * far, to[1] + (eye[1] - to[1]) * far, to[2] + (eye[2] - to[2]) * far), target: new P(to[0], to[1] - down, to[2]) };
+  card._requestRender();
+}
+
+let playing = 0;
+/** Met un appareil en marche, comme si on venait de le lancer chez soi. */
+function play(what: 'film' | 'robot' | 'laundry' | 'shutters' | null) {
+  clearTimeout(playing);
+  const { states } = fake.hass, act = (domain: string, service: string, entity_id: string | string[]) => void fake.hass.callService(domain, service, { entity_id });
+  if (states['vacuum.robot']?.state === 'cleaning' && what !== 'robot') act('vacuum', 'return_to_base', 'vacuum.robot');
+  if (states['sensor.washer_power']) fake.set('sensor.washer_power', what === 'laundry' ? '240' : '0');
+  // La télé s'allume devant soi : l'automatisation « film » baisse la lumière.
+  if (what === 'film') { act('media_player', 'turn_off', 'media_player.tv'); playing = window.setTimeout(() => act('media_player', 'turn_on', 'media_player.tv'), 1300); }
+  if (what === 'robot') act('vacuum', 'start', 'vacuum.robot');
+  if (what === 'shutters') playing = window.setTimeout(() => { const all = SHUTTERS.filter((id) => fake.hass.states[id]); act('cover', all.some((id) => fake.hass.states[id].state === 'open') ? 'close_cover' : 'open_cover', all); }, 1100);
+}
+
+/** Ouvre une des façons de regarder la maison : celles d'« Explorer », la conversation, ou la télé qui s'allume. */
 function explore(id: string) {
-  if (id === 'talk') card._openTalk(); else card._exploreItems().find((x) => x.id === id)?.run();
+  if (id === 'alive') { setHour(22.4); play('film'); look('tv'); }
+  else if (id === 'talk') card._openTalk(); else card._exploreItems().find((x) => x.id === id)?.run();
 }
 
 // ── Visite ───────────────────────────────────────────────────────────────
+
+function setHour(hour: number) {
+  const sun = sunAt(hour);
+  fake.set('sun.sun', sun.elevation > 0 ? 'above_horizon' : 'below_horizon', sun);
+}
 
 const INSTALL_URL = 'https://github.com/MestrieEsteban/ha-owlnest#installation';
 
@@ -224,13 +267,12 @@ const anchorOf = (entityId: string) => {
 
 const tour = new Tour(stage, lang, scenario({
   overview: () => { if (card.modelLoaded) card._flyToRoom(null); },
-  setHour: (hour) => {
-    const sun = sunAt(hour);
-    fake.set('sun.sun', sun.elevation > 0 ? 'above_horizon' : 'below_horizon', sun);
-  },
+  setHour,
   setWeather: (state) => fake.setWeather(state),
   setState: (entityId, on) => { if (fake.hass.states[entityId]) fake.setOn(entityId, on); },
   home: leaveEditors,
+  look,
+  play,
   create,
   explore,
   has: (id) => card._exploreItems().some((x) => x.id === id),

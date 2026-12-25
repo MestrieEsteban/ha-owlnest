@@ -20,6 +20,10 @@ export interface ScenarioContext {
   setWeather(state: string): void;
   /** Force l'état d'une entité (lampe éteinte, porte fermée…). */
   setState(entityId: string, on: boolean): void;
+  /** Regarde un endroit de la maison : la télé, le linge, la façade. */
+  look(at: Sight): void;
+  /** Quelque chose se met en marche dans la maison, et le reste s'arrête. */
+  play(what: 'film' | 'robot' | 'laundry' | 'shutters' | null): void;
   /** Referme l'éditeur s'il est ouvert. */
   home(): void;
   /** Ouvre « Crée ta maison ». */
@@ -31,6 +35,8 @@ export interface ScenarioContext {
   /** Copie le lien de la maison dessinée ; faux si le navigateur le refuse. */
   copyLink(): Promise<boolean>;
 }
+
+export type Sight = 'tv' | 'floor' | 'laundry' | 'street';
 
 /** L'étape « Et la vôtre ? » : l'en-tête de la page y mène aussi. */
 export const YOURS = 'yours';
@@ -121,6 +127,21 @@ export function scenario(ctx: ScenarioContext, shared: boolean): TourStep[] {
       enter: () => { evening(20.6); ctx.setState('binary_sensor.front_door', false); ctx.overview(); },
     },
     {
+      title: { en: 'It lives with you', fr: 'Elle vit avec vous' },
+      text: {
+        en: 'When something runs at home, you <b>see it run</b> here. Nothing to set up. Start one:',
+        fr: 'Ce qui marche chez vous, vous le <b>voyez marcher</b> ici. Sans rien régler. Lancez-en un :',
+      },
+      side: 'corner',
+      choices: [
+        { icon: 'mdi-movie-open-outline', label: { en: 'Film', fr: 'Film' }, run: () => { ctx.setHour(22.4); ctx.play('film'); ctx.look('tv'); } },
+        { icon: 'mdi-robot-vacuum', label: { en: 'Robot', fr: 'Robot' }, run: () => { ctx.setHour(13); ctx.play('robot'); ctx.look('floor'); } },
+        { icon: 'mdi-washing-machine', label: { en: 'Laundry', fr: 'Linge' }, run: () => { ctx.setHour(13); ctx.play('laundry'); ctx.look('laundry'); } },
+        { icon: 'mdi-window-shutter', label: { en: 'Shutters', fr: 'Volets' }, run: () => { ctx.setHour(18.8); ctx.play('shutters'); ctx.look('street'); } },
+      ],
+      enter: () => { evening(22.4); ctx.setState('binary_sensor.front_door', false); ctx.play('film'); ctx.look('tv'); },
+    },
+    {
       title: { en: 'The sky outside your window', fr: 'Le ciel de votre fenêtre' },
       text: {
         en: 'The sun follows the time, the sky follows your weather. Try it:',
@@ -133,7 +154,7 @@ export function scenario(ctx: ScenarioContext, shared: boolean): TourStep[] {
         { icon: 'mdi-weather-snowy', label: { en: 'Snow', fr: 'Neige' }, run: () => { ctx.setWeather('snowy'); ctx.setHour(15); } },
         { icon: 'mdi-weather-lightning-rainy', label: { en: 'Storm', fr: 'Orage' }, run: () => { ctx.setWeather('lightning-rainy'); ctx.setHour(21); } },
       ],
-      enter: () => { ctx.home(); ctx.overview(); ctx.setState('binary_sensor.front_door', false); ctx.setWeather('snowy'); ctx.setHour(15); },
+      enter: () => { ctx.home(); ctx.overview(); ctx.play(null); ctx.setState('binary_sensor.front_door', false); ctx.setWeather('snowy'); ctx.setHour(15); },
     },
     {
       title: { en: 'Look at it another way', fr: 'La regarder autrement' },
