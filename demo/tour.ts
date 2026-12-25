@@ -99,7 +99,7 @@ const STYLE = `
   #tour .done .mdi { color: #4ade80; font-size: 18px; line-height: 1.2; }
   #tour .task p, #tour .done p { margin: 0; }
   #tour .row { display: flex; align-items: center; gap: 8px; }
-  #tour .choices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
+  #tour .choices { display: grid; grid-template-columns: repeat(var(--n, 4), 1fr); gap: 6px; margin-bottom: 12px; }
   #tour .choices button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border-radius: 10px; font-size: 12px; }
   #tour .choices .mdi { font-size: 22px; line-height: 1.1; color: #a5a0ff; }
   #tour .choices .on { border-color: var(--accent); background: rgba(108, 99, 255, 0.2); }
@@ -254,7 +254,7 @@ export class Tour {
         <div class="bar"><i style="width:${Math.round((at / total) * 100)}%"></i></div>` : ''}
         ${step.title ? `<h3>${step.title[L]}</h3>` : ''}
         ${body}
-        ${choices ? `<div class="choices">${choices}</div>` : ''}
+        ${choices ? `<div class="choices" style="--n: ${offered.length % 4 === 1 ? 3 : 4}">${choices}</div>` : ''}
         ${forward || at > 1 ? `<div class="row">
           ${at > 1 ? `<button type="button" class="secondary" data-act="back">${ui.back}</button>` : ''}
           <span class="grow"></span>${forward}
