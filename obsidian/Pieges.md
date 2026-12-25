@@ -170,6 +170,14 @@ Les ombres sont dessinées avec les faces arrière. Au coin de deux murs, la fac
 
 La carte et l'éditeur vivent dans la même page. Une barre appelée `.ow-mode` d'un côté a empilé les boutons de l'autre en bas d'un onglet. Un test (`ui/styles.test.mjs`) refuse maintenant qu'un nom soit habillé des deux côtés.
 
+### Le jour qui revenait pendant une ambiance
+
+`this._moods = new Moods(…)` : le constructeur allume déjà une première lampe, donc rafraîchit la carte, alors que `_moods` est **encore vide**. La garde « une ambiance tient le ciel » ne voyait rien et le soleil revenait, une fois sur deux. Lever le drapeau (`_moodSky`) **avant** de construire.
+
+### La vue rendue trop tard
+
+Fermer un mode lance un retour de caméra. Ouvrir le suivant aussitôt retenait la position **du moment**, pas celle où la caméra allait, et le retour en cours écrasait le nouveau cadrage. `_viewNow()` retient la destination.
+
 ### Le menu qui sortait de l'écran
 
 Aligné à droite sur son bouton, un menu large dépassait à gauche sur un téléphone. Placer par rapport au bouton, puis **ramener dans la carte**.
