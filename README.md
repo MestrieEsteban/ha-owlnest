@@ -219,7 +219,7 @@ Try toggling a linked light. You can also drag to orbit, scroll to zoom, or use 
 
 1. On the card, click **Create my home**.
 2. Start from your Home Assistant rooms, describe your home in a sentence, or show a photo of its plan. It is built in 3D, furnished, with your lights and devices in place. [What each way needs →](docs/guide.md#creating-your-home)
-3. Check one measurement, ask for a change if you like, then choose **Keep it**.
+3. Check one measurement, ask for a change if you like, then choose **Keep**.
 
 You can also draw it before installing anything: the [online demo](https://mestrieesteban.github.io/ha-owlnest/?lang=en) gives you a link to paste in your card.
 

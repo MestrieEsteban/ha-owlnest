@@ -69,6 +69,15 @@ Le guide était caché au fond d'une feuille, et tout en texte : le premier util
 - Le jeton collé pour Claude Code n'est ni gardé ni affiché ; il n'est que dans la ligne copiée.
 - Devant l'onglet, une maison proposée s'ouvre toute seule. Ailleurs dans l'éditeur, elle attend qu'on en sorte.
 
+## Le ton et le dessin
+
+Première version de l'onglet : cartes à icône, pastilles « Le plus simple », ronds numérotés, dégradés, phrases qui rassurent. Verdict de l'utilisateur : « ça fait beaucoup IA ». Refait le jour même.
+
+- Reprendre ce que la carte a déjà (des lignes qui s'ouvrent, comme dans Apparence et Réglages) avant d'inventer une présentation.
+- Le bleu est réservé aux boutons et à ce qui est choisi. Pas de dégradé, de halo ni de baguette magique.
+- Un texte dit quoi faire ou ce qui se passe. Pas de « et c'est tout », « un clic suffit », « sous tes yeux », et la carte ne dit pas « je » hors de la conversation.
+- Pendant une lecture, un seul message vrai : les étapes qui défilaient sur un minuteur ne correspondaient à rien.
+
 ## Jamais essayé
 
 - Codex et Claude Code sur l'adresse locale : seul un appel direct avec un jeton a été fait.

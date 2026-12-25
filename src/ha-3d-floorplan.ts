@@ -3188,7 +3188,7 @@ export class Ha3dFloorplan extends HTMLElement {
       row.append(b);
     };
     if (this._canImport()) {
-      btn('wand', t('magicCreate'), () => { this.openPlanEditor(); this._planEditor?.openMagic(); }, true);
+      btn('home', t('magicCreate'), () => { this.openPlanEditor(); this._planEditor?.openMagic(); }, true);
       btn('plus', t('importButton'), () => pickFiles((files) => this._importModel(files)));
     }
     btn('help', t('uiHelp'), () => { banner.remove(); this._startViewTour(); });
@@ -3252,7 +3252,7 @@ export class Ha3dFloorplan extends HTMLElement {
     head.style.cssText = 'display:flex;align-items:flex-start;gap:10px;';
     const icon = document.createElement('span');
     icon.style.cssText = 'display:flex;color:#38bdf8;margin-top:1px;';
-    icon.append(uiIcon('sparkle', 20));
+    icon.append(uiIcon('home', 20));
     const words = document.createElement('div');
     words.style.cssText = 'flex:1;min-width:0;';
     const title = document.createElement('strong');

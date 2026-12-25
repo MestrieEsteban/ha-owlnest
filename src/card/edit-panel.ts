@@ -148,7 +148,7 @@ export function editorTabs(withPlan: boolean): { id: string; icon: string; label
 /** Largeur du panneau pendant l'édition d'une règle : une phrase a besoin de place. */
 const RULE_PANEL_W = 470;
 /** Le guide de l'IA montre des images : il lui faut un peu plus que la largeur habituelle. */
-const AI_PANEL_W = 420;
+const AI_PANEL_W = 380;
 
 /** La visite de l'éditeur a déjà été proposée sur cet appareil. */
 const EDITOR_TOUR_KEY = 'owlnest_tour_editor_seen';
@@ -594,6 +594,8 @@ export class EditPanel {
   setInitialTab(id?: string) {
     if (!id || id === 'plan') return;
     this._activeInspectorTab = id === 'config' ? 'settings' : id;
+    // Sur un téléphone le panneau est replié : on a demandé cet onglet, il s'ouvre.
+    this._panelOpen = true;
   }
 
   private _tabs() { return editorTabs(!!this.onDrawPlan); }

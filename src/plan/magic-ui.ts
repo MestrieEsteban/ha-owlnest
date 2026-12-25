@@ -47,7 +47,7 @@ import type { PlanDoc } from './types';
 
 const FONT = 'var(--primary-font-family, Inter, system-ui, sans-serif)';
 const C = {
-  sheet: 'linear-gradient(180deg,#101c34,#0b1220)', field: 'rgba(255,255,255,0.05)', line: 'rgba(255,255,255,0.12)',
+  sheet: '#0b1220', field: 'rgba(255,255,255,0.05)', line: 'rgba(255,255,255,0.12)',
   text: '#e2e8f0', muted: '#94a3b8', sky: '#38bdf8', good: '#4ade80', bad: '#fca5a5',
 };
 
@@ -283,7 +283,7 @@ export class Magic {
     this.asking = false;
     this.veil.innerHTML = '';
     this.veil.style.cssText = `position:absolute;inset:0;z-index:40;display:flex;padding:14px;box-sizing:border-box;overflow:auto;background:rgba(3,7,18,0.62);pointer-events:auto;font-family:${FONT};color:${C.text};`;
-    const box = el('div', `position:relative;margin:auto;width:min(600px,100%);box-sizing:border-box;background:${C.sheet};border:1px solid ${C.line};border-radius:22px;padding:24px;box-shadow:0 30px 80px rgba(0,0,0,0.55);animation:owm-in .28s ease both;`);
+    const box = el('div', `position:relative;margin:auto;width:min(600px,100%);box-sizing:border-box;background:${C.sheet};border:1px solid ${C.line};border-radius:14px;padding:20px;box-shadow:0 12px 40px rgba(0,0,0,0.45);animation:owm-in .28s ease both;`);
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', title);
     const close = this.round('close', t('magicCancel'), () => this.finish(false));
@@ -295,7 +295,7 @@ export class Magic {
       b.addEventListener('click', back);
       head.append(b);
     }
-    head.append(el('div', 'font-size:22px;font-weight:800;color:#fff;letter-spacing:-0.01em;', title));
+    head.append(el('div', 'font-size:17px;font-weight:700;color:#fff;', title));
     if (sub) head.append(el('div', `font-size:14px;line-height:1.5;color:${C.muted};margin-top:5px;`, sub));
     box.append(head, close);
     this.veil.append(box);
@@ -313,9 +313,9 @@ export class Magic {
 
   private button(label: string, run: () => void, kind: 'main' | 'soft' = 'soft', ic?: string): HTMLButtonElement {
     const b = el('button', [
-      'display:inline-flex', 'align-items:center', 'justify-content:center', 'gap:8px', 'border-radius:12px', 'cursor:pointer', 'white-space:nowrap',
-      `font-family:${FONT}`, 'font-weight:700', kind === 'main' ? 'padding:13px 20px' : 'padding:9px 14px', `font-size:${kind === 'main' ? 15 : 13}px`,
-      kind === 'main' ? 'background:linear-gradient(180deg,#22b4f5,#0b93d8);border:1px solid #38bdf8;color:#fff;box-shadow:0 8px 22px rgba(14,165,233,0.35)'
+      'display:inline-flex', 'align-items:center', 'justify-content:center', 'gap:8px', 'border-radius:9px', 'cursor:pointer', 'white-space:nowrap',
+      `font-family:${FONT}`, 'font-weight:600', kind === 'main' ? 'padding:10px 16px' : 'padding:9px 14px', `font-size:${kind === 'main' ? 14 : 13}px`,
+      kind === 'main' ? 'background:#0ea5e9;border:1px solid #0ea5e9;color:#fff'
         : `background:${C.field};border:1px solid ${C.line};color:${C.text}`,
     ].join(';'));
     if (ic) b.append(icon(ic, kind === 'main' ? 18 : 16));
@@ -407,7 +407,7 @@ export class Magic {
     const change = this.mode === 'change';
     const box = this.sheet(t(change ? 'magicEditTitle' : 'magicTitle'), t(change ? 'magicEditText' : 'magicIntro'));
     this.asking = true;
-    const status = el('div', 'min-height:20px;margin-top:12px;text-align:center;');
+    const status = el('div', 'min-height:20px;margin-top:12px;');
     const ai = this.reader();
     const how = this.sample ? t('magicSampleOn') : !change && !this.photo ? t('magicWordsLocal') : ai ? t('magicBy').replace('{name}', ai.name) : t(this.byHand ? 'aiByHand' : 'magicNoAi');
     status.append(this.note(problem || how, problem ? C.bad : C.muted));
@@ -430,7 +430,7 @@ export class Magic {
     const words = this.area(this.words, t(change ? 'magicEditPh' : this.photo ? 'magicDetailPh' : 'magicWordsPh'), this.photo ? 2 : 3, (v) => { this.words = v; if (local) this.hear(heard); });
     words.dataset.magicWords = '';
     words.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) this.start(); });
-    const go = this.button(t(change ? 'magicEditGo' : 'magicGo'), () => this.start(), 'main', 'wand');
+    const go = this.button(t(change ? 'magicEditGo' : 'magicGo'), () => this.start(), 'main');
     go.style.cssText += ';width:100%;margin-top:16px;';
     go.dataset.magicGo = '';
     // Le croquis d'exemple est déjà lu : rien à préciser.
@@ -438,14 +438,14 @@ export class Magic {
     if (local) { this.hear(heard); box.append(heard); }
     box.append(go, status);
     if (!change && !this.photo) {
-      const link = el('button', `display:block;margin:10px auto 0;padding:4px 8px;border:none;background:none;color:${C.sky};font:600 13px ${FONT};cursor:pointer;text-decoration:underline;text-underline-offset:3px;`, t('magicSample'));
+      const link = el('button', `display:block;margin:8px 0 0;padding:4px 0;border:none;background:none;color:${C.sky};font:600 13px ${FONT};cursor:pointer;text-decoration:underline;text-underline-offset:3px;`, t('magicSample'));
       link.dataset.magicSample = '';
       link.addEventListener('click', () => void sampleSketch().then((b) => this.take(b, true)).catch(() => this.ask(t('magicBadImage'))));
       box.append(link);
     }
     if (this.opts.assistant?.()) {
-      const row = el('div', `display:flex;justify-content:center;margin-top:14px;padding-top:14px;border-top:1px solid ${C.line};`);
-      const b = this.button(t('magicLink'), () => this.assist(), 'soft', 'chat');
+      const row = el('div', `display:flex;margin-top:14px;padding-top:14px;border-top:1px solid ${C.line};`);
+      const b = this.button(t('magicLink'), () => this.assist());
       b.dataset.magicAssist = '';
       row.append(b);
       box.append(row);
@@ -491,13 +491,13 @@ export class Magic {
   private areasTile(): HTMLElement | null {
     const rooms = this.areas();
     if (rooms.length < 3) return null;
-    const b = el('button', `display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:${this.narrow ? '14px 8px' : '20px 14px'};border-radius:16px;border:1px solid rgba(56,189,248,0.55);background:linear-gradient(160deg,rgba(14,165,233,0.28),rgba(37,99,235,0.18));color:${C.text};font-family:${FONT};cursor:pointer;`);
+    const b = el('button', `display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:${this.narrow ? '14px 8px' : '20px 14px'};border-radius:10px;border:1px solid ${C.line};background:${C.field};color:${C.text};font-family:${FONT};cursor:pointer;`);
     b.dataset.magicAreas = '';
-    const round = el('div', 'display:flex;align-items:center;justify-content:center;width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,0.14);color:#fff;margin-bottom:4px;');
+    const round = el('div', 'display:flex;align-items:center;justify-content:center;color:#94a3b8;');
     round.append(icon('home', 26));
     const some = rooms.slice(0, 3).map((a) => a.name).join(', ');
-    b.append(round, el('div', 'font-size:15px;font-weight:700;color:#fff;', t('magicAreas')),
-      this.note(rooms.length > 3 ? t(rooms.length === 4 ? 'magicAreasOne' : 'magicAreasMore').replace('{rooms}', some).replace('{n}', String(rooms.length - 3)) : some, '#bae6fd'));
+    b.append(round, el('div', 'font-size:14px;font-weight:600;color:#fff;', t('magicAreas')),
+      this.note(rooms.length > 3 ? t(rooms.length === 4 ? 'magicAreasOne' : 'magicAreasMore').replace('{rooms}', some).replace('{n}', String(rooms.length - 3)) : some));
     b.addEventListener('click', () => this.fromHome());
     return b;
   }
@@ -511,7 +511,7 @@ export class Magic {
 
   /** `beside` : à côté de « Partir de mes pièces », avec des mots qui se répondent. */
   private dropZone(beside = false): HTMLElement {
-    const zone = el('div', `position:relative;border:2px dashed ${this.photo ? 'transparent' : 'rgba(56,189,248,0.45)'};border-radius:16px;background:${C.field};overflow:hidden;transition:border-color .15s,background .15s;`);
+    const zone = el('div', `position:relative;border:1px dashed ${this.photo ? 'transparent' : 'rgba(255,255,255,0.25)'};border-radius:10px;background:${C.field};overflow:hidden;transition:border-color .15s,background .15s;`);
     const input = el('input');
     input.type = 'file';
     input.accept = 'image/*';
@@ -519,7 +519,7 @@ export class Magic {
     input.style.display = 'none';
     input.addEventListener('change', () => { if (input.files?.[0]) void this.take(input.files[0]); });
     zone.addEventListener('dragover', () => { zone.style.borderColor = C.sky; });
-    zone.addEventListener('dragleave', () => { zone.style.borderColor = this.photo ? 'transparent' : 'rgba(56,189,248,0.45)'; });
+    zone.addEventListener('dragleave', () => { zone.style.borderColor = this.photo ? 'transparent' : 'rgba(255,255,255,0.25)'; });
     zone.append(input);
     if (this.photo) {
       const img = el('img', 'display:block;width:100%;max-height:230px;object-fit:contain;background:#fff;');
@@ -531,9 +531,9 @@ export class Magic {
       return zone;
     }
     const pick = el('button', `display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:100%;height:100%;padding:${beside && this.narrow ? '14px 8px' : beside ? '20px 14px' : '26px 16px'};border:none;background:none;color:${C.text};font-family:${FONT};cursor:pointer;`);
-    const round = el('div', 'display:flex;align-items:center;justify-content:center;width:54px;height:54px;border-radius:50%;background:rgba(56,189,248,0.14);color:#7dd3fc;margin-bottom:4px;');
+    const round = el('div', 'display:flex;align-items:center;justify-content:center;color:#94a3b8;');
     round.append(icon('camera', 26));
-    pick.append(round, el('div', 'font-size:15px;font-weight:700;color:#fff;', t(beside ? 'magicDropShort' : 'magicDrop')), this.note(t(beside ? 'magicDropShortSub' : 'magicDropSub')));
+    pick.append(round, el('div', 'font-size:14px;font-weight:600;color:#fff;', t(beside ? 'magicDropShort' : 'magicDrop')), this.note(t(beside ? 'magicDropShortSub' : 'magicDropSub')));
     pick.addEventListener('click', () => input.click());
     zone.append(pick);
     return zone;
@@ -645,8 +645,7 @@ export class Magic {
       const img = el('img', 'display:block;width:100%;max-height:300px;object-fit:contain;');
       img.src = this.photo.src;
       img.alt = '';
-      const beam = el('div', 'position:absolute;left:0;right:0;height:90px;margin-top:-90px;background:linear-gradient(180deg,rgba(14,165,233,0),rgba(14,165,233,0.35));border-bottom:2px solid #0ea5e9;animation:owm-scan 2.4s ease-in-out infinite alternate;');
-      frame.append(img, beam);
+      frame.append(img);
       box.append(frame);
     }
     const line = el('div', 'display:flex;align-items:center;justify-content:center;gap:10px;padding:18px 0 4px;font-size:15px;font-weight:600;color:#fff;');
@@ -655,7 +654,7 @@ export class Magic {
     const text = el('span');
     line.append(dots, text);
     box.append(line);
-    const steps: StringKey[] = change ? ['magicWorkChange'] : this.photo ? ['magicWorkLook', 'magicWorkMeasure', 'magicWorkWalls', 'magicWorkRooms'] : ['magicWorkThink'];
+    const steps: StringKey[] = change ? ['magicWorkChange'] : this.photo ? ['magicWorkLook'] : ['magicWorkThink'];
     let k = 0;
     const next = () => { text.textContent = t(steps[Math.min(k, steps.length - 1)]); k++; };
     next();
@@ -675,9 +674,9 @@ export class Magic {
     const box = this.sheet(t('magicRelayTitle'), t('magicRelayText'), () => (this.plan ? this.result() : this.ask()));
     const step = (n: number, text: string, ...content: HTMLElement[]) => {
       const row = el('div', 'display:flex;gap:12px;margin-bottom:16px;');
-      row.append(el('div', 'flex-shrink:0;width:26px;height:26px;border-radius:50%;background:rgba(56,189,248,0.16);color:#7dd3fc;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;', String(n)));
+      row.append(el('div', 'flex-shrink:0;width:16px;margin-top:3px;font-size:14px;color:#94a3b8;', `${n}.`));
       const body = el('div', 'flex:1;min-width:0;');
-      body.append(el('div', 'font-size:14.5px;font-weight:700;color:#fff;margin:3px 0 9px;', text));
+      body.append(el('div', 'font-size:14px;font-weight:600;color:#fff;margin:3px 0 9px;', text));
       const line = el('div', 'display:flex;flex-wrap:wrap;gap:8px;');
       line.append(...content);
       body.append(line);
@@ -715,7 +714,7 @@ export class Magic {
     const go = this.button(t(this.mode === 'change' || this.plan ? 'magicEditGo' : 'magicGo'), () => {
       bad.textContent = '';
       if (paste.value.trim()) { this.turn++; use(paste.value); } else paste.focus();
-    }, 'main', 'wand');
+    }, 'main');
     go.dataset.magicUse = '';
     go.style.cssText += ';width:100%;';
     step(3, t('magicRelay3'), paste, bad, go);
@@ -723,7 +722,7 @@ export class Magic {
     const auto = el('div', `display:flex;flex-wrap:wrap;align-items:center;gap:12px;border-top:1px solid ${C.line};padding-top:16px;`);
     const text = el('div', 'flex:1;min-width:200px;');
     text.append(el('div', 'font-size:13.5px;font-weight:700;color:#fff;margin-bottom:2px;', t('magicAuto')), this.note(t('magicAutoText')));
-    auto.append(text, this.button(t('magicConnect'), () => this.connect(words), 'soft', 'bolt'));
+    auto.append(text, this.button(t('magicConnect'), () => this.connect(words)));
     box.append(auto);
   }
 

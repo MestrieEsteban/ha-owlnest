@@ -49,59 +49,48 @@ export function command(tool: Tool, url: string, token = ''): string {
     : `claude mcp add --transport http homeassistant ${url} --header "Authorization: Bearer ${token || t('aiTokenHole')}"`;
 }
 
-const WAYS: { id: Way; icon: string; name: StringKey; sub: StringKey }[] = [
-  { id: 'copy', icon: 'copy', name: 'aiCopy', sub: 'aiCopySub' },
-  { id: 'live', icon: 'chat', name: 'aiLive', sub: 'aiLiveSub' },
-  { id: 'code', icon: 'terminal', name: 'aiCode', sub: 'aiCodeSub' },
-  { id: 'key', icon: 'key', name: 'aiKey', sub: 'aiKeySub' },
+const WAYS: { id: Way; name: StringKey; sub: StringKey }[] = [
+  { id: 'copy', name: 'aiCopy', sub: 'aiCopySub' },
+  { id: 'live', name: 'aiLive', sub: 'aiLiveSub' },
+  { id: 'code', name: 'aiCode', sub: 'aiCodeSub' },
+  { id: 'key', name: 'aiKey', sub: 'aiKeySub' },
 ];
 
 const INTRO: Record<Way, StringKey> = { copy: 'aiCopyIntro', live: 'aiLiveIntro', code: 'aiCodeIntro', key: 'aiKeyIntro' };
 
 const CSS = `
-.owg { container-type: inline-size; color: #e2e8f0; font-size: 13px; line-height: 1.5; }
+.owg { color: #e2e8f0; font-size: 13px; line-height: 1.5; }
 .owg * { box-sizing: border-box; }
-.owg-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .owg button, .owg a, .owg input { font-family: inherit; }
 .owg button:focus-visible, .owg a:focus-visible, .owg input:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
-.owg-way { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 11px; text-align: left; border-radius: 13px; cursor: pointer;
-  border: 1.5px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04); color: #e2e8f0; }
-.owg-way:hover { background: rgba(255,255,255,.08); }
-.owg-way[aria-selected=true] { border-color: #38bdf8; background: rgba(56,189,248,.14); }
-.owg-way svg { color: #7dd3fc; }
-.owg-way b { font-size: 13.5px; line-height: 1.3; color: #fff; }
-.owg-way span { font-size: 11.5px; line-height: 1.35; color: #94a3b8; }
-.owg-way i { position: absolute; top: 9px; right: 9px; padding: 1px 7px; border-radius: 99px; font: 700 10px/1.6 inherit; font-style: normal; font-size: 10px; font-weight: 700;
-  background: rgba(74,222,128,.16); color: #4ade80; }
-.owg-intro { margin: 14px 0; color: #cbd5e1; }
-.owg-step { margin-bottom: 12px; border: 1px solid rgba(255,255,255,.1); border-radius: 14px; overflow: hidden; background: rgba(255,255,255,.03); }
-.owg-img { background: #0a1222; border-bottom: 1px solid rgba(255,255,255,.08); padding: 6px; }
-.owg-txt { padding: 12px; }
-.owg-txt h4 { display: flex; align-items: center; gap: 9px; margin: 0 0 5px; font-size: 14.5px; color: #fff; }
-.owg-n { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12.5px; font-weight: 800; background: rgba(56,189,248,.18); color: #7dd3fc; }
-.owg-ok .owg-n { background: rgba(74,222,128,.18); color: #4ade80; }
-.owg-txt p { margin: 0; color: #a9b6c9; }
+.owg-sec { margin-bottom: 8px; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; background: rgba(255,255,255,.02); }
+.owg-way { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 12px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.owg-way span { flex: 1; min-width: 0; }
+.owg-way b { display: block; font-size: 13.5px; font-weight: 600; }
+.owg-way small { display: block; font-size: 12px; color: #94a3b8; }
+.owg-way svg { color: #94a3b8; transition: transform .15s; }
+.owg-way[aria-expanded=true] svg { transform: rotate(90deg); }
+.owg-in-sec { padding: 0 12px 12px; }
+.owg p { margin: 0; color: #a9b6c9; }
+.owg-step { margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.08); }
+.owg-step h4 { display: flex; gap: 8px; margin: 0 0 4px; font-size: 13.5px; font-weight: 600; }
+.owg-step h4 em { margin-left: auto; font-style: normal; font-size: 12px; font-weight: 400; color: #4ade80; }
+.owg-img { max-width: 340px; margin-top: 10px; border-radius: 8px; background: #0a1120; }
 .owg-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.owg-b { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; padding: 8px 13px; border-radius: 11px; cursor: pointer; text-decoration: none;
-  border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: #fff; font-size: 13px; font-weight: 700; }
-.owg-b:hover { background: rgba(255,255,255,.12); }
+.owg-b { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 7px 12px; border-radius: 9px; cursor: pointer; text-decoration: none;
+  border: 1px solid rgba(255,255,255,.14); background: none; color: #e2e8f0; font-size: 13px; font-weight: 600; }
+.owg-b:hover { background: rgba(255,255,255,.06); }
 .owg-b:disabled { opacity: .45; cursor: default; }
-.owg-main { background: #0ea5e9; border-color: #38bdf8; }
+.owg-main { background: #0ea5e9; border-color: #0ea5e9; color: #fff; }
 .owg-main:hover { background: #0284c7; }
-.owg-wide { flex: 1 1 100%; min-height: 44px; font-size: 14.5px; }
-.owg-code, .owg-in { flex: 1 1 100%; min-width: 0; padding: 9px 11px; border-radius: 10px; background: #05080f; border: 1px solid rgba(255,255,255,.14); color: #e2e8f0;
+.owg-code, .owg-in { flex: 1 1 100%; min-width: 0; padding: 8px 10px; border-radius: 8px; background: #070c17; border: 1px solid rgba(255,255,255,.1); color: #e2e8f0;
   font: 12px/1.5 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
 .owg-in { font-size: 16px; }
-.owg-two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 14px; }
-.owg-two button { padding: 8px; border-radius: 10px; border: 1px solid rgba(255,255,255,.14); background: none; color: #cbd5e1; font-size: 13px; font-weight: 700; cursor: pointer; }
-.owg-two button[aria-pressed=true] { border-color: #38bdf8; background: rgba(56,189,248,.14); color: #fff; }
-.owg-two small { display: block; font-weight: 500; font-size: 11px; color: #94a3b8; }
-.owg-wait { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px; background: rgba(56,189,248,.1); border: 1px solid rgba(56,189,248,.35); color: #e0f2fe; }
-.owg-wait::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #38bdf8; animation: owg-dot 1.4s infinite; }
-@keyframes owg-dot { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
-.owg-note { margin: 12px 0 0; font-size: 12px; color: #94a3b8; }
-@container (min-width: 480px) { .owg-ways { grid-template-columns: repeat(4, 1fr); } .owg-step { display: flex; } .owg-img { flex: 0 0 44%; border-bottom: 0; border-right: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; } .owg-txt { flex: 1; min-width: 0; } }
-@media (prefers-reduced-motion: reduce) { .owg-wait::before { animation: none; } }
+.owg-two { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.owg-two button { flex: 1 1 40%; padding: 7px 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,.1); background: none; color: #cbd5e1; font-size: 13px; text-align: left; cursor: pointer; }
+.owg-two button[aria-pressed=true] { border-color: #0ea5e9; color: #fff; }
+.owg-two small { display: block; font-size: 11.5px; color: #94a3b8; }
+.owg .owg-note { margin-top: 12px; font-size: 12px; }
 `;
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] => {
@@ -114,7 +103,8 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''
 export class AiGuide {
   readonly el = make('div', 'owg');
   private body = make('div');
-  private ways = make('div', 'owg-ways');
+  /** Le contenu du chemin ouvert. */
+  private open = make('div');
   private address: string | null = null;
   private door: Door = 'none';
   private ready = '';
@@ -127,11 +117,10 @@ export class AiGuide {
   /** Gardée d'un tour à l'autre : elle retient ce qu'elle a déjà lu. */
   private bond: AssistantLink | null = null;
 
-  constructor(private api: GuideApi, private way: Way = 'copy') {
+  constructor(private api: GuideApi, private way: Way | null = 'copy') {
     const css = make('style');
     css.textContent = CSS;
-    this.ways.setAttribute('role', 'tablist');
-    this.el.append(css, this.ways, this.body);
+    this.el.append(css, this.body);
     // Un mot de passe ou une commande qu'on tape n'est pas un raccourci de Home Assistant.
     this.el.addEventListener('keydown', (e) => e.stopPropagation());
     this.paint();
@@ -144,10 +133,11 @@ export class AiGuide {
     this.token = '';
   }
 
-  /** Montre un chemin. */
-  show(way: Way) {
+  /** Ouvre un chemin, et referme les autres. */
+  show(way: Way | null) {
     this.way = way;
     this.paint();
+    if (way) this.body.querySelector(`[data-way="${way}"]`)?.scrollIntoView({ block: 'start' });
   }
 
   /** Une étape vient-elle d'être faite ailleurs ? On ne redessine que si oui. */
@@ -166,21 +156,23 @@ export class AiGuide {
   }
 
   private paint() {
-    const open = this.door === 'open';
-    const done: Record<Way, boolean> = { copy: false, live: open && !!this.address, code: false, key: !!this.ready };
-    this.ways.replaceChildren(...WAYS.map((w) => {
-      const b = make('button', 'owg-way');
+    this.body.replaceChildren();
+    for (const w of WAYS) {
+      const on = w.id === this.way, sec = make('div', 'owg-sec'), b = make('button', 'owg-way'), name = make('span');
       b.type = 'button';
       b.dataset.way = w.id;
-      b.setAttribute('role', 'tab');
-      b.setAttribute('aria-selected', String(w.id === this.way));
-      b.append(icon(w.icon, 19), make('b', '', t(w.name)), make('span', '', t(w.sub)));
-      if (w.id === 'copy' || done[w.id]) b.append(make('i', '', t(w.id === 'copy' ? 'aiEasiest' : 'aiReady')));
-      b.addEventListener('click', () => this.show(w.id));
-      return b;
-    }));
-    this.body.replaceChildren(make('p', 'owg-intro', t(INTRO[this.way])));
-    this[this.way]();
+      b.setAttribute('aria-expanded', String(on));
+      name.append(make('b', '', t(w.name)), make('small', '', t(w.sub)));
+      b.append(name, icon('chevron', 15));
+      b.addEventListener('click', () => this.show(on ? null : w.id));
+      sec.append(b);
+      this.body.append(sec);
+      if (!on) continue;
+      this.open = make('div', 'owg-in-sec');
+      this.open.append(make('p', '', t(INTRO[w.id])));
+      sec.append(this.open);
+      this[w.id]();
+    }
   }
 
   // ── Les quatre chemins ───────────────────────────────────────────────────
@@ -212,7 +204,7 @@ export class AiGuide {
       b.addEventListener('click', () => { this.tool = id; this.paint(); });
       two.append(b);
     }
-    this.body.append(two);
+    this.open.append(two);
     this.let_in(1);
     const url = `${this.bond?.local ?? location.origin}/api/mcp`;
     const line = make('div', 'owg-code');
@@ -251,38 +243,35 @@ export class AiGuide {
       b.addEventListener('click', () => { this.provider = i; this.paint(); });
       two.append(b);
     });
-    this.body.append(two);
+    this.open.append(two);
     this.step(1, 'key', p.key ? 'magicConnect2' : 'aiKey1Local', t(p.key ? 'aiKey1Text' : 'magicConnect2Local'), p.key ? [this.link(t('magicConnect2Btn'), p.key)] : []);
     this.step(2, 'add', p.key ? 'magicConnect3' : 'aiKey2Local', this.ready ? t('magicConnectOk').replace('{name}', this.ready) : t('aiKey2Text'),
       [this.link(t('magicConnect3Btn'), `https://my.home-assistant.io/redirect/config_flow_start/?domain=${p.domain}`)], !!this.ready);
     this.step(3, 'done', 'aiKey3', t('aiKey3Text'));
-    this.body.append(make('p', 'owg-note', t('aiKeyNote')));
+    this.open.append(make('p', 'owg-note', t('aiKeyNote')));
   }
 
   // ── Les morceaux communs ─────────────────────────────────────────────────
 
   private step(n: number, image: Shot, title: StringKey, text: string, content: HTMLElement[] = [], done = false) {
-    const box = make('div', `owg-step${done ? ' owg-ok' : ''}`);
-    const img = make('div', 'owg-img');
+    const box = make('div', 'owg-step');
+    const img = make('div', 'owg-img'), head = make('h4', '', `${n}. ${t(title)}`);
     img.innerHTML = shot(image);
-    const words = make('div', 'owg-txt'), head = make('h4'), mark = make('span', 'owg-n');
-    if (done) mark.append(icon('check', 14)); else mark.textContent = String(n);
-    head.append(mark, document.createTextNode(t(title)));
-    words.append(head, make('p', '', text));
+    if (done) head.append(make('em', '', t('aiDone')));
+    box.append(head, make('p', '', text), img);
     if (content.length) {
       const row = make('div', 'owg-row');
       row.append(...content);
-      words.append(row);
+      box.append(row);
     }
-    box.append(img, words);
-    this.body.append(box);
+    this.open.append(box);
   }
 
   /** Le serveur MCP de Home Assistant, avec Owlnest dedans. */
   private let_in(n: number) {
     if (this.door === 'open') { this.step(n, 'door', 'aiDoor', t('magicLink2Ok'), [], true); return; }
     if (this.door === 'closed') {
-      const add = this.button(t('magicLink2Share'), 'plus', () => {
+      const add = this.button(t('magicLink2Share'), null, () => {
         add.disabled = true;
         void Promise.resolve(this.bond?.share()).catch(() => false).then(() => this.look()).then(() => { add.disabled = false; });
       }, true);
@@ -299,29 +288,28 @@ export class AiGuide {
     const say = t('magicLink4Say');
     this.step(n, 'talk', 'magicLink4', text, [make('div', 'owg-code', getLang() === 'fr' ? `« ${say} »` : `“${say}”`), this.copier(() => say)]);
     // Écouter n'a de sens qu'une fois la porte ouverte.
-    if (this.door === 'open') this.body.append(make('div', 'owg-wait', t('magicLinkWait')));
+    if (this.door === 'open') this.open.append(make('p', 'owg-note', t('magicLinkWait')));
   }
 
   /** Les boutons qui se servent vraiment de l'IA. */
   private starts(byHand: boolean) {
     const row = make('div', 'owg-row');
-    row.style.margin = '0 0 16px';
     const home = this.api.hasHome();
     const go = (change: boolean, main: boolean) => {
-      const b = this.button(t(change ? 'aiGoChange' : home ? 'aiGoAgain' : 'aiGo'), change ? 'wand' : 'camera', () => this.api.draw(change, byHand), main);
-      b.classList.add('owg-wide');
+      const b = this.button(t(change ? 'aiGoChange' : home ? 'aiGoAgain' : 'aiGo'), null, () => this.api.draw(change, byHand), main);
       b.dataset.aiGo = change ? 'change' : 'create';
       row.append(b);
     };
     if (home) go(true, true);
     go(false, !home);
-    this.body.append(row);
+    this.open.append(row);
   }
 
-  private button(label: string, name: string, run: () => void, main = false) {
+  private button(label: string, name: string | null, run: () => void, main = false) {
     const b = make('button', `owg-b${main ? ' owg-main' : ''}`);
     b.type = 'button';
-    b.append(icon(name, 16), document.createTextNode(label));
+    if (name) b.append(icon(name, 15));
+    b.append(document.createTextNode(label));
     b.addEventListener('click', run);
     return b;
   }

@@ -1603,7 +1603,7 @@ export class PlanEditor {
       this.sel = h;
       items.push(['pencil', t('planRename'), () => this.rename(h.id)]);
       const full = this.movable(h.id).length > 0;
-      items.push([full ? 'shuffle' : 'wand', t(full ? 'planFurnishAgain' : 'planFurnishRoom'), () => this.furnish(h.id)]);
+      items.push([full ? 'shuffle' : 'sofa', t(full ? 'planFurnishAgain' : 'planFurnishRoom'), () => this.furnish(h.id)]);
       items.push(['trash', t('planDeleteRoom'), () => this.remove(h), true]);
     } else if (h?.type === 'wall') {
       this.sel = h;
@@ -2298,7 +2298,7 @@ export class PlanEditor {
       cats.append(b);
     }
     if (this.plan.rooms.length) {
-      const magic = this.pill(t('planFurnishAll'), () => this.furnishAll(), true, 'wand');
+      const magic = this.pill(t('planFurnishAll'), () => this.furnishAll(), true, 'sofa');
       magic.style.cssText += ';width:100%;justify-content:center;margin-bottom:8px;';
       magic.dataset.furnishAll = '';
       head.append(magic);
@@ -2681,14 +2681,10 @@ export class PlanEditor {
 
   /** Le chemin le plus court, en grand au-dessus des autres. */
   private magicTile(): HTMLButtonElement {
-    const b = el('button', `display:flex;align-items:center;gap:16px;width:100%;box-sizing:border-box;padding:16px 18px;margin-bottom:14px;border-radius:18px;border:none;cursor:pointer;text-align:left;color:#fff;font-family:${FONT};background:linear-gradient(120deg,#0ea5e9,#2563eb);box-shadow:0 12px 30px rgba(14,165,233,0.35);transition:transform .12s;`);
-    b.addEventListener('mouseenter', () => { b.style.transform = 'translateY(-2px)'; });
-    b.addEventListener('mouseleave', () => { b.style.transform = ''; });
-    const round = el('div', 'flex-shrink:0;display:flex;align-items:center;justify-content:center;width:58px;height:58px;border-radius:16px;background:rgba(255,255,255,0.18);');
-    round.append(icon('wand', 30));
+    const b = el('button', `display:flex;align-items:center;gap:16px;width:100%;box-sizing:border-box;padding:13px 14px;margin-bottom:12px;border-radius:12px;border:none;cursor:pointer;text-align:left;color:#fff;font-family:${FONT};background:#0ea5e9;`);
     const text = el('div', 'flex:1;min-width:0;');
-    text.append(el('div', 'font-size:18px;font-weight:800;', t('magicTile')), el('div', 'font-size:13.5px;opacity:0.92;margin-top:2px;', t('magicTileSub')));
-    b.append(round, text, icon('chevron', 22));
+    text.append(el('div', 'font-size:15.5px;font-weight:700;', t('magicTile')), el('div', 'font-size:13.5px;opacity:0.92;margin-top:2px;', t('magicTileSub')));
+    b.append(icon('home', 24), text, icon('chevron', 18));
     b.dataset.magicOpen = '';
     b.addEventListener('click', () => this.openMagic());
     return b;
@@ -2819,7 +2815,7 @@ export class PlanEditor {
     this.bubble.append(chips);
 
     const full = this.movable(id).length > 0;
-    const magic = this.pill(t(full ? 'planFurnishAgain' : 'planFurnishRoom'), () => this.furnish(id), !full, full ? 'shuffle' : 'wand');
+    const magic = this.pill(t(full ? 'planFurnishAgain' : 'planFurnishRoom'), () => this.furnish(id), !full, full ? 'shuffle' : 'sofa');
     magic.style.cssText += ';flex:1;justify-content:center;';
     magic.dataset.furnish = '';
     const row = el('div', 'display:flex;gap:6px;margin-bottom:14px;');
@@ -2989,19 +2985,19 @@ export class PlanEditor {
       // Replié : un simple bouton, pour laisser tout le plan visible.
       this.bubble.style.width = 'auto';
       this.bubble.style.padding = '4px';
-      const b = this.pill(t('planSettings'), () => { this.showSettings = true; this.renderBubble(); }, false, 'sparkle');
+      const b = this.pill(t('planSettings'), () => { this.showSettings = true; this.renderBubble(); }, false, 'home');
       b.style.border = 'none';
       this.bubble.append(b);
       return;
     }
-    this.heading(t('planSettings'), 'sparkle');
+    this.heading(t('planSettings'), 'home');
     const close = this.iconButton('close', '', () => { this.showSettings = false; this.renderBubble(); });
     close.style.cssText += ';position:absolute;top:10px;right:10px;width:28px;height:28px;';
     this.bubble.append(close);
     if (this.opts.house) {
       const col = el('div', 'display:flex;flex-direction:column;gap:6px;margin-bottom:14px;');
       const wide = (b: HTMLButtonElement) => { b.style.justifyContent = 'center'; col.append(b); return b; };
-      if (this.plan.walls.length) wide(this.pill(t('magicEdit'), () => this.openMagic('change'), true, 'wand')).dataset.magicEdit = '';
+      if (this.plan.walls.length) wide(this.pill(t('magicEdit'), () => this.openMagic('change'), true, 'pencil')).dataset.magicEdit = '';
       wide(this.pill(t(this.plan.walls.length ? 'magicAgain' : 'magicCreate'), () => this.openMagic(), !this.plan.walls.length, 'home')).dataset.magicOpen = '';
       // Tout ce qui touche à l'IA vit dans son onglet.
       if (this.opts.onNavTab) wide(this.pill(t('magicGuide'), () => this.opts.onNavTab?.('ai'), false, 'ai')).dataset.magicGuide = '';
@@ -3059,7 +3055,7 @@ export class PlanEditor {
       : 'display:flex;gap:10px;align-items:flex-start;');
     const ic = el('div', `flex-shrink:0;color:${light ? '#0284c7' : '#7dd3fc'};padding-top:2px;`);
     ic.append(icon('cube', 22));
-    const text = el('div', `font-size:12px;line-height:1.5;color:${light ? '#4b5563' : C.muted};`);
+    const text = el('div', `flex:1;min-width:0;font-size:12px;line-height:1.5;color:${light ? '#4b5563' : C.muted};`);
     text.append(el('div', `font-weight:700;font-size:13px;color:${light ? '#111827' : '#fff'};margin-bottom:2px;`, t('planSh3dTitle')));
     text.append(document.createTextNode(t('planSh3dText') + ' '));
     const a = el('a', `color:${light ? '#0284c7' : '#7dd3fc'};font-weight:600;text-decoration:none;white-space:nowrap;`, t('planSh3dLink'));

@@ -219,7 +219,7 @@ Essayez d'allumer une lumière reliée. Vous pouvez aussi glisser pour tourner a
 
 1. Sur la carte, cliquez sur **Créer ma maison**.
 2. Partez de vos pièces Home Assistant, décrivez votre logement en une phrase, ou montrez une photo de son plan. Il se construit en 3D, meublé, avec vos lampes et vos appareils en place. [Ce que demande chaque façon →](docs/guide-fr.md#créer-sa-maison)
-3. Vérifiez une mesure, demandez un changement si besoin, puis choisissez **Je la garde**.
+3. Vérifiez une mesure, demandez un changement si besoin, puis choisissez **Garder**.
 
 Vous pouvez aussi la dessiner avant d'installer quoi que ce soit : la [démo en ligne](https://mestrieesteban.github.io/ha-owlnest/?lang=fr) vous donne un lien à coller dans votre carte.
 
