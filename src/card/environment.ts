@@ -220,7 +220,7 @@ export class EnvironmentController {
       this._cycle = null;
       this._night = false;
       this._clarity = 1;
-      this.outdoor.dark.value = 0;
+      this.outdoor.dark.value = this.outdoor.gold.value = 0;
       this.restSky();
       this._applyAtmosphere(this._weatherType);
       this.requestRender();
@@ -266,7 +266,8 @@ export class EnvironmentController {
     this._night = elevation < -2;
     this._clarity = clarity(elevation);
     this.outdoor.shine.value = THREE.MathUtils.lerp(0.6, 2.3, this._clarity);
-    this.outdoor.dark.value = 1 - ease(-9, 0, elevation);
+    this.outdoor.dark.value = 1 - ease(-7, 5, elevation);
+    this.outdoor.gold.value = (1 - ease(6, 26, elevation)) * ease(-3, 3, elevation);
     // La force vient de l'heure, les réglages la multiplient.
     this.hemiLight.intensity = day.sky * userAmbientIntensity;
     this.hemiLight.color.copy(day.tint);

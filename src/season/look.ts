@@ -66,6 +66,9 @@ if (owlPool > 0.0) {
 /** Des brins d'herbe se tiennent debout, la neige a du grain : un soleil rasant les éclaire quand même. */
 const FRAGMENT_LEAN = /* glsl */ `
 normal = normalize(normal + (viewMatrix * vec4(owlLean * (1.0 - 0.45 * owlSnow), 0.0)).xyz);`;
+/** Un soleil bas traverse les brins : l'herbe vire à l'or vert. Sa seule couleur, sous une lumière orange, donnait du marron. */
+const FRAGMENT_GOLD = /* glsl */ `
+diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 1.35, 1.25), owlGold);`;
 
 /** Les réglages partagés par tout ce qui est dehors. */
 export class OutdoorLook {
@@ -75,6 +78,8 @@ export class OutdoorLook {
   readonly sky = { value: new THREE.Color(0x9fb2c4) };
   /** L'éclat de la neige : fort sous un ciel de jour, discret la nuit. */
   readonly shine = { value: 1.8 };
+  /** L'heure dorée : 1 quand le soleil rase le sol, 0 en pleine journée et la nuit. */
+  readonly gold = { value: 0 };
   /** La nuit : 0 de jour, 1 quand le soleil est loin sous l'horizon. */
   readonly dark = { value: 0 };
   /** 100 pour un modèle en centimètres. */
@@ -100,8 +105,10 @@ export class OutdoorLook {
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${FRAGMENT_GLOW}`);
       if (!lawn) return;
       shader.uniforms.owlLean = this.lean;
+      shader.uniforms.owlGold = this.gold;
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform vec3 owlLean;')
+        .replace('#include <common>', '#include <common>\nuniform vec3 owlLean;\nuniform float owlGold;')
+        .replace('#include <color_fragment>', `#include <color_fragment>${FRAGMENT_GOLD}`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${FRAGMENT_LEAN}`);
     };
     return material;

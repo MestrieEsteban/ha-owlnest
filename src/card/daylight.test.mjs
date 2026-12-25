@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clarity, daylightAt, ease } from './daylight.mjs';
+import { clarity, daylightAt, ease, moonlight } from './daylight.mjs';
 
 const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 /** Ce que reçoit un sol à plat, et un mur face au soleil. */
@@ -13,7 +13,8 @@ for (const [name, real] of [['flatteur', false], ['réaliste', true]]) {
     for (let h = -20; h <= 80; h += 0.25) {
       const now = floor(h, real);
       assert.ok(Math.abs(now - before) < 0.03, `${h}° : ${before.toFixed(3)} puis ${now.toFixed(3)}`);
-      if (h > 0) assert.ok(now >= before - 1e-6, `${h}° : plus sombre qu’avant`);
+      // Aucun creux non plus au crépuscule : il était plus sombre que la nuit.
+      assert.ok(now >= before - 1e-6, `${h}° : plus sombre qu’avant`);
       before = now;
     }
     assert.ok(floor(60, real) > floor(20, real) && floor(20, real) > floor(5, real));
@@ -33,6 +34,12 @@ for (const [name, real] of [['flatteur', false], ['réaliste', true]]) {
     assert.equal(daylightAt(0, real).sun, 0, 'à l’horizon, il n’éclaire plus');
   });
 }
+
+test('la lune prend le relais une fois la nuit tombée, selon sa phase et sa hauteur', () => {
+  assert.equal(moonlight(30, 40, 1), 0, 'de jour, elle n’éclaire pas');
+  assert.equal(moonlight(-20, -5, 1), 0, 'couchée non plus');
+  assert.ok(moonlight(-20, 40, 1) > 2 * moonlight(-20, 40, 0.5) && moonlight(-20, 40, 0.5) > 0);
+});
 
 test('la clarté du dehors, de la nuit au plein jour', () => {
   assert.equal(clarity(-10), 0);
