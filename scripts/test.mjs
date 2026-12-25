@@ -52,6 +52,7 @@ const ENTRIES = [
   'src/replay/past.ts',
   'src/replay/ahead.ts',
   'src/replay/tomorrow.ts',
+  'src/replay/replay.ts',
   'src/walk/ground.ts',
   'src/walk/way-in.ts',
   'src/walk/walker.ts',

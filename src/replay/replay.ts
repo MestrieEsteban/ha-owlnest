@@ -78,10 +78,10 @@ export function dayWindow(back: number, now: number): { from: number; to: number
 /** La dernière fois qu'il était cette heure-là, dans la fenêtre montrée ; `next` : la prochaine fois. */
 export function momentIn(w: { from: number; to: number }, hour: number, next = false): number {
   if (next) {
-    const d = new Date(w.from), today = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hour).getTime();
-    const at = today >= w.from ? today : new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, hour).getTime();
-    // « Ce soir », dit à 20 h : la soirée a commencé.
-    return at - w.from > 18 * 3_600_000 && w.to - w.from <= DAY && d.getHours() > 4 ? w.from : at;
+    const d = new Date(w.from), on = (plus: number, h = hour) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + plus, h).getTime();
+    const at = on(0) >= w.from ? on(0) : on(1);
+    // « Ce soir », dit à 20 h : la soirée a commencé ; « cette nuit », dit à une heure du matin, aussi. Demain part de minuit : l'heure dite y est toujours.
+    return w.from !== on(0, 0) && at - w.from > 18 * 3_600_000 && (d.getHours() > 4 || hour > 21) ? w.from : at;
   }
   const d = new Date(w.to - 1), at = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hour).getTime();
   const last = at <= w.to ? at : new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1, hour).getTime();
