@@ -59,6 +59,16 @@ Ce qui compte est la machine qui appelle Home Assistant, pas l'IA. Vérifié dan
 - Un outil local (Codex, Claude Code) appelle depuis l'ordinateur : l'adresse locale suffit. Claude Code refuse la connexion par compte en http hors `localhost`, il lui faut un jeton.
 - Le copier-coller et une IA reliée à Home Assistant n'ouvrent rien. C'est ce que le guide montre en premier.
 
+## L'onglet IA
+
+Le guide était caché au fond d'une feuille, et tout en texte : le premier utilisateur ne l'a pas trouvé, puis pas compris. Il a maintenant son onglet, avec un seul chemin à l'écran à la fois et une image par étape.
+
+- `src/ai/guide.ts` sert à la fois dans l'onglet et dans la feuille « Crée ta maison » (qui reste nécessaire : sans maison, l'éditeur ne s'ouvre pas).
+- `src/ai/shots.ts` dessine les images en SVG : elles suivent la langue, et ne se périment pas comme des captures des sites de Claude ou de ChatGPT.
+- `AssistantDoor` retient ce qu'elle a lu : garder la même d'un tour à l'autre, sinon on rouvre le formulaire de Home Assistant toutes les 2,5 secondes.
+- Le jeton collé pour Claude Code n'est ni gardé ni affiché ; il n'est que dans la ligne copiée.
+- Devant l'onglet, une maison proposée s'ouvre toute seule. Ailleurs dans l'éditeur, elle attend qu'on en sorte.
+
 ## Jamais essayé
 
 - Codex et Claude Code sur l'adresse locale : seul un appel direct avec un jeton a été fait.

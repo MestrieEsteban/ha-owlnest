@@ -28,7 +28,7 @@ Click **Create my home** on the card, or **My home in a minute** in the plan edi
 - **Start from my rooms**: Owlnest uses the areas of your Home Assistant, their floors and their lights. It does not know their sizes: give the surface of your home, or one measurement, and everything follows.
 - **Describe it**: "A 70 m² flat with an open kitchen, two bedrooms, a bathroom and a balcony". Owlnest understands and draws by itself, without any AI and without sending anything. **Another idea** shows another layout.
 - **Start from a photo**: a floor plan, a scan, a screenshot or a sketch by hand. It takes an AI to read it: the one connected to your Home Assistant (Google Gemini, Claude, ChatGPT, Ollama), or the one you already use, by copy and paste. In that case a free account is enough.
-- **With my Claude or ChatGPT subscription**: talk to it, and the home appears on the card as you go. See below.
+- **All the ways to use an AI**: by simple copy, or by talking to yours while the home appears on the card. See below.
 - **Paste a link**: a home drawn in the [online demo](https://mestrieesteban.github.io/ha-owlnest/?lang=en), or shared by someone. Paste it where you would describe your home.
 
 Then check one measurement: change the width of a single room, and the whole home follows. You can also ask for a change in a few words ("add an office", "90 m²", "no garage"). Nothing is saved until you choose **Keep it**, and everything can still be edited in the plan afterwards.
@@ -49,6 +49,8 @@ The link holds the walls, the furniture and the names of the rooms. Nothing from
 
 ### Using an AI
 
+Everything is in the **AI** tab of the editor (the pencil), next to **Devices**: four ways, each with its steps in pictures, and what is already done gets ticked by itself.
+
 **You never have to open your home to the internet.** It depends on who calls whom:
 
 | Way | Home reachable from the internet? | Who it suits |
@@ -58,13 +60,13 @@ The link holds the walls, the furniture and the names of the rooms. Nothing from
 | Tool installed on your computer, such as Codex or Claude Code | No: the computer talks to Home Assistant on your network | People who already use them |
 | Claude or ChatGPT app or website, live | Yes, over https | Talking to the AI and watching the home change |
 
-**The simplest, with nothing to open:** add the photo of your floor plan on the card and start the reading. If no AI is connected, the card prepares the request: copy it, send it to your AI with the photo, then paste its answer. If your home is already drawn, **My home → With Claude or ChatGPT** shows all these ways.
+**The simplest, with nothing to open:** add the photo of your floor plan on the card and start the reading. If no AI is connected, the card prepares the request: copy it, send it to your AI with the photo, then paste its answer. In the **AI** tab, this is **Simple copy**.
 
 In every case, except with an AI running at home such as Ollama, the photo and the description go to the company behind the AI. What stays closed is the access to your Home Assistant.
 
 ### Talking live to Claude or ChatGPT
 
-Your assistant can draw the home, change it and place your lights, through the MCP server built into Home Assistant. There is no key to buy. On the card, open **With my Claude or ChatGPT subscription**: the steps already done are ticked.
+Your assistant can draw the home, change it and place your lights, through the MCP server built into Home Assistant. There is no key to buy. In the **AI** tab, choose **Subscription**: the steps already done are ticked.
 
 1. **Make your home reachable.** Their apps answer from the internet, even Claude's desktop app, so Home Assistant needs an https address that works from outside: Home Assistant Cloud, or your own domain name.
 2. **Add the MCP server** in **Settings → Devices & Services → Add Integration → Model Context Protocol Server**. If it asks what to share, pick **Owlnest**. If you already have it, the card tells you when Owlnest is missing from it, and **Add Owlnest** puts it in without changing anything else (Home Assistant 2026.10 or later; before that, remove the server and add it again).
@@ -73,6 +75,8 @@ Your assistant can draw the home, change it and place your lights, through the M
 
 <details>
 <summary>Without the internet, with a tool on your computer</summary>
+
+The tab **AI → Claude Code / Codex** prepares the line to copy, with the right address.
 
 Do step 2, then give the tool the local address of Home Assistant. The computer has to be on the same network.
 

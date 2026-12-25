@@ -28,7 +28,7 @@ Cliquez sur **Créer ma maison** sur la carte, ou sur **Ma maison en une minute*
 - **Partir de mes pièces** : Owlnest reprend les pièces de votre Home Assistant, leurs étages et leurs lampes. Il ne connaît pas leurs tailles : donnez la surface du logement, ou une seule mesure, et tout suit.
 - **La décrire** : « Un T3 de 70 m² avec cuisine ouverte, deux chambres, une salle de bain et un balcon ». Owlnest comprend et dessine lui-même, sans aucune IA et sans rien envoyer. **Une autre idée** montre une autre disposition.
 - **Partir d'une photo** : un plan, un scan, une capture d'écran ou un croquis à la main. Il faut une IA pour la lire : celle reliée à votre Home Assistant (Google Gemini, Claude, ChatGPT, Ollama), ou celle que vous utilisez déjà, par copier-coller. Un compte gratuit suffit alors.
-- **Avec mon abonnement Claude ou ChatGPT** : parlez-lui, la maison apparaît sur la carte au fur et à mesure. Voir plus bas.
+- **Toutes les façons d'utiliser une IA** : par simple copie, ou en parlant à la vôtre pendant que la maison apparaît sur la carte. Voir plus bas.
 - **Coller un lien** : une maison dessinée dans la [démo en ligne](https://mestrieesteban.github.io/ha-owlnest/?lang=fr), ou partagée par quelqu'un. Collez-le là où vous décririez votre maison.
 
 Vérifiez ensuite une mesure : changez la largeur d'une seule pièce, toute la maison suit. Vous pouvez aussi demander un changement en quelques mots (« ajoute un bureau », « 90 m² », « sans garage »). Rien n'est enregistré avant **Je la garde**, et tout reste modifiable dans le plan ensuite.
@@ -49,6 +49,8 @@ Le lien contient les murs, les meubles et les noms des pièces. Rien de Home Ass
 
 ### Se servir d'une IA
 
+Tout est dans l'onglet **IA** de l'éditeur (le crayon), à côté d'**Appareils** : quatre façons de faire, chacune avec ses étapes en images, et ce qui est déjà fait se coche tout seul.
+
 **Rien ne vous oblige à ouvrir votre maison sur internet.** Tout dépend de qui appelle qui :
 
 | Façon de faire | Maison joignable d'internet ? | Pour qui |
@@ -58,13 +60,13 @@ Le lien contient les murs, les meubles et les noms des pièces. Rien de Home Ass
 | Outil installé sur votre ordinateur, comme Codex ou Claude Code | Non : l'ordinateur parle à Home Assistant sur votre réseau | Ceux qui les utilisent déjà |
 | Application ou site de Claude ou ChatGPT, en direct | Oui, en https | Parler à l'IA et voir la maison changer |
 
-**Le plus simple, sans rien ouvrir :** ajoutez la photo de votre plan sur la carte et lancez la lecture. Si aucune IA n'est reliée, la carte prépare la demande : copiez-la, envoyez-la à votre IA avec la photo, puis collez sa réponse. Si votre maison est déjà dessinée, **Mon logement → Avec Claude ou ChatGPT** montre toutes ces façons de faire.
+**Le plus simple, sans rien ouvrir :** ajoutez la photo de votre plan sur la carte et lancez la lecture. Si aucune IA n'est reliée, la carte prépare la demande : copiez-la, envoyez-la à votre IA avec la photo, puis collez sa réponse. Dans l'onglet **IA**, c'est **Simple copie**.
 
 Dans tous les cas, sauf avec une IA qui tourne chez vous comme Ollama, la photo et la description partent chez le fournisseur de l'IA. C'est l'accès à votre Home Assistant qui reste fermé.
 
 ### Parler en direct à Claude ou à ChatGPT
 
-Votre assistant peut dessiner la maison, la modifier et placer vos lampes, grâce au serveur MCP intégré à Home Assistant. Aucune clé à acheter. Sur la carte, ouvrez **Avec mon abonnement Claude ou ChatGPT** : les étapes déjà faites sont cochées.
+Votre assistant peut dessiner la maison, la modifier et placer vos lampes, grâce au serveur MCP intégré à Home Assistant. Aucune clé à acheter. Dans l'onglet **IA**, choisissez **Abonnement** : les étapes déjà faites sont cochées.
 
 1. **Rendez votre maison joignable.** Leurs applications répondent depuis internet, même celle de Claude sur ordinateur : Home Assistant a besoin d'une adresse en https qui marche de l'extérieur, avec Home Assistant Cloud ou votre propre nom de domaine.
 2. **Ajoutez le serveur MCP** dans **Paramètres → Appareils et services → Ajouter une intégration → Model Context Protocol Server**. S'il demande quoi partager, choisissez **Owlnest**. Si vous l'avez déjà, la carte vous dit quand Owlnest y manque, et **Ajouter Owlnest** l'y met sans rien changer d'autre (Home Assistant 2026.10 ou plus récent ; avant, supprimez le serveur puis ajoutez-le à nouveau).
@@ -73,6 +75,8 @@ Votre assistant peut dessiner la maison, la modifier et placer vos lampes, grâc
 
 <details>
 <summary>Sans internet, avec un outil sur votre ordinateur</summary>
+
+L'onglet **IA → Claude Code / Codex** prépare la ligne à copier, avec la bonne adresse.
 
 Faites l'étape 2, puis donnez à l'outil l'adresse locale de Home Assistant. L'ordinateur doit être sur le même réseau.
 

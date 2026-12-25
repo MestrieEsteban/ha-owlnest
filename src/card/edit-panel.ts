@@ -1,3 +1,4 @@
+import { AiGuide, type GuideApi } from '../ai/guide';
 import type { Hass, CardConfig, EditableAnchor, CameraView, SceneSettings } from '../types';
 import type { SceneCard, SceneCardType } from '../cards/types';
 import { CARD_DEFAULT_ACCENT, CARD_TYPE_LABELS, CARDS_ENABLED } from '../cards/types';
@@ -132,6 +133,7 @@ export interface SetupStep {
 export function editorTabs(withPlan: boolean): { id: string; icon: string; label: string }[] {
   return [
     ...(withPlan ? [{ id: 'plan', icon: 'plan', label: t('tabPlan') }] : []),
+    { id: 'ai', icon: 'ai', label: t('tabAi') },
     { id: 'anchors', icon: 'bulb', label: t('tabDevices') },
     ...(CARDS_ENABLED ? [{ id: 'cards', icon: 'layout', label: t('tabCards') }] : []),
     ...(PARTS_ENABLED ? [{ id: 'parts', icon: 'door', label: t('tabParts') }] : []),
@@ -145,6 +147,8 @@ export function editorTabs(withPlan: boolean): { id: string; icon: string; label
 
 /** Largeur du panneau pendant l'édition d'une règle : une phrase a besoin de place. */
 const RULE_PANEL_W = 470;
+/** Le guide de l'IA montre des images : il lui faut un peu plus que la largeur habituelle. */
+const AI_PANEL_W = 420;
 
 /** La visite de l'éditeur a déjà été proposée sur cet appareil. */
 const EDITOR_TOUR_KEY = 'owlnest_tour_editor_seen';
@@ -364,6 +368,11 @@ export class EditPanel {
   onReplaceDetectedOpenings?: () => Promise<void>;
   /** Ouvre l'éditeur de plan, pour dessiner son logement dans la carte. */
   onDrawPlan?: () => void;
+  /** Ce que l'onglet « IA » sait faire de cette maison. */
+  aiGuide?: GuideApi;
+  private _guide: AiGuide | null = null;
+  /** L'onglet « IA » est à l'écran : ce que propose un assistant s'y montre aussitôt. */
+  get listening(): boolean { return this._activeInspectorTab === 'ai' && !!this._guide; }
   /**
    * Les premiers pas : ce qui est déjà fait, et où aller pour la suite. Fourni
    * par la carte, qui seule voit le plan, les vues et la personnalisation.
@@ -982,6 +991,8 @@ export class EditPanel {
   }
 
   hideToolbar() {
+    this._guide?.stop();
+    this._guide = null;
     this._panel?.querySelector('#owlnest-rule-modal')?.remove();
     this._panelW = PANEL_W;
     this._stopLive?.();
@@ -1098,7 +1109,7 @@ export class EditPanel {
     const partsCount = (this.getParts?.() ?? []).length;
     const effectsCount = (this.getEffects?.() ?? []).length;
 
-    const TAB_IDS = ['anchors', 'cards', 'parts', 'effects', 'rules', 'camera', 'weather', 'settings'] as const;
+    const TAB_IDS = ['ai', 'anchors', 'cards', 'parts', 'effects', 'rules', 'camera', 'weather', 'settings'] as const;
     type TabId = typeof TAB_IDS[number];
     // Un onglet masqué mémorisé d'un précédent rendu ne doit pas être restauré :
     // aucun bouton ne permettrait d'en sortir.
@@ -1122,6 +1133,7 @@ export class EditPanel {
     const applyTab = (id: TabId) => {
       activeTab = id;
       this._activeInspectorTab = id;
+      this._setPanelWidth(id === 'ai' ? AI_PANEL_W : PANEL_W);
       tabPanes.forEach((p, k) => { p.style.display = k === id ? 'flex' : 'none'; });
       this._paintTabs();
     };
@@ -1174,6 +1186,17 @@ export class EditPanel {
       }
       pane.appendChild(hdr);
     };
+
+    // ── IA : les façons de s'en servir, en images ────────────────────
+    const aiPane = tabPanes.get('ai')!;
+    aiPane.style.cssText += ';overflow-y:auto;';
+    buildTabHeader(aiPane, t('tabAi'), t('tabAiDesc'));
+    if (this.aiGuide) {
+      // Le même guide d'un rendu à l'autre : le chemin choisi reste choisi.
+      this._guide ??= new AiGuide(this.aiGuide);
+      this._guide.el.style.padding = '14px';
+      aiPane.append(this._guide.el);
+    }
 
     // ── Appareils (les ancres) ───────────────────────────────────────
     const anchorsPane = tabPanes.get('anchors')!;

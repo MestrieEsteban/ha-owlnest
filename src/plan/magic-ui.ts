@@ -28,7 +28,9 @@ import { askPhoto, askWords, askChange } from '../ai/ask';
 import { askHomeAi, homeAis, AiError, type AiHass, type HomeAi } from '../ai/home-ai';
 import { preparePhoto, imageIn, type Photo } from '../ai/photo';
 import { sampleAnswer, sampleSketch } from '../ai/sample';
-import type { Door, Proposal } from '../ai/drafts';
+import type { AssistantLink, Proposal } from '../ai/drafts';
+import { AiGuide, PROVIDERS } from '../ai/guide';
+import { copyText } from '../ui/copy-text';
 import { countHome, planFromBrief, briefFromPlan, type BriefReport } from './brief';
 import { BriefError, readBrief, type HomeBrief } from './brief-read';
 import { furnishHouse } from './furnish';
@@ -71,18 +73,6 @@ export interface MagicOptions {
   close: (kept: boolean, answered?: string) => void;
 }
 
-/** Où en est la liaison avec un assistant. */
-export interface AssistantLink {
-  /** Home Assistant donne-t-il les outils d'Owlnest aux assistants ? */
-  door: () => Promise<Door>;
-  /** Les ajouter à ceux que son serveur MCP partage déjà ; faux s'il n'a pas voulu. */
-  share: () => Promise<boolean>;
-  /** Son adresse vue d'internet, si elle en a une. */
-  address: () => Promise<string | null>;
-  /** Son adresse dans la maison, pour un outil installé sur un ordinateur. */
-  local: string;
-}
-
 /** Ce qui a été lu, et de quoi le reconstruire quand on donne une mesure. */
 interface Draft { brief: HomeBrief; aspect: number; square: boolean; unit?: number; base?: PlanDoc }
 
@@ -95,12 +85,6 @@ interface Own {
   bigger: boolean;
 }
 
-const PROVIDERS: { name: string; domain: string; key?: string; price: StringKey }[] = [
-  { name: 'Google Gemini', domain: 'google_generative_ai_conversation', key: 'https://aistudio.google.com/apikey', price: 'magicFree' },
-  { name: 'Claude', domain: 'anthropic', key: 'https://platform.claude.com/settings/keys', price: 'magicPaid' },
-  { name: 'ChatGPT', domain: 'openai_conversation', key: 'https://platform.openai.com/api-keys', price: 'magicPaid' },
-  { name: 'Ollama', domain: 'ollama', price: 'magicLocal' },
-];
 /** En dessous, la feuille du résultat s'installe en bas, repliée. */
 const NARROW = 640;
 /** Ce que la feuille du résultat couvre de la 3D, en pixels : à gauche, ou en bas. */
@@ -143,21 +127,6 @@ function bare(plan: PlanDoc): PlanDoc {
   return floorViews(plan).reduce((out, v) => withFloorDoc(out, v.index, { ...v.doc, items: [] }), plan);
 }
 
-/** Copie un texte, même là où le presse-papiers est interdit (Home Assistant en http). */
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
-  } catch { /* on passe par la sélection */ }
-  const area = el('textarea', 'position:fixed;left:-999px;top:0;opacity:0;');
-  area.value = text;
-  document.body.append(area);
-  area.select();
-  let ok = false;
-  try { ok = document.execCommand('copy'); } catch { /* rien d'autre à tenter */ }
-  area.remove();
-  return ok;
-}
-
 /** « Claude a dessiné ta maison » : qui propose, et quoi. */
 export function proposalTitle(p: Proposal, change: boolean): string {
   const key: StringKey = p.kind === 'lights' ? 'draftLights' : change ? 'draftChange' : 'draftHome';
@@ -198,8 +167,9 @@ export class Magic {
   /** Une réponse arrivée après qu'on est passé à autre chose ne compte plus. */
   private turn = 0;
   private timer = 0;
+  private guide: AiGuide | null = null;
 
-  constructor(private opts: MagicOptions, private mode: 'create' | 'change' | 'share' = 'create', proposal?: Proposal) {
+  constructor(private opts: MagicOptions, private mode: 'create' | 'change' | 'share' = 'create', proposal?: Proposal, private byHand = false) {
     this.before = opts.current();
     this.placed = opts.placed?.() ?? new Set();
     this.settled = !this.placed.size;
@@ -244,6 +214,8 @@ export class Magic {
   dispose() {
     this.turn++;
     clearInterval(this.timer);
+    this.guide?.stop();
+    this.guide = null;
     window.removeEventListener('paste', this.onPaste);
     this.cleanup();
   }
@@ -306,6 +278,8 @@ export class Magic {
   /** Une feuille neuve, au milieu de l'écran. */
   private sheet(title: string, sub = '', back?: () => void): HTMLDivElement {
     clearInterval(this.timer);
+    this.guide?.stop();
+    this.guide = null;
     this.asking = false;
     this.veil.innerHTML = '';
     this.veil.style.cssText = `position:absolute;inset:0;z-index:40;display:flex;padding:14px;box-sizing:border-box;overflow:auto;background:rgba(3,7,18,0.62);pointer-events:auto;font-family:${FONT};color:${C.text};`;
@@ -412,6 +386,7 @@ export class Magic {
 
   /** L'IA de Home Assistant qui convient, celle qui voit s'il y a une photo. */
   private reader(): HomeAi | null {
+    if (this.byHand) return null;
     const all = homeAis(this.opts.hass());
     return (this.photo ? all.find((a) => a.sees) : all[0]) ?? null;
   }
@@ -434,7 +409,7 @@ export class Magic {
     this.asking = true;
     const status = el('div', 'min-height:20px;margin-top:12px;text-align:center;');
     const ai = this.reader();
-    const how = this.sample ? t('magicSampleOn') : !change && !this.photo ? t('magicWordsLocal') : ai ? t('magicBy').replace('{name}', ai.name) : t('magicNoAi');
+    const how = this.sample ? t('magicSampleOn') : !change && !this.photo ? t('magicWordsLocal') : ai ? t('magicBy').replace('{name}', ai.name) : t(this.byHand ? 'aiByHand' : 'magicNoAi');
     status.append(this.note(problem || how, problem ? C.bad : C.muted));
     if (other) {
       const more = this.button(t('magicOther'), () => this.relay(this.words));
@@ -790,77 +765,16 @@ export class Magic {
     show();
   }
 
-  /** Relier Claude ou ChatGPT, avec son abonnement : chaque étape faite se coche toute seule. */
-  assist() {
-    const link = this.opts.assistant?.();
-    if (!link) { this.ask(); return; }
-    const box = this.sheet(t('magicLinkTitle'), t('magicLinkText'), () => this.ask());
-    const step = (n: number, title: string) => {
-      const row = el('div', 'display:flex;gap:12px;margin-bottom:15px;');
-      const mark = el('div');
-      const body = el('div', 'flex:1;min-width:0;');
-      row.append(mark, body);
-      box.append(row);
-      return (done: boolean, text: string, ...content: HTMLElement[]) => {
-        mark.style.cssText = `flex-shrink:0;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;${done ? `background:rgba(74,222,128,0.16);color:${C.good};` : 'background:rgba(56,189,248,0.16);color:#7dd3fc;'}`;
-        mark.replaceChildren(done ? icon('check', 15) : document.createTextNode(String(n)));
-        body.replaceChildren(el('div', 'font-size:14.5px;font-weight:700;color:#fff;margin:3px 0 4px;', title), this.note(text));
-        if (!content.length) return;
-        const line = el('div', 'display:flex;flex-wrap:wrap;gap:8px;margin-top:9px;');
-        line.append(...content);
-        body.append(line);
-      };
-    };
-    const reach = step(1, t('magicLink1')), door = step(2, t('magicLink2')), join = step(3, t('magicLink3')), talk = step(4, t('magicLink4'));
-    const copy = (label: StringKey, text: () => string) => {
-      const b = this.button(t(label), () => void copyText(text()).then((ok) => {
-        if (!ok) return;
-        b.replaceChildren(icon('check', 16), document.createTextNode(t('magicRelayCopied')));
-        b.style.borderColor = b.style.color = C.good;
-      }), 'soft', 'copy');
-      return b;
-    };
-    let address: string | null = null, open: Door = 'none';
-    const draw = () => {
-      if (address) reach(true, t('magicLink1Ok').replace('{url}', address.replace('https://', '')));
-      // Personne n'est obligé d'ouvrir sa maison : la photo se pose à l'écran d'avant, et la demande se copie.
-      else reach(false, t('magicLink1No'), this.button(t('magicLink1Paste'), () => (this.photo ? this.relay(this.words) : this.ask()), 'soft', 'copy'), this.link(t('magicLink1Btn'), 'https://my.home-assistant.io/redirect/network/'), this.link('Home Assistant Cloud', 'https://my.home-assistant.io/redirect/cloud/'));
-      if (open === 'open') door(true, t('magicLink2Ok'));
-      else if (open === 'closed') {
-        const add = this.button(t('magicLink2Share'), () => {
-          add.disabled = true;
-          void link.share().then(look).then(() => { add.disabled = false; });
-        }, 'soft', 'plus');
-        add.style.background = '#0ea5e9';
-        add.style.borderColor = '#38bdf8';
-        door(false, t('magicLink2Shut'), add);
-      } else if (open === 'sealed') door(false, t('magicLink2Hand'), this.link(t('magicLink2See'), 'https://my.home-assistant.io/redirect/integration/?domain=mcp_server', true));
-      else door(false, t('magicLink2No'), this.link(t('magicLink2Btn'), 'https://my.home-assistant.io/redirect/config_flow_start/?domain=mcp_server', true));
-      const url = `${address ?? link.local}/api/mcp`;
-      const field = el('div', `flex:1 1 220px;min-width:0;padding:8px 12px;border-radius:12px;background:${C.field};border:1px solid ${C.line};font:12.5px ui-monospace,monospace;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;`, url);
-      join(false, t(address ? 'magicLink3Text' : 'magicLink3Local'), field, copy('magicRelayCopy', () => url),
-        ...(address ? [this.link('Claude', 'https://claude.ai/new#customize/connectors'), this.link('ChatGPT', 'https://chatgpt.com/plugins')] : []));
-    };
-    const say = t('magicLink4Say');
-    talk(false, getLang() === 'fr' ? `« ${say} »` : `“${say}”`, copy('magicRelayCopy', () => say));
-    draw();
-    const wait = el('div', `display:flex;align-items:center;gap:10px;margin-top:4px;padding:12px 14px;border-radius:13px;background:${C.field};border:1px solid ${C.line};`);
-    wait.append(el('span', `width:8px;height:8px;border-radius:50%;background:${C.sky};animation:owm-dot 1.4s infinite;flex-shrink:0;`), this.note(t('magicLinkWait')));
-    box.append(wait);
-    // On regarde de temps en temps si une étape vient d'être faite, sans redessiner pour rien.
-    const turn = this.turn;
-    let looking = false;
-    const look = async () => {
-      if (looking) return;
-      looking = true;
-      const [at, is] = await Promise.all([link.address(), link.door()]).finally(() => { looking = false; });
-      if (turn !== this.turn || !box.isConnected || (at === address && is === open)) return;
-      address = at;
-      open = is;
-      draw();
-    };
-    this.timer = window.setInterval(() => void look(), 2500);
-    void look();
+  /** Le guide complet, le même que dans l'onglet « IA ». */
+  private assist() {
+    const box = this.sheet(t('tabAi'), t('tabAiDesc'), () => this.ask());
+    this.guide = new AiGuide({
+      hass: this.opts.hass,
+      link: () => this.opts.assistant?.() ?? null,
+      hasHome: () => hasWalls(this.before),
+      draw: (change, byHand) => { this.byHand = byHand; this.mode = change ? 'change' : 'create'; this.ask(); },
+    }, 'live');
+    box.append(this.guide.el);
   }
 
   // ── 3. Construire ────────────────────────────────────────────────────────

@@ -169,6 +169,18 @@ export async function assistantAddress(hass: LinkHass, page: string): Promise<st
   } catch { return null; }
 }
 
+/** Où en est la liaison avec un assistant. */
+export interface AssistantLink {
+  /** Home Assistant donne-t-il les outils d'Owlnest aux assistants ? */
+  door: () => Promise<Door>;
+  /** Les ajouter à ceux que son serveur MCP partage déjà ; faux s'il n'a pas voulu. */
+  share: () => Promise<boolean>;
+  /** Son adresse vue d'internet, si elle en a une. */
+  address: () => Promise<string | null>;
+  /** Son adresse dans la maison, pour un outil installé sur un ordinateur. */
+  local: string;
+}
+
 /** Pas de serveur MCP ; un serveur sans Owlnest, que la carte sait y ajouter (`closed`) ou non (`sealed`) ; tout est prêt. */
 export type Door = 'none' | 'closed' | 'sealed' | 'open';
 

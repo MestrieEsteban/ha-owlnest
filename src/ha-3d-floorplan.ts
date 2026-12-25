@@ -129,7 +129,7 @@ import { emptyPlan, type PlanDoc, type OpeningKind } from './plan/types';
 import { PlanEditor } from './plan/editor-ui';
 import { Construction } from './plan/construct';
 import type { AiHass } from './ai/home-ai';
-import { assistantAddress, AssistantDoor, DraftFeed, weigh, type Proposal } from './ai/drafts';
+import { assistantAddress, AssistantDoor, DraftFeed, weigh, type AssistantLink, type Proposal } from './ai/drafts';
 import { proposalTitle } from './plan/magic-ui';
 import { migratePlan } from './plan/migrate';
 import { placeFurniture, bulbPosition } from './plan/furniture';
@@ -2352,16 +2352,7 @@ export class Ha3dFloorplan extends HTMLElement {
           invalidateRegistry();
           return hass ? knownHome(await loadRegistry(hass), hass) : { areas: [], lights: [] };
         },
-        assistant: () => {
-          if (!this._feed.ready) return null;
-          const door = new AssistantDoor();
-          return {
-            door: async () => (this._hass ? door.state(this._hass) : 'none'),
-            share: async () => !!this._hass && door.share(this._hass),
-            address: async () => (this._hass ? assistantAddress(this._hass, location.origin) : null),
-            local: location.origin,
-          };
-        },
+        assistant: () => this._assistantLink(),
         answered: (id, keep) => this._answerProposal(id, keep),
         replay: () => this._playConstruction(),
         begin: () => { stopPreview(); kept = { scene: this._scene, floor: this._activeFloor, demo: fromDemo }; },
@@ -3225,14 +3216,21 @@ export class Ha3dFloorplan extends HTMLElement {
     // La maison d'abord : une lampe se pose sur ce qui est déjà dessiné.
     if (!box || !this._scene || !this.modelLoaded || !this._canImport() || old?.dataset.id === p.id) return;
     old?.remove();
-    const live = !!this._planEditor?.asking;
+    // Devant l'onglet « IA », on attend sa réponse : elle s'ouvre toute seule.
+    const waiting = this._editMode && !!this._editPanel?.listening;
+    const live = waiting || !!this._planEditor?.asking;
     if (this._weighed !== p.id) {
       this._weighed = p.id;
       const said = weigh(p, this._isDemo ? null : this._planDoc());
       this._feed.report(p.id, live ? { ...said, shown: true } : said);
       if (said.error) { this._proposal = null; return; }
     }
-    if (live) { this._planEditor!.openMagic('create', p); return; }
+    if (waiting) {
+      this.openPlanEditor();
+      // Quitter l'édition a pu la proposer aussi dans un message : la feuille suffit.
+      box.querySelector('#owlnest-draft')?.remove();
+    }
+    if (live) { this._planEditor?.openMagic('create', p); return; }
     if (this._editMode || this._later === p.id) return;
     this._offerProposal(p, box);
   }
@@ -3290,6 +3288,18 @@ export class Ha3dFloorplan extends HTMLElement {
     button(t('draftNo'), () => { this._answerProposal(p.id, false); pass(); });
     banner.append(head, row);
     box.append(banner);
+  }
+
+  /** De quoi relier un assistant à cette maison ; rien si l'intégration ne sait pas l'entendre. */
+  private _assistantLink(): AssistantLink | null {
+    if (!this._feed.ready) return null;
+    const door = new AssistantDoor();
+    return {
+      door: async () => (this._hass ? door.state(this._hass) : 'none'),
+      share: async () => !!this._hass && door.share(this._hass),
+      address: async () => (this._hass ? assistantAddress(this._hass, location.origin) : null),
+      local: location.origin,
+    };
   }
 
   /** Gardée ou non : l'assistant le saura, et les autres écrans l'oublient. */
@@ -5021,6 +5031,12 @@ export class Ha3dFloorplan extends HTMLElement {
       admin: this._hass?.user?.is_admin, scene: this._getActiveSceneId(), backendDown: this._backendDown,
     });
     this._editPanel.onDrawPlan = () => this.openPlanEditor();
+    this._editPanel.aiGuide = {
+      hass: () => this._hass as unknown as AiHass | null,
+      link: () => this._assistantLink(),
+      hasHome: () => !this._isDemo && !!this._plan,
+      draw: (change, byHand) => { this.openPlanEditor(); this._planEditor?.openMagic(change ? 'change' : 'create', undefined, byHand); },
+    };
     this._editPanel.getSetupSteps = () => this._setupSteps();
     if (this._plan) this._editPanel.onAutoPlace = () => this._autoPlace();
     this._editPanel.onPerfHud = (on) => this._setPerfHud(on);

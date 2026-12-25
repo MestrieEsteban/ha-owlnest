@@ -34,7 +34,8 @@ import {
   loadFurniture, itemSize, topView, isoView, furnitureTints, tintKind, overItem, baseSize, itemElevation, supportOf, isFlat,
 } from './furniture';
 import { furnishRoom, furnishFloor, itemsIn, roomTypes } from './furnish';
-import { Magic, magicCover, type AssistantLink } from './magic-ui';
+import { Magic, magicCover } from './magic-ui';
+import type { AssistantLink } from '../ai/drafts';
 import type { Proposal } from '../ai/drafts';
 import type { AiHass } from '../ai/home-ai';
 import type { KnownHome } from './known-home';
@@ -2585,7 +2586,7 @@ export class PlanEditor {
   get asking(): boolean { return !!this.magic; }
 
   /** Ouvre la feuille : créer sa maison d'une photo ou d'une phrase, ou changer celle qui est là. */
-  openMagic(mode: 'create' | 'change' | 'share' = 'create', proposal?: Proposal) {
+  openMagic(mode: 'create' | 'change' | 'share' = 'create', proposal?: Proposal, byHand = false) {
     const house = this.opts.house;
     if (!house) return;
     // La feuille est déjà ouverte : ce que dit l'assistant s'y montre aussitôt.
@@ -2619,7 +2620,7 @@ export class PlanEditor {
         // Annuler reste possible après coup, tant qu'un seul niveau est en jeu.
         if (kept && flat && !house.get().floors?.length) { this.history = [undo]; this.refresh(); }
       },
-    }, mode, proposal);
+    }, mode, proposal, byHand);
   }
 
   /** Une autre maison à dessiner : le plan du niveau montré, et un historique neuf. */
@@ -3002,10 +3003,8 @@ export class PlanEditor {
       const wide = (b: HTMLButtonElement) => { b.style.justifyContent = 'center'; col.append(b); return b; };
       if (this.plan.walls.length) wide(this.pill(t('magicEdit'), () => this.openMagic('change'), true, 'wand')).dataset.magicEdit = '';
       wide(this.pill(t(this.plan.walls.length ? 'magicAgain' : 'magicCreate'), () => this.openMagic(), !this.plan.walls.length, 'home')).dataset.magicOpen = '';
-      // Le guide pour se servir de Claude ou de ChatGPT, sans avoir à le chercher.
-      if (this.opts.house.assistant?.()) {
-        wide(this.pill(t('magicGuide'), () => { this.openMagic(this.plan.walls.length ? 'change' : 'create'); this.magic?.assist(); }, false, 'chat')).dataset.magicGuide = '';
-      }
+      // Tout ce qui touche à l'IA vit dans son onglet.
+      if (this.opts.onNavTab) wide(this.pill(t('magicGuide'), () => this.opts.onNavTab?.('ai'), false, 'ai')).dataset.magicGuide = '';
       if (this.plan.walls.length) {
         wide(this.pill(t('planReplay'), () => this.opts.house?.replay(), false, 'play'));
         wide(this.pill(t('shareButton'), () => this.openMagic('share'), false, 'share')).dataset.magicShare = '';
