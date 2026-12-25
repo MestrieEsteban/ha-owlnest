@@ -70,7 +70,7 @@ A demo house is included so you can try the card with your own lights before mak
 | Sensors | Values displayed wherever you place their anchors. |
 | Controls | Tap an anchor to control the device, hold it to open its details. The action depends on the entity type. |
 | Rules | Move the camera, highlight an anchor or show a message based on an entity's state. |
-| Weather and sun | The light follows the sun of your place, from dawn to golden hour. Rain, snow that settles on the ground, fog and storms come from your weather entity. |
+| Weather and sun | The light follows the sun of your place, from dawn to golden hour, then the moon and the stars. Rain, snow that settles on the ground, fog and storms come from your weather entity. |
 | Worth a look, and standby | A window left open before the rain, a forgotten light, a low battery: the card tells you. On a wall tablet, standby shows the time and the weather. |
 | Walls | Walls up with the roof, cutaway, ghost walls or walls down. |
 | Navigation | Mouse, touch, a rooms bar to fly to a room, and saved viewpoints. |

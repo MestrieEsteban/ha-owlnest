@@ -129,9 +129,9 @@ The **Look** tab gathers everything you see.
 - **Ready-made styles**: light render, brick, timber, stone, modern, dark. One tap sets the facade, the plinth, the roof, the garden and the ground colour.
 - **House**: facade colour and material (smooth, render, brick, timber, stone), a darker plinth, the roof (open to see inside, or pitched) and its covering (clay tiles, slate, zinc). These belong to the drawn home and apply to every floor.
 - **Grounds**: a garden (none, a few trees, lush), the ground style (square, disc, podium, infinite, none), its colour and size, a transparent background.
-- **Sky and light**: the sky, the sun and ambient intensity, exposure and shadows, then the sun and weather entities and the time simulation (see [Environment](#environment)).
+- **Sky and light**: the sky, the sun and ambient intensity, exposure and shadows, then the real sun, the compass, the weather and the time simulation (see [Environment](#environment)).
 
-The sky is **Automatic** by default: clear in sunny weather, a few clouds when it is partly cloudy (or with no weather entity), overcast when it rains, snows or is foggy, and it follows day, dusk and night. **Clear** and **Clouds** keep the same sky whatever the weather; **Dark studio** is a plain dark backdrop; **Simple** is the previous plain gradient.
+The sky is **Automatic** by default: clear in sunny weather, a few clouds when it is partly cloudy (or with no weather entity), overcast when it rains, snows or is foggy, and it follows day, dusk and night, with the moon and the stars. **Clear** and **Clouds** keep the same sky whatever the weather; **Dark studio** is a plain dark backdrop; **Simple** is the previous plain gradient.
 
 ---
 
@@ -515,24 +515,30 @@ Each condition can be **negated** ("Hide if" mode).
 
 ## Environment
 
-Owlnest can synchronize ambient lighting and weather effects with your Home Assistant entities.
+A home you draw follows the real sun and the weather of your place by itself. For a home made with an earlier version, open **First steps** at the top of the editor and tap **The real sun**. You can also turn on **Follow the real sun** in **Look**, under **Sky and light**.
 
-### Sun
+### Sun, moon and stars
 
-Set `sun_entity: sun.sun` to have sunlight follow the real sun position. In the morning and in the evening the walls turn golden and the shadows get longer, then the light turns blue little by little until night. In winter, a low sun stays warm all afternoon.
+In the morning and in the evening the walls turn golden and the shadows get longer, then the light turns blue little by little until night. In winter, the sun stays low and comes deep into the rooms. At night the stars come out and the moon rises where it really is, with its real phase. When it is almost full, it casts shadows in the garden.
 
-| Mode | Description |
+While you draw your plan, it is always broad daylight.
+
+### Where is north?
+
+Home Assistant knows where the sun is, not which way your home faces. Turn the compass until N points north, as on a map: the sun then comes in through the right window, at the right time. The yellow dot is the sun right now, so a look outside is enough to check.
+
+The compass is in **Look**, under **Sky and light**, and on the plan, above the zoom buttons. Both set the same thing.
+
+| Sun mode | Description |
 |---|---|
-| **Showcase** | Soft, flattering light, ideal for presentation |
-| **Realistic** | Accurate sun position, accounting for house orientation |
+| **Showcase** | Soft, flattering light |
+| **Realistic** | Less light from the sky, sharper contrasts |
 
-In **realistic** mode, set `house_orientation` (in degrees) to align your model's north with real north:
-- `0` = model front faces north
-- `90` = model front faces east
+In YAML, the sun is `sun_entity: sun.sun`, and `house_orientation` under `rendering` is the direction the top of the plan looks at, in degrees: `0` north, `90` east, `180` south, `270` west.
 
 ### Weather
 
-Set `weather_entity: weather.home` for dynamic visual effects:
+The weather comes from `weather_entity`, for example `weather.home`:
 
 | HA state | Visual effect |
 |---|---|

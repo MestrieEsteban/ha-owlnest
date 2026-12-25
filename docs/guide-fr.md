@@ -129,9 +129,9 @@ L'onglet **Apparence** rassemble tout ce qui se voit.
 - **Styles tout faits** : enduit clair, brique, bois, pierre, moderne, sombre. Un clic règle la façade, le soubassement, le toit, le jardin et la couleur du sol.
 - **Maison** : couleur et matière de la façade (lisse, enduit, brique, bois, pierre), un soubassement plus sombre, le toit (ouvert pour voir dedans, ou en pente) et sa couverture (tuiles, ardoise, zinc). Ces réglages appartiennent à la maison dessinée et valent pour tous les étages.
 - **Terrain** : un jardin (aucun, quelques arbres, fourni), le style du sol (carré, disque, podium, infini, aucun), sa couleur et sa taille, un fond transparent.
-- **Ciel et lumière** : le ciel, l'intensité du soleil et de l'ambiance, l'exposition et les ombres, puis les entités soleil et météo et la simulation de l'heure (voir [Environnement](#environnement)).
+- **Ciel et lumière** : le ciel, l'intensité du soleil et de l'ambiance, l'exposition et les ombres, puis le vrai soleil, la boussole, la météo et la simulation de l'heure (voir [Environnement](#environnement)).
 
-Le ciel est **Automatique** par défaut : dégagé par beau temps, quelques nuages par temps variable (ou sans entité météo), couvert quand il pleut, neige ou qu'il y a du brouillard, et il suit le jour, le crépuscule et la nuit. **Dégagé** et **Nuageux** gardent le même ciel quel que soit le temps ; **Studio sombre** est un fond sombre uni ; **Simple** est l'ancien dégradé.
+Le ciel est **Automatique** par défaut : dégagé par beau temps, quelques nuages par temps variable (ou sans entité météo), couvert quand il pleut, neige ou qu'il y a du brouillard, et il suit le jour, le crépuscule et la nuit, avec la lune et les étoiles. **Dégagé** et **Nuageux** gardent le même ciel quel que soit le temps ; **Studio sombre** est un fond sombre uni ; **Simple** est l'ancien dégradé.
 
 ---
 
@@ -515,24 +515,30 @@ Chaque condition peut être **inversée** (mode « Masquer si »).
 
 ## Environnement
 
-Owlnest peut synchroniser l'éclairage ambiant et les effets météo avec vos entités Home Assistant.
+Une maison que vous dessinez suit d'elle-même le vrai soleil et la météo de chez vous. Pour une maison faite avec une version précédente, ouvrez **Premiers pas** en haut de l'éditeur et touchez **Le vrai soleil**. Vous pouvez aussi activer **Suivre le vrai soleil** dans **Apparence**, section **Ciel et lumière**.
 
-### Soleil
+### Soleil, lune et étoiles
 
-Configurez `sun_entity: sun.sun` pour que la lumière du soleil suive la position réelle. Le matin et le soir, les murs se dorent et les ombres s'allongent, puis la lumière bleuit peu à peu jusqu'à la nuit. En hiver, le soleil bas reste chaud tout l'après-midi.
+Le matin et le soir, les murs se dorent et les ombres s'allongent, puis la lumière bleuit peu à peu jusqu'à la nuit. En hiver, le soleil reste bas et entre loin dans les pièces. La nuit, les étoiles apparaissent et la lune se lève là où elle est vraiment, avec sa vraie phase. Presque pleine, elle dessine des ombres dans le jardin.
 
-| Mode | Description |
+Pendant que vous dessinez votre plan, il fait toujours grand jour.
+
+### Où est le nord ?
+
+Home Assistant sait où est le soleil, pas dans quel sens est votre maison. Tournez la rose des vents jusqu'à ce que N pointe vers le nord, comme sur une carte : le soleil entre alors par la bonne fenêtre, à la bonne heure. Le point jaune montre où il est en ce moment : un coup d'œil dehors suffit pour vérifier.
+
+La rose des vents est dans **Apparence**, section **Ciel et lumière**, et sur le plan, au-dessus des boutons de zoom. C'est le même réglage.
+
+| Mode solaire | Description |
 |---|---|
-| **Showcase** | Lumière douce et flatteuse, idéale pour la présentation |
-| **Réaliste** | Position solaire fidèle à la réalité, avec prise en compte de l'orientation de la maison |
+| **Vitrine** | Lumière douce et flatteuse |
+| **Réaliste** | Moins de lumière du ciel, des contrastes plus francs |
 
-En mode **réaliste**, configurez `house_orientation` (en degrés) pour aligner le nord du modèle avec le nord réel :
-- `0` = la face avant du modèle pointe vers le nord
-- `90` = la face avant pointe vers l'est
+En YAML, le soleil s'écrit `sun_entity: sun.sun`, et `house_orientation`, sous `rendering`, donne la direction vers laquelle regarde le haut du plan, en degrés : `0` nord, `90` est, `180` sud, `270` ouest.
 
 ### Météo
 
-Configurez `weather_entity: weather.maison` pour des effets visuels dynamiques :
+La météo vient de `weather_entity`, par exemple `weather.maison` :
 
 | État HA | Effet visuel |
 |---|---|

@@ -70,7 +70,7 @@ Une maison de démo est fournie pour essayer la carte avec vos propres lumières
 | Capteurs | Valeurs affichées à l'endroit où vous placez les ancres. |
 | Commandes | Clic sur une ancre pour piloter l'appareil, appui long pour ouvrir ses détails. L'action dépend du type d'entité. |
 | Règles | Déplacement de la caméra, mise en évidence d'une ancre ou message selon l'état d'une entité. |
-| Météo et soleil | La lumière suit le soleil de chez vous, de l'aube à l'heure dorée. Pluie, neige qui tient au sol, brouillard et orages viennent de votre entité météo. |
+| Météo et soleil | La lumière suit le soleil de chez vous, de l'aube à l'heure dorée, puis la lune et les étoiles. Pluie, neige qui tient au sol, brouillard et orages viennent de votre entité météo. |
 | À voir et veille | Une fenêtre ouverte avant la pluie, une lampe oubliée, une pile faible : la carte vous le signale. Sur une tablette au mur, la veille affiche l'heure et la météo. |
 | Murs | Murs debout avec le toit, coupés, fantômes ou baissés. |
 | Navigation | Souris, tactile, une barre des pièces pour aller dans une pièce, et des points de vue enregistrés. |
