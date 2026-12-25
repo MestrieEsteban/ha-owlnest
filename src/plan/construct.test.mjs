@@ -52,6 +52,32 @@ test('interrompue, elle finit tout de suite, meubles compris', () => {
   assert.equal(show.step(2), false);
 });
 
+test('les écrans et le sapin attendent leurs meubles', () => {
+  const root = buildHouse(plan, 0).root, extra = (name, on = root) => { const o = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)); o.name = name; o.userData.owlnestHelper = true; on.add(o); return o; };
+  const items = new THREE.Group(), sofa = new THREE.Mesh(new THREE.BoxGeometry(2, 0.8, 0.9));
+  items.name = 'plan_items';
+  items.add(sofa);
+  root.add(items);
+  const screen = extra('owlnest_alive'), tree = extra('owlnest_christmas'), off = extra('owlnest_snow');
+  off.visible = false;
+  const before = pose(root), show = new Construction(root);
+  show.furniture(items);
+  let t = 0, sofaAt = 0;
+  for (; show.step(t) && t < 60; t += 1 / 30) {
+    if (!sofaAt && sofa.visible && sofa.scale.x > 0.95) sofaAt = t;
+    if (!sofaAt) assert.ok(!screen.visible && !tree.visible, `visibles sans leurs meubles à ${t.toFixed(1)} s`);
+    assert.ok(!off.visible, 'ce qui était caché le reste');
+  }
+  assert.ok(sofaAt > 1);
+  assert.deepEqual(pose(root), before);
+  // Interrompue avant les meubles : tout est là quand même.
+  const again = new Construction(root);
+  again.step(0.5);
+  assert.ok(!screen.visible);
+  again.finish();
+  assert.deepEqual(pose(root), before);
+});
+
 test('des meubles qui arrivent tard entrent quand même en scène', () => {
   const root = buildHouse(plan, 0).root;
   const items = new THREE.Group();

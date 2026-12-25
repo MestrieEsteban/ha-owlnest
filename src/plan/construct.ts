@@ -49,6 +49,8 @@ export class Construction {
   private last = 0;
   /** Ce qui attend l'arrivée des modèles, avec le moment où son niveau en est là. */
   private waiting = new Map<THREE.Object3D, number>();
+  /** Ce qu'on pose sur la maison finie (volets, écrans allumés, décorations), selon les meubles qu'il attend. */
+  private extras = new Map<THREE.Object3D, THREE.Object3D[]>();
   private from = new THREE.Vector2(Infinity, -Infinity);
   /** Un repère a été franchi (murs montés, meubles posés) : l'ombre a changé. */
   shadows = false;
@@ -76,9 +78,12 @@ export class Construction {
     const walls = new Map<string, number>();
     const pieces: { o: THREE.Object3D; wall: string }[] = [];
     const wallsAt = at + 0.35;
+    const extras = level.children.filter((o) => o.userData.owlnestHelper), items = level.children.find((o) => o.name === 'plan_items');
+    if (items) { this.extras.set(items, extras.filter((o) => o.visible)); for (const o of extras) o.visible = false; }
+    else this.dress(extras.filter((o) => o.visible), wallsAt + SWEEP_WALLS + WALL);
     for (const o of level.children) {
       const n = o.name;
-      if (n.startsWith(FLOOR_PREFIX)) continue;
+      if (n.startsWith(FLOOR_PREFIX) || o.userData.owlnestHelper) continue;
       if (n.startsWith('wall_')) {
         // Tous les morceaux d'un mur montent ensemble, linteaux compris.
         const wall = n.split('_')[1];
@@ -127,6 +132,11 @@ export class Construction {
     } });
   }
 
+  /** La touche finale : le sapin pousse, le reste s'allume. */
+  private dress(extras: THREE.Object3D[], t0: number) {
+    for (const o of extras) if (o.name === 'owlnest_christmas') this.grow(o, t0, WALL, 0.7, false); else this.appear(o, t0);
+  }
+
   private appear(o: THREE.Object3D, t0: number) {
     this.actors.push({ t0, dur: 0.01, bounce: 0, set: (k) => { o.visible = k > 0; } });
   }
@@ -152,6 +162,8 @@ export class Construction {
         o.visible = k > 0;
       } });
     }
+    this.dress(this.extras.get(group) ?? [], t + SWEEP_ITEMS + ITEM);
+    this.extras.delete(group);
     this.step(this.last);
     this.marks.push(t + SWEEP_ITEMS + ITEM + 0.4);
   }
@@ -187,6 +199,8 @@ export class Construction {
   finish() {
     for (const [g] of this.waiting) g.visible = true;
     this.waiting.clear();
+    for (const o of [...this.extras.values()].flat()) o.visible = true;
+    this.extras.clear();
     for (const a of this.actors) if (!a.done) { a.set(1); a.done = true; }
   }
 }
