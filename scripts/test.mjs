@@ -142,6 +142,8 @@ const ENTRIES = [
   'src/ai/drafts.ts',
   'src/entities/format.ts',
   'src/ui/drag-scroll.ts',
+  'src/ui/theme.ts',
+  'src/ui/editor-styles.ts',
   'src/scene-file.ts',
 ];
 

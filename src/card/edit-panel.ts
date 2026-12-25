@@ -689,7 +689,7 @@ export class EditPanel {
     done.addEventListener('click', () => this.onClose());
     const steps = document.createElement('button');
     steps.type = 'button';
-    steps.className = 'ow-steps';
+    steps.className = 'ow-firsts';
     steps.dataset.act = 'steps';
     steps.addEventListener('click', () => this._openSetupMenu(steps));
     act.append(save, steps, panelBtn, undo, redo, help, done);
@@ -1185,7 +1185,7 @@ export class EditPanel {
       for (const [tool, ic, label] of MODES) {
         const m = document.createElement('button');
         m.type = 'button';
-        m.className = `ow-mode${tool === 'delete' ? ' ow-danger' : ''}`;
+        m.className = `ow-tool${tool === 'delete' ? ' ow-danger' : ''}`;
         m.dataset.tool = tool;
         m.setAttribute('role', 'radio');
         m.title = label;

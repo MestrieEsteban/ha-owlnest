@@ -20,7 +20,7 @@ export const EDITOR_STYLES = `
 /* La barre cède la place peu à peu : le titre d'abord, puis les libellés des onglets. */
 .ow-edbar { container-type: inline-size; }
 @container (max-width: 1320px) { .ow-edtitle span { display: none; } }
-@container (max-width: 1080px) { .ow-tab span, .ow-steps span { display: none; } .ow-edbar .ow-tab { padding: 7px 9px; } }
+@container (max-width: 1080px) { .ow-tab span, .ow-firsts span { display: none; } .ow-edbar .ow-tab { padding: 7px 9px; } }
 .ow-edtitle { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; color: #7dd3fc; white-space: nowrap; flex-shrink: 0; }
 .ow-tabs { display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--ow-chrome2); border: 1px solid var(--ow-line);
   overflow-x: auto; scrollbar-width: none; min-width: 0; margin-inline: auto; }
@@ -33,9 +33,9 @@ export const EDITOR_STYLES = `
 .ow-edact .ow-ib { width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--ow-line); background: var(--ow-chrome2); }
 .ow-edact .ow-ib:disabled { opacity: .35; cursor: default; }
 .ow-save { font-size: 11px; white-space: nowrap; color: #22c55e; }
-.ow-steps { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid color-mix(in srgb, var(--ow-acc) 50%, transparent);
+.ow-firsts { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid color-mix(in srgb, var(--ow-acc) 50%, transparent);
   background: color-mix(in srgb, var(--ow-acc) 12%, transparent); color: var(--ow-acc); font: 600 12px ${FONT}; cursor: pointer; white-space: nowrap; }
-.ow-edbar.ow-narrow .ow-steps span { display: none; }
+.ow-edbar.ow-narrow .ow-firsts span { display: none; }
 .ow-setup { width: min(330px, calc(100vw - 24px)); padding: 10px; gap: 4px; }
 .ow-setup-t { font-size: 14px; font-weight: 700; padding: 2px 4px; }
 .ow-setup-i { font-size: 12px; color: var(--ow-muted); padding: 0 4px 6px; line-height: 1.45; }
@@ -81,10 +81,10 @@ export const EDITOR_STYLES = `
 .ow-ph-d { font-size: 12px; color: var(--ow-muted); line-height: 1.4; margin-top: -4px; }
 .ow-acts { display: flex; gap: 6px; align-items: stretch; }
 .ow-modes { flex: 1; display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--ow-chrome2); border: 1px solid var(--ow-line); min-width: 0; }
-.ow-mode { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 2px; border: none; border-radius: 8px;
+.ow-tool { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 2px; border: none; border-radius: 8px;
   background: transparent; color: var(--ow-muted); font: 600 10.5px ${FONT}; cursor: pointer; min-width: 0; }
-.ow-mode.ow-on { background: var(--ow-chrome); color: var(--ow-text); box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
-.ow-mode.ow-danger.ow-on { color: #f87171; }
+.ow-tool.ow-on { background: var(--ow-chrome); color: var(--ow-text); box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
+.ow-tool.ow-danger.ow-on { color: #f87171; }
 .ow-acts .ow-big { flex-direction: column; gap: 2px; padding: 5px 12px; font-size: 10.5px; }
 .ow-acts .ow-big.ow-on { box-shadow: 0 0 0 2px var(--ow-chrome), 0 0 0 4px var(--ow-acc); }
 .ow-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: 10px; background: var(--ow-chrome2);
