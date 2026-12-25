@@ -391,7 +391,8 @@ export class EnvironmentController {
       this._flashAdded = 0;
       if (s !== undefined) this.sunLight.intensity = sun * s;
     };
-    const tint = (hex: number) => this.hemiLight.color.setHex(hex);
+    // La neige et le brouillard éclaircissent la nuit, ils n'en font pas un jour.
+    const tint = (hex: number) => this.hemiLight.color.lerp(new THREE.Color(hex), this._night ? 0.2 : 1);
 
     switch (effect) {
       case 'none':
