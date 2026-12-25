@@ -818,8 +818,8 @@ export class Ha3dFloorplan extends HTMLElement {
   private _updateSky() {
     // Un plan ouvert avant que la 3D ne soit là : le beau temps l'attendait.
     if (!this._fair && this._fairFor.size) this._syncFair();
-    // Un soir de neige, le temps de décorer.
-    if (this._fair || this._xmasMode) return;
+    // Un soir de neige le temps de décorer, la nuit le temps d'essayer une ambiance.
+    if (this._fair || this._xmasMode || this._moods) return;
     // Le 1er décembre et le 7 janvier passent aussi sur un écran resté allumé.
     if (this._christmas ? !inSeason(new Date()) : this._xmasDue()) this._syncChristmas();
     if (this._sim?.isActive) this._sim.applySimulation();
@@ -1137,13 +1137,18 @@ export class Ha3dFloorplan extends HTMLElement {
   private _marks: RoomMarks | null = null;
   /** La vue d'avant la conversation, pour y revenir si personne n'a bougé entre-temps. */
   private _talkFrom: { pos: THREE.Vector3; target: THREE.Vector3; floor: number; moved: boolean } | null = null;
+  /** D'où l'on regarde, pour y revenir. Le mode qu'on vient de quitter rend peut-être la vue en ce moment : c'est alors là qu'elle va. */
+  private _viewNow() {
+    const to = this._camAnimTo;
+    return { pos: (to?.pos ?? this.camera!.position).clone(), target: (to?.target ?? this.controls!.target).clone(), floor: this._floorIndex(), moved: false };
+  }
 
   private _openTalk(listen = false) {
     const root = this.overlayContainer, { scene, camera, controls, canvas } = this;
     if (!root || !this._hass || !scene || !camera || !controls || !canvas || !this.modelLoaded) return;
     this._leaveModes();
     this._ui?.setMode(true);
-    this._talkFrom = { pos: camera.position.clone(), target: controls.target.clone(), floor: this._floorIndex(), moved: false };
+    this._talkFrom = this._viewNow();
     this._marks = this._newMarks(root, scene, camera, canvas);
     this._talk = new Talk({
       root,
@@ -1304,7 +1309,7 @@ export class Ha3dFloorplan extends HTMLElement {
     this._leaveModes();
     this._ui?.setMode(true);
     this._skyBack = this._env.remember();
-    this._talkFrom = { pos: camera.position.clone(), target: controls.target.clone(), floor: this._floorIndex(), moved: false };
+    this._talkFrom = this._viewNow();
     this._moods = new Moods({
       root,
       rooms: () => {
@@ -1379,7 +1384,7 @@ export class Ha3dFloorplan extends HTMLElement {
     this._leaveModes();
     this._ui?.setMode(true);
     this._skyBack = this._env.remember();
-    this._talkFrom = { pos: camera.position.clone(), target: controls.target.clone(), floor: this._floorIndex(), moved: false };
+    this._talkFrom = this._viewNow();
     this._env.applySunLight(-12, 300);
     this._env.applyWeather('snowy', { snow: 1, wet: 0 }, true);
     this._ui?.setActiveRoom(null);
@@ -1446,7 +1451,9 @@ export class Ha3dFloorplan extends HTMLElement {
     this._leaveModes();
     this._ui?.setMode(true);
     this._ui?.setHidden(true);
-    this._talkFrom = { pos: camera.position.clone(), target: controls.target.clone(), floor: this._floorIndex(), moved: false };
+    this._talkFrom = this._viewNow();
+    // Le plateau se cadre d'un coup : le retour vers la maison, encore en route, l'aurait ramené trop près.
+    this._camAnimTo = null;
     this._print = new PrintMode({
       root,
       stage: (scene, box) => {
@@ -1526,7 +1533,7 @@ export class Ha3dFloorplan extends HTMLElement {
     if (!root || !scene || !camera || !controls || !canvas || !this.modelLoaded || this._glance) return;
     this._leaveModes();
     this._ui?.setMode(true);
-    this._talkFrom = { pos: camera.position.clone(), target: controls.target.clone(), floor: this._floorIndex(), moved: false };
+    this._talkFrom = this._viewNow();
     this._marks = this._newMarks(root, scene, camera, canvas);
     this._glance = new GlancePanel({
       root,
