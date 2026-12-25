@@ -90,6 +90,12 @@ export interface GoToViewAction {
   view_id: string;
 }
 
+/** Montre une pièce du plan ; `room` : « étage:pièce », vide pour toute la maison. */
+export interface GoToRoomAction {
+  type: 'go_to_room';
+  room: string;
+}
+
 /**
  * Fait pulser une ancre pour attirer l'œil.
  *
@@ -127,6 +133,7 @@ export interface CallServiceAction {
 
 export type Action =
   | GoToViewAction
+  | GoToRoomAction
   | HighlightAnchorAction
   | ToastAction
   | CallServiceAction;

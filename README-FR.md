@@ -69,7 +69,7 @@ Une maison de démo est fournie pour essayer la carte avec vos propres lumières
 | Appareils vivants | La télé montre l'affiche du film et éclaire la pièce, le linge tourne, le radiateur rougeoie, le robot fait sa tournée. |
 | Capteurs | Valeurs affichées à l'endroit où vous placez les ancres. |
 | Commandes | Clic sur une ancre pour piloter l'appareil, appui long pour ouvrir ses détails. L'action dépend du type d'entité. |
-| Règles | Déplacement de la caméra, mise en évidence d'une ancre ou message selon l'état d'une entité. |
+| Réactions | Une porte s'ouvre, une fuite est détectée, il est 22 h : la carte montre la pièce ou un message. Des idées toutes prêtes avec vos appareils. |
 | Météo et soleil | La lumière suit le soleil de chez vous, de l'aube à l'heure dorée, puis la lune et les étoiles. Pluie, neige qui tient au sol, brouillard et orages viennent de votre entité météo. |
 | À voir et veille | Une fenêtre ouverte avant la pluie, une lampe oubliée, une pile faible : la carte vous le signale. Sur une tablette au mur, la veille affiche l'heure et la météo. |
 | Murs | Murs debout avec le toit, coupés, fantômes ou baissés. |
@@ -139,15 +139,15 @@ Chaque séquence ci-dessous a été enregistrée dans un vrai Home Assistant, av
     <td>Une porte, une fenêtre ou un volet bouge avec son entité. <a href="docs/guide-fr.md#ouvrants">Guide des ouvrants →</a></td>
   </tr>
   <tr>
-    <th>Pièces, vues et règles</th>
+    <th>Pièces, vues et réactions</th>
     <th>Météo, ciel et nuit</th>
   </tr>
   <tr>
-    <td><img src="assets/rules.gif" alt="Aller dans une pièce depuis la barre des pièces, puis une règle de mouvement qui amène la caméra à l'entrée" width="400" /></td>
+    <td><img src="assets/rules.gif" alt="Aller dans une pièce depuis la barre des pièces, puis un détecteur de mouvement qui amène la caméra à l'entrée" width="400" /></td>
     <td><img src="assets/weather.gif" alt="Nuages, pluie, crépuscule et nuit sur la maison 3D, fenêtres éclairées" width="400" /></td>
   </tr>
   <tr>
-    <td>Allez dans une pièce d'un toucher. Une règle peut amener la caméra à l'entrée quand quelqu'un arrive. <a href="docs/guide-fr.md#moteur-de-règles">Guide des règles →</a></td>
+    <td>Allez dans une pièce d'un toucher. La carte peut aller d'elle-même à l'entrée quand quelqu'un arrive. <a href="docs/guide-fr.md#réactions">Guide des réactions →</a></td>
     <td>Le ciel suit votre entité météo et le soleil. La nuit, les pièces éclairées brillent de dehors. <a href="docs/guide-fr.md#environnement">Guide de l'environnement →</a></td>
   </tr>
 </table>
@@ -267,7 +267,7 @@ Un plan importé depuis la carte passe devant `model_url`.
 | Animer les portes, les volets ou les animations du GLB | [Ouvrants](docs/guide-fr.md#ouvrants) |
 | Teinter ou montrer / cacher des objets selon les entités | [Effets](docs/guide-fr.md#effets) |
 | Enregistrer des points de vue et passer de l'un à l'autre | [Vues caméra](docs/guide-fr.md#vues-caméra) |
-| Faire réagir la vue aux états des entités | [Moteur de règles](docs/guide-fr.md#moteur-de-règles) |
+| Faire réagir la vue aux états des entités | [Réactions](docs/guide-fr.md#réactions) |
 | Relier le soleil et la météo | [Environnement](docs/guide-fr.md#environnement) |
 | Ajuster les ombres, l'exposition et l'apparence de la scène | [Rendu et apparence](docs/guide-fr.md#rendu-et-apparence) |
 | Retrouver les raccourcis ou la configuration de la carte | [Raccourcis clavier](docs/guide-fr.md#raccourcis-clavier-mode-édition) · [Référence YAML](docs/guide-fr.md#configuration-yaml-complète) |

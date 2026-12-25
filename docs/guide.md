@@ -13,7 +13,7 @@
 - [Openings](#openings)
 - [Effects](#effects)
 - [Camera views](#camera-views)
-- [Rules engine](#rules-engine)
+- [Reactions](#reactions)
 - [Environment](#environment)
 - [Rendering and appearance](#rendering-and-appearance)
 - [Keyboard shortcuts (edit mode)](#keyboard-shortcuts-edit-mode)
@@ -194,7 +194,7 @@ If the scene already has openings, the card asks: **Keep mine**, **Add the new o
 
 ### Importing again
 
-Drop your plan again after editing it in Sweet Home 3D: anchors, rules, cards and camera views are kept, and the camera frames the new model. Importing over the demo house starts from a clean scene. An imported plan takes precedence over the card's `model_url`.
+Drop your plan again after editing it in Sweet Home 3D: anchors, reactions, cards and camera views are kept, and the camera frames the new model. Importing over the demo house starts from a clean scene. An imported plan takes precedence over the card's `model_url`.
 
 ---
 
@@ -476,7 +476,7 @@ In the Camera tab you can **rename** a view (✎), **reorder** it (↑ / ↓), h
 
 ### Hidden views
 
-A view can be marked as **hidden**: it won't appear in the navigation bar but remains available for rules (e.g. "fly to the kitchen when motion is detected").
+A view can be marked as **hidden**: it won't appear in the navigation bar but remains available for reactions (e.g. "fly to the kitchen when motion is detected").
 
 ### Start view and lock
 
@@ -488,60 +488,41 @@ In **Settings → Camera and dots**:
 
 ---
 
-## Rules engine
+<a id="rules-engine"></a>
 
-Rules let you create visual automations internal to the 3D scene.
+## Reactions
 
-### Rule structure
+When something happens at home, or at a set time, the card shows the room or a message. A door opens: it shows the entrance. It is ten in the evening: it goes back to the whole home.
 
-```
-WHEN   [trigger]       →  a state change occurs
-IF     [conditions]    →  all conditions are true (optional)
-THEN   [actions]       →  execute one or more actions
-```
+Reactions only change what the card shows. To switch a lamp on by itself, create an automation: **Explore**, then **Automations**.
 
-### Triggers
+### Start from an idea
 
-| Type | Description |
+**Edit**, then **Show all options**, then **Reactions**. The card offers ready-made ideas, with your own rooms and devices:
+
+| Idea | What it needs |
 |---|---|
-| **State change** | Fires when an entity's state changes. Optional `from` and `to` filters |
+| A leak, smoke or gas detector gives the alarm | that detector |
+| A door or window opens | an opening sensor |
+| A lamp has been left on for two hours | a lamp |
+| Someone walks past a detector | a motion detector |
+| Someone comes home | a person in Home Assistant |
+| Every evening at 10 pm, go back to the whole home | nothing |
 
-*Example: "When `binary_sensor.living_room_motion` changes from `off` to `on`"*
+**Try it** shows the result right away. **Add** keeps the idea; tap it in the list to change it.
 
-### Conditions
+### Write your own
 
-Conditions gate execution (AND logic: all must be true).
-
-| Operator | Description |
+| Part | What you choose |
 |---|---|
-| `=` | Equal |
-| `≠` | Not equal |
-| `>` `<` `≥` `≤` | Numeric comparisons |
-| `contains` | Text contains value |
+| **When** | A device changes, a reading crosses a limit, or a time |
+| **Only if** (optional) | A device is in a given state, or the time is between two hours |
+| **Then** | Show a room, show a message, make a device blink, go to a saved view, or send an order to Home Assistant (`light.turn_on`) |
 
-Each condition can be **negated** ("Hide if" mode).
-
-### Actions
-
-| Action | Description |
-|---|---|
-| **Go to view** | Animate camera to a saved viewpoint |
-| **Highlight anchor** | Pulse an anchor in the colour of your choice |
-| **Toast** | Show a short message inside the card |
-| **Call service** | Call an HA service (e.g. `light.turn_on`, `notify.mobile`) |
-
-### Concrete example
-
-> **Rule "Intrusion alert"**
-> - Trigger: `binary_sensor.front_door` changes to `on`
-> - Condition: `alarm_control_panel.home` = `armed_away`
-> - Actions:
->   - Go to view "Entrance"
->   - Highlight the `light.entrance` anchor in red
->   - Toast "Someone at the front door"
+If the card is in standby, a reaction wakes it up. Nothing fires while you are editing your home.
 
 <p align="center">
-  <img src="../assets/rules.gif" alt="Rules engine in action" width="600" />
+  <img src="../assets/rules.gif" alt="The camera goes to the entrance when someone comes in" width="600" />
 </p>
 
 ---

@@ -1,10 +1,11 @@
-import { EditHome, type EditHomeOptions, type HomeRoom } from './edit-home';
+import { EditHome, hasDevices, type EditHomeOptions, type HomeRoom } from './edit-home';
 import { AiGuide, type GuideApi } from '../ai/guide';
 import type { Hass, CardConfig, EditableAnchor, CameraView, SceneSettings } from '../types';
 import type { SceneCard, SceneCardType } from '../cards/types';
 import { CARD_DEFAULT_ACCENT, CARD_TYPE_LABELS, CARDS_ENABLED } from '../cards/types';
 import type { AnchorEditor, EditorTool } from '../editor';
 import type { OwlnestRule } from '../rules/types';
+import { EVENING, reactionIdeas, type ReactionHome, type ReactionKind } from '../rules/ideas';
 import { normalizeRule } from '../rules/types';
 import { makeDraggable, type WindowPos } from './draggable';
 import { t, tn, setLang, type StringKey } from '../i18n';
@@ -168,6 +169,16 @@ const KIND_LABEL: Record<AnchorKind, () => string> = {
   nav:    () => t('anchorKindNav'),
 };
 
+/** « Allumé », et non « 78 % » : on nomme un état, pas celui du moment. */
+const kindOnly = (a?: Record<string, unknown>) => ({ device_class: a?.device_class });
+
+/** Ce qui arrive, pour chaque réaction proposée ; et le message affiché. */
+const REACTION_TITLE: Record<ReactionKind, StringKey> = {
+  alert: 'ruleIdeaAlert', opens: 'ruleIdeaOpens', forgotten: 'ruleIdeaForgotten', motion: 'ruleIdeaMotion',
+  lamp: 'ruleIdeaLamp', person: 'ruleIdeaPerson', evening: 'ruleIdeaEvening',
+};
+const REACTION_SAY: Partial<Record<ReactionKind, StringKey>> = { alert: 'ruleSayAlert', forgotten: 'ruleSayForgotten', person: 'ruleSayPerson' };
+
 /**
  * Résumé d'une règle en une ligne, pour que la liste soit lisible sans ouvrir
  * chaque entrée. Les libellés d'états passent par les descripteurs, donc on lit
@@ -177,6 +188,9 @@ function ruleSummary(
   rule: OwlnestRule,
   hass: Hass | null,
   views: CameraView[],
+  rooms: ReactionHome['rooms'] = [],
+  /** Dit « affiche un message » plutôt que le message lui-même. */
+  short = false,
 ): string {
   const r = normalizeRule(rule);
 
@@ -185,7 +199,7 @@ function ruleSummary(
     return (typeof fn === 'string' && fn) ? fn : (id.split('.')[1] ?? id);
   };
   const stOf = (id: string, v?: string) =>
-    v ? stateLabel(id, v, hass?.states[id]?.attributes ?? {}) : null;
+    v ? stateLabel(id, v, kindOnly(hass?.states[id]?.attributes)) : null;
 
   const triggers = (r.triggers ?? []).map((tr) => {
     if (tr.type === 'time') return `${t('ruleSummaryAt')} ${tr.at}`;
@@ -196,16 +210,18 @@ function ruleSummary(
       return parts.join(' ') || nameOf(tr.entity_id);
     }
     const to = stOf(tr.entity_id, tr.to);
-    const held = tr.for ? ` ${Math.round(tr.for / 60) || 1}′` : '';
-    return `${nameOf(tr.entity_id)}${to ? ` → ${to}` : ''}${held}`;
+    const min = Math.round((tr.for ?? 0) / 60) || 1;
+    const held = tr.for ? ` (${min >= 60 && min % 60 === 0 ? `${min / 60} h` : `${min} min`})` : '';
+    return `${nameOf(tr.entity_id)}${to ? ` : ${to.toLowerCase()}` : ''}${held}`;
   });
 
   const actions = (r.actions ?? []).map((a) => {
     if (a.type === 'go_to_view') {
       return `${t('ruleSummaryGo')} ${views.find((v) => v.id === a.view_id)?.label ?? '?'}`;
     }
+    if (a.type === 'go_to_room') return a.room ? `${t('ruleSummaryShow')} ${rooms.find((x) => x.key === a.room)?.name ?? '?'}` : t('ruleSummaryWhole');
     if (a.type === 'highlight_anchor') return `${t('ruleSummaryHighlight')} ${nameOf(a.anchor)}`;
-    if (a.type === 'toast') return `« ${a.message || '…'} »`;
+    if (a.type === 'toast') return short ? t('ruleSummaryMessage') : `« ${a.message || '…'} »`;
     return `${a.domain}.${a.service}`;
   });
 
@@ -226,6 +242,7 @@ function ruleIsComplete(rule: OwlnestRule): boolean {
   for (const tr of r.triggers ?? []) {
     if (tr.type === 'time') { if (!tr.at) return false; continue; }
     if (!tr.entity_id) return false;
+    if (tr.type === 'numeric_state' && tr.above === undefined && tr.below === undefined) return false;
   }
   for (const a of r.actions ?? []) {
     if (a.type === 'go_to_view' && !a.view_id) return false;
@@ -360,6 +377,8 @@ export class EditPanel {
    * carte, qui seule sait appliquer les actions sur la scène.
    */
   onTestRule?: (rule: OwlnestRule) => void;
+  /** Les pièces et les appareils dont une réaction peut parler. */
+  reactionHome?: () => ReactionHome;
   /** Ouvrants Sweet Home 3D reconnus dans le modèle et pas encore ajoutés. */
   countDetectedOpenings?: () => number;
   /** Ajoute ces ouvrants à la scène. */
@@ -1163,7 +1182,6 @@ export class EditPanel {
     const hass = this.getHass();
 
     const cards = this.getCards ? this.getCards() : [];
-    const rulesCount = (this.getRules?.() ?? []).length;
     const partsCount = (this.getParts?.() ?? []).length;
     const effectsCount = (this.getEffects?.() ?? []).length;
 
@@ -1503,11 +1521,10 @@ export class EditPanel {
     const rulesPane = tabPanes.get('rules')!;
     rulesPane.style.cssText += ';overflow:hidden;';
 
-    buildTabHeader(rulesPane, t('tabRules'), t('tabRulesDesc'), {
-      label: t('addRule'),
-      badge: 'BETA',
+    buildTabHeader(rulesPane, t('tabRules'), [t('tabRulesDesc'), hasDevices(this.getHass()?.states) ? t('tabRulesAuto') : ''].join(' ').trim(), {
+      label: t('ruleNew'),
       onClick: () => this._openRuleModal(null, () => this._fillRulesList(rulesBody)),
-    }, rulesCount);
+    });
 
     const rulesBody = document.createElement('div');
     rulesBody.style.cssText = 'overflow-y:auto;flex:1;min-height:0;';
@@ -4387,35 +4404,25 @@ export class EditPanel {
   private _fillRulesList(pane: HTMLDivElement) {
     pane.innerHTML = '';
     pane.classList.remove('ow-legacy');
-    const rules = this.getRules ? this.getRules() : [];
-
-    if (rules.length === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'ow-empty';
-      const b = document.createElement('b');
-      b.textContent = t('rulesEmpty');
-      empty.append(b, document.createTextNode(t('rulesEmptyHint')));
-      pane.appendChild(empty);
-      return;
-    }
+    const rules = this.getRules ? this.getRules() : [], home = this.reactionHome?.();
 
     rules.forEach((rule) => {
       const enabled = rule.enabled !== false;
       const row = document.createElement('div');
-      row.className = `ow-dev${enabled ? '' : ' ow-off'}`;
+      row.className = `ow-dev ow-react${enabled ? '' : ' ow-off'}`;
       row.tabIndex = 0;
       row.setAttribute('role', 'button');
       const tile = document.createElement('span');
       tile.className = 'ow-tile';
-      if (enabled) tile.style.cssText = 'background:color-mix(in srgb, var(--ow-acc) 18%, transparent);color:var(--ow-acc);';
       tile.append(icon('bolt', 18));
       const col = document.createElement('span');
       col.className = 'ow-nm';
       const name = document.createElement('b');
-      name.textContent = rule.label || ruleSummary(rule, this.getHass(), this.getViews?.() ?? []).split('  →  ')[0] || `${t('ruleDefaultLabel')} ${rule.id.slice(-4)}`;
+      const whole = ruleSummary(rule, this.getHass(), this.getViews?.() ?? [], home?.rooms), [when, then] = whole.split('  →  ');
+      name.textContent = rule.label || when;
       const sub = document.createElement('span');
-      sub.textContent = ruleSummary(rule, this.getHass(), this.getViews?.() ?? []);
-      sub.title = sub.textContent;
+      sub.textContent = rule.label ? whole : then;
+      sub.title = whole;
       col.append(name, sub);
 
       const btns = document.createElement('span');
@@ -4457,9 +4464,60 @@ export class EditPanel {
       row.append(tile, col, btns, sw);
       const open = () => this._openRuleModal(rule, () => this._fillRulesList(pane));
       row.addEventListener('click', open);
-      row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+      row.addEventListener('keydown', (e) => { if (e.target === row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); } });
       pane.appendChild(row);
     });
+    if (home) this._ruleIdeas(pane, rules, home);
+  }
+
+  /** Des réactions prêtes, avec les appareils et les pièces de la personne. */
+  private _ruleIdeas(pane: HTMLDivElement, rules: OwlnestRule[], home: ReactionHome) {
+    const ideas = reactionIdeas(home, rules, (kind, name) => t(REACTION_SAY[kind] ?? 'ruleSayAlert').replace('{name}', name));
+    if (!ideas.length) {
+      if (rules.length) return;
+      const empty = document.createElement('div');
+      empty.className = 'ow-empty';
+      empty.append(Object.assign(document.createElement('b'), { textContent: t('rulesEmpty') }), document.createTextNode(t('rulesEmptyHint')));
+      pane.appendChild(empty);
+      return;
+    }
+    pane.append(Object.assign(document.createElement('div'), { className: 'ow-react-t', textContent: t('ruleIdeas') }));
+    for (const idea of ideas) {
+      const row = document.createElement('div');
+      row.className = 'ow-react-idea';
+      row.dataset.idea = idea.kind;
+      const col = document.createElement('div'), what = document.createElement('span');
+      const does = ruleSummary({ id: '', ...idea.rule }, this.getHass(), [], home.rooms, true).split('  →  ')[1];
+      what.textContent = does.charAt(0).toUpperCase() + does.slice(1);
+      col.append(Object.assign(document.createElement('b'), { textContent: t(REACTION_TITLE[idea.kind]).replace('{name}', idea.name).replace('{time}', EVENING) }), what);
+      const btns = document.createElement('div');
+      btns.className = 'ow-react-b';
+      const btn = (label: StringKey, act: string, run: () => void) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ow-btn ow-small';
+        b.textContent = t(label);
+        b.dataset.act = act;
+        b.addEventListener('click', run);
+        btns.append(b);
+      };
+      btn('ruleTry', 'try', () => this._tryRule({ id: '', ...idea.rule }));
+      btn('ruleIdeaAdd', 'add', () => {
+        this._pushRuleSnap();
+        void this.saveRules?.([...(this.getRules?.() ?? []), { id: `rule_${Date.now()}`, enabled: true, ...idea.rule }]).then(() => this._fillRulesList(pane));
+      });
+      row.append(col, btns);
+      pane.appendChild(row);
+    }
+  }
+
+  /** Joue une réaction tout de suite ; sur un téléphone, le panneau s'efface pour laisser voir la maison. */
+  private _tryRule(rule: OwlnestRule) {
+    if (this._narrow && this._panelOpen) {
+      this._setPanelOpen(false);
+      window.setTimeout(() => { if (this._panel?.isConnected) this._setPanelOpen(true); }, 4000);
+    }
+    this.onTestRule?.(rule);
   }
 
   /**
@@ -7543,7 +7601,9 @@ export class EditPanel {
     const fieldStyle = 'margin-bottom:10px;';
     const hass = this.getHass();
     const views = this.getViews?.() ?? [];
-    const cards = this.getCards?.() ?? [];
+    const rooms = this.reactionHome?.().rooms ?? [];
+    // Sans appareil, il reste l'heure.
+    const some = hasDevices(hass?.states) || Object.keys(hass?.states ?? {}).some((id) => id.startsWith('person.'));
 
     // Working copy
     const draft: OwlnestRule = existing
@@ -7552,10 +7612,10 @@ export class EditPanel {
           id: `rule_${Date.now()}`,
           label: '',
           enabled: true,
-          triggers: [{ type: 'entity_state', entity_id: '' }],
+          triggers: [some ? { type: 'entity_state', entity_id: '' } : { type: 'time', at: EVENING }],
           conditions: [],
           logic: 'and',
-          actions: [],
+          actions: [{ type: 'go_to_room', room: '' }],
         };
     draft.triggers ??= [];
     draft.conditions ??= [];
@@ -7708,7 +7768,7 @@ export class EditPanel {
       });
       // Une cible enregistrée dont l'ancre a été supprimée reste visible, sinon
       // ouvrir la règle l'effacerait en silence.
-      if (current && !seen.has(current)) out.push([current, `${current} ⚠`]);
+      if (current && !seen.has(current)) out.push([current, `${nameOf(current)} (${t('ruleGone')})`]);
       return out;
     };
 
@@ -7716,7 +7776,7 @@ export class EditPanel {
       const st = entityId ? hass?.states[entityId] : undefined;
       const opts: [string, string][] = [['', t('ruleAnyState')]];
       for (const s of knownStates(entityId, st?.state)) {
-        opts.push([s, stateLabel(entityId, s, st?.attributes ?? {})]);
+        opts.push([s, stateLabel(entityId, s, kindOnly(st?.attributes))]);
       }
       if (value && !opts.some(([v]) => v === value)) opts.push([value, value]);
       return opts;
@@ -7732,6 +7792,14 @@ export class EditPanel {
         onChange(Number.isFinite(n) ? n : undefined);
       });
       return i;
+    };
+
+    /** Les mesures d'un appareil dont l'état n'est pas un nombre, la plus utile en premier. */
+    const measures = (id: string): string[] => {
+      const s = id ? hass?.states[id] : undefined;
+      if (!s || (s.state !== '' && Number.isFinite(Number(s.state)))) return [];
+      const rank = (a: string) => (/^current_/.test(a) ? 0 : /^(temperature|humidity|brightness|battery)/.test(a) ? 1 : 2);
+      return Object.keys(s.attributes ?? {}).filter((a) => typeof s.attributes![a] === 'number' && !/^(supported_|min_|max_)|_step$/.test(a)).sort((a, b) => rank(a) - rank(b));
     };
 
     const linkBtn = (label: string, onClick: () => void) => {
@@ -7754,23 +7822,16 @@ export class EditPanel {
       return b;
     };
 
-    /** Bloc coloré d'une phase de la règle. */
-    const PHASE_ICON: Record<string, string> = { '⚡': 'bolt', '⊘': 'eyeOff', '▶': 'play' };
-    const phase = (accent: string, tint: string, glyph: string, title: string) => {
+    /** Une partie de la réaction : quand, seulement si, alors. */
+    const phase = (title: string) => {
       const box = mk('div') as HTMLDivElement;
       box.className = 'ow-card';
-      box.style.cssText = `padding:12px;margin-bottom:10px;background:color-mix(in srgb, ${tint} 100%, var(--ow-chrome2));`;
-      const hdr = mk('div') as HTMLDivElement;
-      hdr.style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:10px;';
-      const ic = icon(PHASE_ICON[glyph] ?? 'bolt', 17);
-      ic.style.color = accent;
-      const tt = mk('span') as HTMLSpanElement;
+      box.style.cssText = 'padding:12px;margin-bottom:10px;';
+      const tt = mk('div') as HTMLDivElement;
       tt.textContent = title;
-      tt.style.cssText = 'font-size:13.5px;font-weight:700;color:var(--ow-text);';
-      hdr.append(ic, tt);
-      box.appendChild(hdr);
+      tt.style.cssText = 'font-size:13.5px;font-weight:700;color:var(--ow-text);margin-bottom:10px;';
       const body = mk('div') as HTMLDivElement;
-      box.appendChild(body);
+      box.append(tt, body);
       return { box, body };
     };
 
@@ -7779,55 +7840,8 @@ export class EditPanel {
     // qui en avait.
     let syncNamePlaceholder = () => {};
 
-    // ── Exemples de départ ───────────────────────────────────────────────────
-    if (!existing) {
-      const tplTitle = mk('div') as HTMLDivElement;
-      tplTitle.style.cssText = 'font-size:12px;font-weight:600;color:var(--ow-muted);margin-bottom:8px;';
-      tplTitle.textContent = t('ruleTplTitle');
-      bodyInner.appendChild(tplTitle);
-
-      const tplRow = mk('div') as HTMLDivElement;
-      tplRow.className = 'ow-chips';
-      tplRow.style.marginBottom = '14px';
-
-      const templates: Array<[string, () => void]> = [
-        [t('ruleTplDoor'), () => {
-          draft.triggers = [{ type: 'entity_state', entity_id: '', to: 'on' }];
-          draft.actions = [{ type: 'go_to_view', view_id: '' }, { type: 'highlight_anchor', anchor: '' }];
-        }],
-        [t('ruleTplLeak'), () => {
-          draft.triggers = [{ type: 'entity_state', entity_id: '', to: 'on' }];
-          draft.actions = [
-            { type: 'toast', message: t('ruleTplLeakMsg'), level: 'warn' },
-            { type: 'highlight_anchor', anchor: '' },
-          ];
-        }],
-        [t('ruleTplTime'), () => {
-          draft.triggers = [{ type: 'time', at: '22:00' }];
-          draft.actions = [{ type: 'go_to_view', view_id: '' }];
-        }],
-        [t('ruleTplEmpty'), () => {
-          draft.triggers = [{ type: 'entity_state', entity_id: '' }];
-          draft.actions = [];
-        }],
-      ];
-
-      templates.forEach(([label, apply], i) => {
-        const c = mk('button') as HTMLButtonElement;
-        c.type = 'button';
-        c.textContent = label;
-        c.className = i === templates.length - 1 ? 'ow-chip2' : 'ow-chip2 ow-on';
-        c.addEventListener('click', () => {
-          apply();
-          renderTriggers(); renderConditions(); renderActions();
-        });
-        tplRow.appendChild(c);
-      });
-      bodyInner.appendChild(tplRow);
-    }
-
     // ── Quand ────────────────────────────────────────────────────────────────
-    const whenPhase = phase('#378ADD', 'rgba(56,138,221,0.09)', '⚡', t('ruleWhen'));
+    const whenPhase = phase(t('ruleWhen'));
     bodyInner.appendChild(whenPhase.box);
 
     const renderTriggers = () => {
@@ -7837,8 +7851,7 @@ export class EditPanel {
         block.style.cssText = idx > 0 ? 'margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.07);' : '';
 
         const kindSel = pillSel([
-          ['entity_state', t('ruleTrigState')],
-          ['numeric_state', t('ruleTrigNumeric')],
+          ...(some || trg.type !== 'time' ? [['entity_state', t('ruleTrigState')], ['numeric_state', t('ruleTrigNumeric')]] as [string, string][] : []),
           ['time', t('ruleTrigTime')],
         ], trg.type, (v) => {
           draft.triggers![idx] = v === 'time'
@@ -7874,7 +7887,10 @@ export class EditPanel {
         } else {
           block.appendChild(sentence(
             entityPill(trg.entity_id, (id) => {
-              (draft.triggers![idx] as typeof trg).entity_id = id;
+              const cur = draft.triggers![idx] as typeof trg;
+              cur.entity_id = id;
+              // Un thermostat dit « chauffage » : sa mesure est à côté.
+              cur.attribute = measures(id)[0];
               renderTriggers();
             }),
             pillSel([['above', t('ruleGoesAbove')], ['below', t('ruleGoesBelow')]],
@@ -7893,16 +7909,12 @@ export class EditPanel {
               else cur.above = n;
             }),
           ));
-          const attrLine = mk('div') as HTMLDivElement;
-          const attrInp = mk('input') as HTMLInputElement;
-          attrInp.placeholder = t('ruleAttributePh');
-          attrInp.value = trg.attribute ?? '';
-          attrInp.style.cssText = PILL + 'width:150px;';
-          attrInp.addEventListener('input', () => {
-            (draft.triggers![idx] as typeof trg).attribute = attrInp.value.trim() || undefined;
-          });
-          attrLine.appendChild(sentence(word(t('ruleOnAttribute')), attrInp));
-          block.appendChild(attrLine);
+          const list = measures(trg.entity_id);
+          if (trg.attribute && !list.includes(trg.attribute)) list.unshift(trg.attribute);
+          if (list.length) {
+            block.appendChild(sentence(word(t('ruleOnAttribute')), pillSel(list.map((a) => [a, a.replace(/_/g, ' ')]), trg.attribute ?? '',
+              (v) => { (draft.triggers![idx] as typeof trg).attribute = v || undefined; })));
+          }
         }
 
         // Durée : repliée derrière un lien, parce qu'elle est rarement utile.
@@ -7933,7 +7945,7 @@ export class EditPanel {
       const more = mk('div') as HTMLDivElement;
       more.style.cssText = 'margin-top:9px;';
       more.appendChild(linkBtn(t('ruleOrSomethingElse'), () => {
-        draft.triggers = [...(draft.triggers ?? []), { type: 'entity_state', entity_id: '' }];
+        draft.triggers = [...(draft.triggers ?? []), some ? { type: 'entity_state', entity_id: '' } : { type: 'time', at: '08:00' }];
         renderTriggers();
       }));
       whenPhase.body.appendChild(more);
@@ -7944,10 +7956,15 @@ export class EditPanel {
     const ifHost = mk('div') as HTMLDivElement;
     bodyInner.appendChild(ifHost);
 
+    // Les trois derniers ne servent plus qu'aux réactions qui les ont déjà.
     const OPS: [string, string][] = [
       ['eq', t('ruleOpIs')], ['neq', t('ruleOpIsNot')],
-      ['gt', '>'], ['lt', '<'], ['gte', '≥'], ['lte', '≤'],
+      ['gt', t('ruleOpAbove')], ['lt', t('ruleOpBelow')], ['gte', '≥'], ['lte', '≤'],
       ['contains', t('ruleOpContains')],
+    ];
+    const condLinks = (after: () => void) => [
+      ...(some ? [linkBtn(t('ruleAddConditionLink'), () => { (draft.conditions ??= []).push({ entity_id: '', operator: 'eq', value: '' }); after(); })] : []),
+      linkBtn(t('ruleAddTimeWindow'), () => { (draft.conditions ??= []).push({ type: 'time', after: EVENING, before: '07:00' }); after(); }),
     ];
 
     const renderConditions = () => {
@@ -7959,16 +7976,13 @@ export class EditPanel {
         const idle = mk('div') as HTMLDivElement;
         idle.style.cssText = 'padding:10px 12px;margin-bottom:10px;border-radius:12px;border:1px dashed var(--ow-line);display:flex;gap:8px;align-items:center;flex-wrap:wrap;';
         idle.appendChild(word(t('ruleOnlyIf')));
-        idle.appendChild(linkBtn(t('ruleAddConditionLink'), () => {
-          draft.conditions = [{ entity_id: '', operator: 'eq', value: '' }];
-          renderConditions();
-        }));
+        idle.append(...condLinks(() => renderConditions()));
         ifHost.appendChild(idle);
         syncNamePlaceholder();
         return;
       }
 
-      const p = phase('#888780', 'rgba(136,135,128,0.09)', '⊘', t('ruleIf'));
+      const p = phase(t('ruleIf'));
       ifHost.appendChild(p.box);
 
       // Le ET/OU n'a de sens qu'à partir de deux conditions.
@@ -8002,11 +8016,14 @@ export class EditPanel {
               (draft.conditions![idx] as { entity_id: string }).entity_id = id;
               renderConditions();
             }),
-            pillSel(OPS, cond.operator, (v) => {
+            pillSel(OPS.filter(([v], k) => k < 4 || v === cond.operator), cond.operator, (v) => {
               (draft.conditions![idx] as typeof cond).operator = v as typeof cond.operator;
+              renderConditions();
             }),
-            pillSel(stateOptions(cond.entity_id, String(cond.value ?? '')), String(cond.value ?? ''),
-              (v) => { (draft.conditions![idx] as typeof cond).value = v; }),
+            ['gt', 'lt', 'gte', 'lte'].includes(cond.operator)
+              ? numInput(Number.isFinite(parseFloat(String(cond.value))) ? parseFloat(String(cond.value)) : undefined, '20', (n) => { (draft.conditions![idx] as typeof cond).value = n ?? ''; })
+              : pillSel([['', t('ruleChoose')], ...stateOptions(cond.entity_id, String(cond.value ?? '')).slice(1)], String(cond.value ?? ''),
+                (v) => { (draft.conditions![idx] as typeof cond).value = v; }),
           );
           row.appendChild(removeBtn(() => { draft.conditions!.splice(idx, 1); renderConditions(); }));
           block.appendChild(row);
@@ -8016,20 +8033,13 @@ export class EditPanel {
 
       const add = mk('div') as HTMLDivElement;
       add.style.cssText = 'margin-top:8px;display:flex;gap:12px;';
-      add.appendChild(linkBtn(t('ruleAddConditionLink'), () => {
-        draft.conditions = [...conds, { entity_id: '', operator: 'eq', value: '' }];
-        renderConditions();
-      }));
-      add.appendChild(linkBtn(t('ruleAddTimeWindow'), () => {
-        draft.conditions = [...conds, { type: 'time', after: '22:00' }];
-        renderConditions();
-      }));
+      add.append(...condLinks(() => renderConditions()));
       p.body.appendChild(add);
       syncNamePlaceholder();
     };
 
     // ── Alors ────────────────────────────────────────────────────────────────
-    const thenPhase = phase('#639922', 'rgba(99,153,34,0.09)', '▶', t('ruleThen'));
+    const thenPhase = phase(t('ruleThen'));
     bodyInner.appendChild(thenPhase.box);
 
     const renderActions = () => {
@@ -8040,13 +8050,15 @@ export class EditPanel {
         block.style.cssText = idx > 0 ? 'margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.07);' : '';
 
         const kindSel = pillSel([
-          ['go_to_view', t('ruleActionGoToView')],
-          ['highlight_anchor', t('ruleActionHighlight')],
+          ['go_to_room', t('ruleActionRoom')],
           ['toast', t('ruleActionToast')],
+          ...(action.type === 'highlight_anchor' || anchorOptions('').length > 1 ? [['highlight_anchor', t('ruleActionHighlight')] as [string, string]] : []),
+          ...(action.type === 'go_to_view' || views.length ? [['go_to_view', t('ruleActionGoToView')] as [string, string]] : []),
           ['call_service', t('ruleActionCallService')],
         ], action.type, (v) => {
           draft.actions[idx] =
-            v === 'go_to_view' ? { type: 'go_to_view', view_id: '' }
+            v === 'go_to_room' ? { type: 'go_to_room', room: '' }
+            : v === 'go_to_view' ? { type: 'go_to_view', view_id: '' }
             : v === 'highlight_anchor' ? { type: 'highlight_anchor', anchor: '' }
             : v === 'toast' ? { type: 'toast', message: '' }
             : { type: 'call_service', domain: '', service: '' };
@@ -8057,7 +8069,11 @@ export class EditPanel {
         head.appendChild(removeBtn(() => { draft.actions.splice(idx, 1); renderActions(); }));
         block.appendChild(head);
 
-        if (action.type === 'go_to_view') {
+        if (action.type === 'go_to_room') {
+          const opts: [string, string][] = [['', t('ruleWholeHomeOpt')], ...rooms.map((x) => [x.key, x.name] as [string, string])];
+          if (action.room && !rooms.some((x) => x.key === action.room)) opts.push([action.room, t('ruleGone')]);
+          block.appendChild(sentence(pillSel(opts, action.room, (v) => { (draft.actions[idx] as typeof action).room = v; })));
+        } else if (action.type === 'go_to_view') {
           const opts: [string, string][] = [['', t('ruleChoose')]];
           views.forEach((v) => opts.push([v.id ?? '', v.label]));
           block.appendChild(sentence(
@@ -8132,7 +8148,7 @@ export class EditPanel {
       const add = mk('div') as HTMLDivElement;
       add.style.cssText = 'margin-top:8px;';
       add.appendChild(linkBtn(draft.actions.length ? t('ruleAndAlso') : t('ruleAddFirstAction'), () => {
-        draft.actions.push({ type: 'go_to_view', view_id: '' });
+        draft.actions.push(draft.actions.some((a) => a.type === 'go_to_room') ? { type: 'toast', message: '' } : { type: 'go_to_room', room: '' });
         renderActions();
       }));
       thenPhase.body.appendChild(add);
@@ -8165,7 +8181,7 @@ export class EditPanel {
     labelInp.addEventListener('input', () => { draft.label = labelInp.value; });
     syncNamePlaceholder = () => {
       labelInp.placeholder = ruleIsComplete(draft)
-        ? ruleSummary(draft, hass, views).slice(0, 70)
+        ? ruleSummary(draft, hass, views, rooms).slice(0, 70)
         : t('ruleNameExPh');
     };
     syncNamePlaceholder();
@@ -8194,7 +8210,7 @@ export class EditPanel {
     testBtn.title = t('ruleTestHint');
     testBtn.className = 'ow-btn';
     testBtn.addEventListener('click', () => {
-      this.onTestRule?.(draft);
+      this._tryRule(draft);
       testBtn.textContent = t('ruleTestDone');
       window.setTimeout(() => { testBtn.textContent = t('ruleTry'); }, 1500);
     });
@@ -8211,12 +8227,9 @@ export class EditPanel {
     saveBtn.textContent = t('ruleModalSave');
     saveBtn.className = 'ow-btn ow-primary';
     saveBtn.addEventListener('click', async () => {
-      const bad = (draft.triggers ?? []).find((x) => x.type !== 'time' && !x.entity_id.trim());
-      if (bad || !(draft.triggers ?? []).length) {
-        saveBtn.textContent = t('ruleNeedsTrigger');
-        window.setTimeout(() => { saveBtn.textContent = t('ruleModalSave'); }, 2000);
-        return;
-      }
+      // Une condition restée vide bloquerait la réaction pour toujours.
+      const holes = (draft.conditions ?? []).some((c) => (c.type === 'time' ? !c.after && !c.before : !c.entity_id || c.value === ''));
+      if (!ruleIsComplete(draft) || holes) { missing.hidden = false; return; }
       draft.label = labelInp.value.trim() || undefined;
       draft.trigger = undefined;
       const current = this.getRules?.() ?? [];
@@ -8228,8 +8241,15 @@ export class EditPanel {
       onSaved();
     });
 
+    const missing = mk('div') as HTMLDivElement;
+    missing.className = 'ow-warn-t';
+    missing.style.cssText = 'padding:8px 14px 0;';
+    missing.textContent = t('ruleMissing');
+    missing.hidden = true;
+    bodyInner.addEventListener('click', () => { missing.hidden = true; });
+
     footer.append(testBtn, cancelBtn, saveBtn);
-    dialog.appendChild(footer);
+    dialog.append(missing, footer);
 
     host.appendChild(dialog);
   }

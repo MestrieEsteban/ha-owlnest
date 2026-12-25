@@ -151,6 +151,7 @@ import { STYLES as UI_STYLES, type UiPrefs } from './ui/theme';
 import { icon as uiIcon } from './ui/icons';
 import { Tour, tourSeen, markTourSeen, type TourStep } from './ui/tour';
 import type { OwlnestRule, Action } from './rules/types';
+import type { ReactionHome } from './rules/ideas';
 
 /**
  * Largeur de reference d'une vignette, en fraction de la plus grande dimension
@@ -5001,6 +5002,7 @@ export class Ha3dFloorplan extends HTMLElement {
       },
     );
 
+    this._editPanel.reactionHome = () => this._reactionHome();
     this._editPanel.onTestRule = (rule) => this.runRuleNow(rule);
     this._editPanel.setInitialTab(tab);
     // Le panneau ancré à droite : la 3D se recentre sur ce qui reste visible.
@@ -8580,7 +8582,10 @@ export class Ha3dFloorplan extends HTMLElement {
 
   private _executeAction(action: Action) {
     if (!this._hass) return;
+    // En veille, personne ne verrait la réaction.
+    if (action.type !== 'call_service' && this._idle?.on) this._idle.passed();
     switch (action.type) {
+      case 'go_to_room': this._showRoom(action.room); break;
       case 'go_to_view': {
         const views = normalizeViews(this._scene?.camera_views ?? []);
         const view = views.find((v) => v.id === action.view_id);
@@ -8605,6 +8610,31 @@ export class Ha3dFloorplan extends HTMLElement {
         this._hass.callService(action.domain, action.service, action.service_data ?? {});
         break;
     }
+  }
+
+  /** Montre une pièce, ou toute la maison si `key` est vide ou ne correspond plus à rien. */
+  private _showRoom(key: string) {
+    if (this._visit || this._planEditor || this._construction || !this.camera) return;
+    const known = this._reactionRooms().some((r) => r.key === key);
+    if (known && !this._editMode) { this._lookAt([], [key]); return; }
+    if (!this._editMode) this._ui?.setActiveRoom(null);
+    if (!known) { this._frameModel(true); return; }
+    const [floor, id] = [Number(key.split(':')[0]), key.slice(key.indexOf(':') + 1)];
+    if (floor !== this._floorIndex()) this._setFloor(floor);
+    this._flyToRoom(id);
+  }
+
+  private _reactionRooms(): ReactionHome['rooms'] {
+    if (!this._plan) return [];
+    const views = this._floors();
+    return views.flatMap((v, k) => planRooms(v.doc).map((r) => ({ key: `${k}:${r.id}`, name: views.length > 1 ? `${r.name} (${v.name})` : r.name })));
+  }
+
+  /** Ce dont les réactions peuvent parler ici : les pièces dessinées, les appareils présents. */
+  private _reactionHome(): ReactionHome {
+    const states = this._hass?.states ?? {}, placed = (id: string) => !!this._findPin(id);
+    const things = this._hass ? this._talkHome().things : [];
+    return { rooms: this._reactionRooms(), things: [...things.filter((x) => placed(x.entity)), ...things.filter((x) => !placed(x.entity))], states, placed };
   }
 
   private _evaluatePassiveConditions() {

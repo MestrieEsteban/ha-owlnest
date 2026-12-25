@@ -134,6 +134,13 @@ export const EDITOR_STYLES = `
 .ow-dev:hover .ow-rowbtns, .ow-dev.ow-on .ow-rowbtns, .ow-dev:focus-within .ow-rowbtns { opacity: 1; }
 .ow-dev .ow-ib { width: 30px; height: 30px; color: var(--ow-muted); }
 .ow-dev .ow-ib:hover { color: var(--ow-text); }
+.ow-react .ow-nm b, .ow-react .ow-nm span { white-space: normal; line-height: 1.35; }
+.ow-react-t { margin: 14px 16px 2px; font-size: 13px; font-weight: 700; color: var(--ow-text); }
+.ow-react-idea { margin: 0 16px; padding: 10px 0; border-bottom: 1px solid var(--ow-line); }
+.ow-react-idea:last-child { border-bottom: 0; }
+.ow-react-idea b { display: block; font-size: 13.5px; font-weight: 600; color: var(--ow-text); line-height: 1.35; }
+.ow-react-idea span { font-size: 12px; color: var(--ow-muted); line-height: 1.4; }
+.ow-react-b { display: flex; gap: 8px; margin-top: 8px; }
 .ow-empty { padding: 24px 18px; text-align: center; color: var(--ow-muted); font-size: 12.5px; line-height: 1.6; }
 .ow-empty b { display: block; color: var(--ow-text); font-size: 14px; margin-bottom: 4px; }
 .ow-warn { padding: 8px 14px; font-size: 11.5px; color: #f59e0b; background: rgba(245,158,11,0.08); border-bottom: 1px solid rgba(245,158,11,0.18); line-height: 1.5; }

@@ -124,4 +124,4 @@ Retour d'Esteban : « j'ai rien compris », le sapin « on peut pas le mettre pa
 - Les ampoules sont des `THREE.Points` du modèle ; `Christmas` leur prête sa matière animée et la reprend. Sans `raycast` neutre, des points arrêtent un clic à un mètre à la ronde.
 - La prise n'est proposée que si la maison a des appareils ; celle des guirlandes, seulement avec toutes les options.
 
-Reste à faire, dans cet ordre : « Règles » renommées et expliquées avec des exemples, le menu Explorer et les icônes du bas.
+« Règles » s'appelle « Réactions », avec des idées prêtes : voir [[Regles]]. Reste à faire, dans cet ordre : le menu Explorer et les noms sous les icônes du bas.

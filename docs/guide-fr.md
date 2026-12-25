@@ -13,7 +13,7 @@
 - [Ouvrants](#ouvrants)
 - [Effets](#effets)
 - [Vues caméra](#vues-caméra)
-- [Moteur de règles](#moteur-de-règles)
+- [Réactions](#réactions)
 - [Environnement](#environnement)
 - [Rendu et apparence](#rendu-et-apparence)
 - [Raccourcis clavier (mode édition)](#raccourcis-clavier-mode-édition)
@@ -194,7 +194,7 @@ Si la scène a déjà des ouvrants, la carte demande : **Garder les miens**, **A
 
 ### Importer à nouveau
 
-Glissez à nouveau votre plan après l'avoir retouché dans Sweet Home 3D : ancres, règles, cartes et vues caméra sont gardées, et la caméra cadre le nouveau modèle. Importer par-dessus la maison de démo repart d'une scène vierge. Un plan importé passe devant le `model_url` de la carte.
+Glissez à nouveau votre plan après l'avoir retouché dans Sweet Home 3D : ancres, réactions, cartes et vues caméra sont gardées, et la caméra cadre le nouveau modèle. Importer par-dessus la maison de démo repart d'une scène vierge. Un plan importé passe devant le `model_url` de la carte.
 
 ---
 
@@ -476,7 +476,7 @@ Dans l'onglet Camera vous pouvez **renommer** une vue (✎), la **réordonner** 
 
 ### Vues cachées
 
-Une vue peut être marquée comme **cachée** : elle n'apparaît pas dans la barre de navigation mais reste utilisable par les règles (ex: « voler vers la cuisine quand un mouvement est détecté »).
+Une vue peut être marquée comme **cachée** : elle n'apparaît pas dans la barre de navigation mais reste utilisable dans les réactions (ex : « aller à la cuisine quand un mouvement est détecté »).
 
 ### Vue de départ et verrouillage
 
@@ -488,60 +488,41 @@ Dans **Réglages → Caméra et pastilles** :
 
 ---
 
-## Moteur de règles
+<a id="moteur-de-règles"></a>
 
-Les règles permettent de créer des automatisations visuelles internes à la scène 3D.
+## Réactions
 
-### Structure d'une règle
+Quand il se passe quelque chose chez vous, ou à une heure choisie, la carte montre la pièce ou affiche un message. Une porte s'ouvre : elle montre l'entrée. Il est 22 h : elle revient à toute la maison.
 
-```
-QUAND  [trigger]       →  un changement d'état se produit
-SI     [conditions]    →  toutes les conditions sont vraies (optionnel)
-ALORS  [actions]       →  exécuter une ou plusieurs actions
-```
+Les réactions ne concernent que ce que la carte affiche. Pour allumer une lampe toute seule, créez une automatisation : **Explorer**, puis **Automatisations**.
 
-### Triggers
+### Partir d'une idée
 
-| Type | Description |
+**Modifier**, puis **Afficher toutes les options**, puis **Réactions**. La carte propose des idées toutes prêtes, avec vos pièces et vos appareils :
+
+| Idée | Il faut |
 |---|---|
-| **Changement d'état** | Se déclenche quand l'état d'une entité change. Filtres optionnels `de` et `vers` |
+| Un détecteur de fuite, de fumée ou de gaz donne l'alerte | ce détecteur |
+| Une porte ou une fenêtre s'ouvre | un capteur d'ouverture |
+| Une lampe est restée allumée deux heures | une lampe |
+| Quelqu'un passe devant un détecteur | un détecteur de mouvement |
+| Quelqu'un rentre à la maison | une personne dans Home Assistant |
+| Chaque soir à 22 h, revenir à toute la maison | rien |
 
-*Exemple : « Quand `binary_sensor.mouvement_salon` passe de `off` à `on` »*
+**Essayer** montre tout de suite le résultat. **Ajouter** garde l'idée ; touchez-la ensuite dans la liste pour la modifier.
 
-### Conditions
+### Écrire la vôtre
 
-Les conditions filtrent l'exécution (logique **ET** : toutes doivent être vraies).
-
-| Opérateur | Description |
+| Partie | Ce que vous choisissez |
 |---|---|
-| `=` | Égal |
-| `≠` | Différent |
-| `>` `<` `≥` `≤` | Comparaisons numériques |
-| `contient` | Le texte contient la valeur |
+| **Quand** | Un appareil change, une mesure passe une limite, ou une heure |
+| **Seulement si** (facultatif) | Un appareil est dans un certain état, ou l'heure est entre deux heures |
+| **Alors** | Montrer une pièce, afficher un message, faire clignoter un appareil, aller à une vue enregistrée, ou envoyer un ordre à Home Assistant (`light.turn_on`) |
 
-Chaque condition peut être **inversée** (mode « Masquer si »).
-
-### Actions
-
-| Action | Description |
-|---|---|
-| **Aller à la vue** | Anime la caméra vers une vue sauvegardée |
-| **Mettre en évidence** | Fait pulser une ancre dans la couleur de votre choix |
-| **Message** | Affiche un court message dans la carte |
-| **Appeler un service** | Appelle un service HA (ex: `light.turn_on`, `notify.mobile`) |
-
-### Exemple concret
-
-> **Règle « Alerte intrusion »**
-> - Trigger : `binary_sensor.porte_entree` passe à `on`
-> - Condition : `alarm_control_panel.maison` = `armed_away`
-> - Actions :
->   - Aller à la vue « Entrée »
->   - Mettre en évidence l'ancre `light.entree` en rouge
->   - Message « Quelqu'un à la porte »
+Si la carte est en veille, une réaction la réveille. Rien ne se déclenche pendant que vous modifiez la maison.
 
 <p align="center">
-  <img src="../assets/rules.gif" alt="Moteur de règles en action" width="600" />
+  <img src="../assets/rules.gif" alt="La caméra va à l'entrée quand quelqu'un arrive" width="600" />
 </p>
 
 ---

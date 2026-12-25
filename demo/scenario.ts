@@ -99,14 +99,14 @@ export function scenario(ctx: ScenarioContext, shared: boolean): TourStep[] {
       enter: () => { evening(20.6); ctx.overview(); ctx.setState('light.bedside', false); },
     },
     {
-      title: { en: 'A door that opens, and a rule', fr: 'Une porte qui s’ouvre, et une règle' },
+      title: { en: 'A door opens, the card reacts', fr: 'Une porte s’ouvre, la carte réagit' },
       text: {
         en: 'Someone is coming home. <b>Tap the front door sensor</b>, as if it opened.',
         fr: 'Quelqu’un rentre. <b>Touchez le capteur de la porte d’entrée</b>, comme si elle s’ouvrait.',
       },
       success: {
-        en: 'The door swings open in 3D, and a <b>rule</b> took over: the camera flew to the entrance, its light came on and an alert showed up. You write it in the card: <b>when… if… then…</b>, no code.',
-        fr: 'La porte pivote en 3D, et une <b>règle</b> a pris le relais : la caméra vole vers l’entrée, sa lumière s’allume et une alerte s’affiche. Elle s’écrit dans la carte, en <b>quand… si… alors…</b>, sans code.',
+        en: 'The door swings open in 3D, and the card <b>reacted</b>: the camera flew to the entrance, its light came on and an alert showed up. You choose it in the card, in the <b>Reactions</b> tab.',
+        fr: 'La porte pivote en 3D, et la carte <b>réagit</b> : la caméra vole vers l’entrée, sa lumière s’allume et une alerte s’affiche. Cela se choisit dans la carte, à l’onglet <b>Réactions</b>.',
       },
       focus: 'door',
       doneOn: 'door',

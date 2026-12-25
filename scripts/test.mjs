@@ -26,6 +26,7 @@ import { build } from 'esbuild';
 const ENTRIES = [
   'src/rules/engine.ts',
   'src/rules/types.ts',
+  'src/rules/ideas.ts',
   'src/types.ts',
   'src/parts.ts',
   'src/pin-look.ts',

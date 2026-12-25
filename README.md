@@ -69,7 +69,7 @@ A demo house is included so you can try the card with your own lights before mak
 | Living devices | The TV shows the artwork of the film and lights up the room, the laundry turns, the radiator glows, the robot vacuum does its round. |
 | Sensors | Values displayed wherever you place their anchors. |
 | Controls | Tap an anchor to control the device, hold it to open its details. The action depends on the entity type. |
-| Rules | Move the camera, highlight an anchor or show a message based on an entity's state. |
+| Reactions | A door opens, a leak is found, it is 10 pm: the card shows the room or a message. Ready-made ideas for your own devices. |
 | Weather and sun | The light follows the sun of your place, from dawn to golden hour, then the moon and the stars. Rain, snow that settles on the ground, fog and storms come from your weather entity. |
 | Worth a look, and standby | A window left open before the rain, a forgotten light, a low battery: the card tells you. On a wall tablet, standby shows the time and the weather. |
 | Walls | Walls up with the roof, cutaway, ghost walls or walls down. |
@@ -139,15 +139,15 @@ Every clip below was recorded in a real Home Assistant, with its demo devices.
     <td>A door, a window or a shutter moves with its entity. <a href="docs/guide.md#openings">Openings guide →</a></td>
   </tr>
   <tr>
-    <th>Rooms, views and rules</th>
+    <th>Rooms, views and reactions</th>
     <th>Weather, sky and night</th>
   </tr>
   <tr>
-    <td><img src="assets/rules.gif" alt="Flying to rooms from the rooms bar, then a motion rule bringing the camera to the entrance" width="400" /></td>
+    <td><img src="assets/rules.gif" alt="Flying to rooms from the rooms bar, then a motion sensor bringing the camera to the entrance" width="400" /></td>
     <td><img src="assets/weather.gif" alt="Clouds, rain, dusk and night over the 3D house, with lit windows" width="400" /></td>
   </tr>
   <tr>
-    <td>Fly to a room in one tap. A rule can bring the camera to the entrance when someone walks in. <a href="docs/guide.md#rules-engine">Rules guide →</a></td>
+    <td>Fly to a room in one tap. The card can go to the entrance by itself when someone walks in. <a href="docs/guide.md#reactions">Reactions guide →</a></td>
     <td>The sky follows your weather entity and the sun. At night, lit rooms glow from outside. <a href="docs/guide.md#environment">Environment guide →</a></td>
   </tr>
 </table>
@@ -267,7 +267,7 @@ A plan imported from the card takes precedence over `model_url`.
 | Animate doors, shutters or GLB animations | [Openings](docs/guide.md#openings) |
 | Tint or show/hide objects from entities | [Effects](docs/guide.md#effects) |
 | Save viewpoints and move between them | [Camera views](docs/guide.md#camera-views) |
-| Make the view react to entity states | [Rules engine](docs/guide.md#rules-engine) |
+| Make the view react to entity states | [Reactions](docs/guide.md#reactions) |
 | Connect the sun and weather | [Environment](docs/guide.md#environment) |
 | Adjust shadows, exposure and the scene's appearance | [Rendering and appearance](docs/guide.md#rendering-and-appearance) |
 | Find shortcuts or card configuration | [Keyboard shortcuts](docs/guide.md#keyboard-shortcuts-edit-mode) · [YAML reference](docs/guide.md#full-yaml-reference) |

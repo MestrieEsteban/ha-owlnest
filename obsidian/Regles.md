@@ -2,7 +2,9 @@
 tags: [fonctionnalite]
 ---
 
-# Règles
+# Réactions (les anciennes « Règles »)
+
+Dans l'interface : **Réactions**. Dans le code : toujours `rules`.
 
 Automatisations de la **vue**, jamais de la maison.
 
@@ -15,7 +17,7 @@ Automatisations de la **vue**, jamais de la maison.
 
 - **Déclencheurs** (`triggers[]`, en OU) : `entity_state` (+ `for`), `numeric_state` (+ `attribute`, `above`, `below`, `for`), `time`.
 - **Conditions** : `EntityCondition`, `TimeCondition`, combinées par `logic: 'and' | 'or'`.
-- **Actions** : `go_to_view`, `highlight_anchor`, `toast`, `call_service`.
+- **Actions** : `go_to_room` (« étage:pièce », vide = toute la maison), `go_to_view`, `highlight_anchor`, `toast`, `call_service`.
 - Plus `cooldown` et `enabled`.
 
 `normalizeRule()` accepte l'ancien `trigger` au singulier.
@@ -44,7 +46,16 @@ Ne prend un instantané que des **entités citées par les déclencheurs**. 23 t
 
 ## Interface
 
-Les règles s'écrivent **en phrases**, pas en formulaire. Trois phases séparées par couleur, pastilles d'entités et d'états, divulgation progressive, modèles préremplis.
+Les réactions s'écrivent **en phrases**, pas en formulaire : Quand, Seulement si, Alors.
+
+**Des idées, pas des modèles vides.** Les anciens exemples (« une porte s'ouvre ») laissaient à remplir le capteur et la vue, et supposaient les deux. `src/rules/ideas.ts` part de ce qui existe : cinq idées au plus, la plus grave d'abord, chacune complète, avec « Essayer » et « Ajouter ». Sans aucun appareil, il reste l'heure. Un appareil déjà cité par une réaction n'est plus proposé.
+
+- `go_to_room` existe pour que personne n'ait à enregistrer une vue avant d'écrire sa première réaction.
+- Un choix qui ne mènerait à rien n'est pas proposé : « Faire clignoter » demande une pastille posée, « Aller à une vue » une vue enregistrée.
+- Un thermostat n'a pas un nombre pour état : ses mesures sont listées, la plus utile est déjà choisie.
+- Une case vide empêche d'enregistrer : une condition vide bloquait la réaction pour toujours, en silence.
+- Une réaction réveille la carte en veille (`Idle.passed()`), sauf un simple ordre à Home Assistant.
+- Un état se nomme avec sa seule classe (`kindOnly`) : avec tous les attributs, « allumé » devenait « 78 % ».
 
 Détails qui ont demandé une correction :
 
