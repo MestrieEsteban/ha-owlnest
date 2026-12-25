@@ -131,7 +131,7 @@ L'onglet **Apparence** rassemble tout ce qui se voit.
 - **Terrain** : un jardin (aucun, quelques arbres, fourni), le style du sol (carré, disque, podium, infini, aucun), sa couleur et sa taille, un fond transparent.
 - **Ciel et lumière** : le ciel, l'intensité du soleil et de l'ambiance, l'exposition et les ombres, puis le vrai soleil, la boussole, la météo et la simulation de l'heure (voir [Environnement](#environnement)).
 
-Le ciel est **Automatique** par défaut : dégagé par beau temps, quelques nuages par temps variable (ou sans entité météo), couvert quand il pleut, neige ou qu'il y a du brouillard, et il suit le jour, le crépuscule et la nuit, avec la lune et les étoiles. **Dégagé** et **Nuageux** gardent le même ciel quel que soit le temps ; **Studio sombre** est un fond sombre uni ; **Simple** est l'ancien dégradé.
+Le ciel est **Automatique** par défaut : dégagé par beau temps, quelques nuages par temps variable (ou sans entité météo), couvert quand il pleut ou neige, tout blanc dans le brouillard, et il suit le jour, le crépuscule et la nuit, avec la lune et les étoiles. **Dégagé** et **Nuageux** gardent le même ciel quel que soit le temps ; **Studio sombre** est un fond sombre uni ; **Simple** est l'ancien dégradé.
 
 ---
 
@@ -543,12 +543,12 @@ La météo vient de `weather_entity`, par exemple `weather.maison` :
 | État HA | Effet visuel |
 |---|---|
 | Ensoleillé / Nuit claire | Aucun effet |
-| Nuageux | Lumière tamisée, brume légère |
+| Nuageux | Lumière douce sans ombres nettes, brume légère |
 | Pluie | Particules de pluie, sol mouillé et flaques |
 | Pluie forte | Pluie dense |
 | Orage | Pluie + éclairs |
 | Neige | Particules de neige, et la neige s'accumule dehors |
-| Brouillard | Brouillard dense |
+| Brouillard | Un voile blanc qui avale le jardin |
 | Grêle | Particules de grêle |
 | Vent | Effet de vent |
 

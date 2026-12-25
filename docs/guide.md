@@ -131,7 +131,7 @@ The **Look** tab gathers everything you see.
 - **Grounds**: a garden (none, a few trees, lush), the ground style (square, disc, podium, infinite, none), its colour and size, a transparent background.
 - **Sky and light**: the sky, the sun and ambient intensity, exposure and shadows, then the real sun, the compass, the weather and the time simulation (see [Environment](#environment)).
 
-The sky is **Automatic** by default: clear in sunny weather, a few clouds when it is partly cloudy (or with no weather entity), overcast when it rains, snows or is foggy, and it follows day, dusk and night, with the moon and the stars. **Clear** and **Clouds** keep the same sky whatever the weather; **Dark studio** is a plain dark backdrop; **Simple** is the previous plain gradient.
+The sky is **Automatic** by default: clear in sunny weather, a few clouds when it is partly cloudy (or with no weather entity), overcast when it rains or snows, white in the fog, and it follows day, dusk and night, with the moon and the stars. **Clear** and **Clouds** keep the same sky whatever the weather; **Dark studio** is a plain dark backdrop; **Simple** is the previous plain gradient.
 
 ---
 
@@ -543,12 +543,12 @@ The weather comes from `weather_entity`, for example `weather.home`:
 | HA state | Visual effect |
 |---|---|
 | Sunny / Clear night | No effect |
-| Cloudy | Dimmed light, light haze |
+| Cloudy | Soft light without sharp shadows, light haze |
 | Rain | Rain particles, wet ground and puddles |
 | Pouring | Heavy rain |
 | Thunderstorm | Rain + lightning flashes |
 | Snow | Snow particles, and the snow settles outside |
-| Fog | Dense fog |
+| Fog | A white veil that swallows the garden |
 | Hail | Hail particles |
 | Wind | Wind effect |
 

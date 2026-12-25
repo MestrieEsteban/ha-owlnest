@@ -65,10 +65,10 @@ Les nuages : un seul maillage instancié (un appel de dessin), des boules à fac
 
 La nuit claire reste un fond sombre étoilé peint.
 
-**Raccord sol et ciel.** Le ciel s'affiche tel que peint, alors que la brume (donc le sol au loin) passe par l'exposition et le rendu ACES : les deux ne se rejoignaient pas, d'où une coupure nette à l'horizon en sol infini, surtout la nuit. Deux corrections :
+**Raccord sol et ciel.** Une coupure nette se voyait à l'horizon en sol infini. Deux corrections :
 
 - le sol infini est un disque plein suivi d'une couronne qui s'efface (alpha par sommet) : il se fond dans le bas du ciel au lieu de finir sur une arête ;
-- `untoned()` calcule la couleur de brume qui, une fois rendue, donne exactement celle de l'horizon. Pour les teintes claires ou vives (jour, couchant) le calcul demande des valeurs très fortes qui font une bande criarde à mi-distance : on retombe alors sur une simple atténuation.
+- la brume prend exactement la couleur peinte à l'horizon (`skyHorizon`). On croyait qu'elle passait par l'exposition et le rendu ACES, et un calcul compensait : c'était faux, three.js la mêle **après**. La compensation laissait une bande terne à l'horizon par tous les temps ; elle a été retirée le 25 décembre 2026.
 
 Sous un ciel peint, la brume garde la couleur de l'horizon quelle que soit la météo (`_skyFog`) : le ciel porte déjà le temps qu'il fait.
 

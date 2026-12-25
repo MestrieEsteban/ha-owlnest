@@ -36,6 +36,24 @@ Même leçon à midi en hiver : un rayon trop jaune sur un mur crème donne du *
 - **De l'herbe verte sous une lumière orange, c'est du marron.** Une vraie pelouse laisse passer la lumière et vire à l'or vert : `owlGold` (`goldAt`) lui rend son vert quand le soleil est bas.
 - **La nuit, le jardin était un trou noir** autour de la maison. `owlDark` y ajoute juste de quoi le deviner.
 
+## Les jours gris
+
+> [!warning] Un jour couvert ressemblait à une nuit
+> Trouvé en ouvrant une vraie maison, en mode réaliste, un 25 décembre sous les nuages : clarté moyenne de la maison 44 sur 255 à midi, contre 66 au soleil, et 24 dans le brouillard. La démo montre surtout du beau temps, on ne l'avait jamais vu. **Regarder chaque temps à plusieurs hauteurs de soleil, dans les deux modes**, pas seulement le plus joli.
+
+Les nuages retiraient la lumière du soleil sans rien rendre. En vrai, ils l'étalent. `veiled()` (`card/daylight.ts`) tient en trois nombres par temps : ce que garde le ciel, ce que garde le soleil, ce que le ciel rend du soleil arrêté. Un soleil au ras de l'horizon éclaire les nuages par la tranche, ils rendent alors moins (`onClouds`), sinon un soir gris devenait plus clair qu'un soir dégagé.
+
+| Midi d'hiver, mode réaliste | Avant | Après |
+|---|---|---|
+| Nuageux | 44 | 75 |
+| Brouillard | 24 | 108 |
+| Pluie | 38 | 64 |
+| Orage | 28 | 42 |
+
+- **Le sol renvoie la lumière vers les murs** (`_bounce`) : un peu de gris sous les nuages, beaucoup de blanc dans la neige.
+- **Le brouillard a son ciel à lui** (`mist`) : un voile partout, sans nuages ni horizon, et il se voit même si la brume est réglée au plus bas.
+- **L'herbe mouillée fonce moins** : le rendu écrase déjà les couleurs sombres.
+
 ## La neige, la nuit
 
 Elle réfléchissait tant qu'une nuit enneigée paraissait en plein jour. Sa teinte est atténuée avec la clarté (`clarity()`).

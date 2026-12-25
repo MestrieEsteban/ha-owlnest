@@ -198,6 +198,14 @@ La construction fait apparaître les enfants d'un étage un par un. Une aide (vo
 
 Voir [[La lumiere du jour]].
 
+### La brume vient après le rendu des couleurs
+
+Dans three.js, `fog_fragment` suit `tonemapping_fragment` et `colorspace_fragment` : quand on dessine droit à l'écran, une brume s'affiche **telle qu'on la donne**. Une correction fondée sur l'inverse a tenu deux mois. Ce qui a tranché : lire la couleur d'un pixel et la comparer au calcul, plutôt que régler à l'œil.
+
+### Le bouton caché sous la barre d'outils
+
+Deux boutons de plus dans la barre, et la bulle du bas glissait dessous entre 640 et 1060 px, donc sur une tablette murale. Les modules du milieu passent maintenant au-dessus de ceux des coins dès qu'ils les toucheraient (`fit()` dans `card/hud.ts`) : on mesure, on ne devine plus un seuil. Un essai parcourt huit largeurs et trois dispositions.
+
 ## Bugs de sémantique
 
 ### Le capteur qui laissait la porte béante
