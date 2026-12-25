@@ -313,7 +313,7 @@ export interface RenderingConfig {
   ambient_intensity?: number;
   /** Sun rendering mode: 'showcase' (free/pretty) or 'realistic' (physically oriented) */
   sun_mode?: SunMode;
-  /** House orientation relative to north, in degrees (0 = model front faces north, 90 = east, etc.) */
+  /** Which way the top of the plan faces, in degrees from north (0 = north, 90 = east…). */
   house_orientation?: number;
   /** Light occlusion to prevent sun from entering open-top models */
   light_occlusion?: LightOcclusion;

@@ -1855,10 +1855,10 @@ export class Ha3dFloorplan extends HTMLElement {
         if (id) states[id] = { state: sun.elevation > 0 ? 'above_horizon' : 'below_horizon', attributes: { ...states[id]?.attributes, ...sun } };
         // Un geste sur une pastille ne doit pas commander la vraie maison pendant qu'on regarde hier.
         this._take({ ...from, states, callService: () => this._showToast(t(this._replay?.ahead ? 'aheadWatching' : 'replayWatching')) });
-        if (!id) this._env?.applySunLight(sun.elevation, sun.azimuth);
+        if (!id) this._env?.applySunLight(sun.elevation, sun.azimuth, this._env.moonOf(from, sun.at));
         this._requestRender();
       },
-      shine: (sun) => this._env?.applySunLight(sun.elevation, sun.azimuth),
+      shine: (sun) => this._env?.applySunLight(sun.elevation, sun.azimuth, this._env.moonOf(live, sun.at)),
       pulse: (id) => { const name = this._findPin(id); if (name) this._pulsePin(name, 1400); },
       weather: () => (this._effectiveConfig.weather_entity && live.states[this._effectiveConfig.weather_entity] ? this._effectiveConfig.weather_entity : null),
       ahead: async (from, to) => {
@@ -6100,7 +6100,7 @@ export class Ha3dFloorplan extends HTMLElement {
 
     // Set initial sky position
     if (useSky) {
-      this._env.setSkyPos(rl.sky_elevation ?? 60, 180);
+      this._env.restSky();
     }
 
     this._setupVisibility(container);

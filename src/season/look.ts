@@ -37,6 +37,7 @@ uniform float owlSnow;
 uniform float owlWet;
 uniform vec3 owlSky;
 uniform float owlShine;
+uniform float owlDark;
 varying vec3 vOwlPlace;
 varying float vOwlUp;
 ${NOISE}
@@ -55,6 +56,8 @@ if (owlSnow > 0.002 || owlWet > 0.002) {
   diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.8, 0.88, 1.0), vec3(1.0, 1.03, 1.08), owlPatch) * owlShine, max(owlLies, owlVeil));
 }`;
 const FRAGMENT_GLOW = /* glsl */ `
+// La nuit, l'œil ne voit plus les couleurs mais devine encore les formes : sans cela, une pelouse verte sous un ciel bleu est un trou noir.
+totalEmissiveRadiance += min(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)), 0.18) * vec3(0.038, 0.07, 0.15) * owlDark;
 if (owlPool > 0.0) {
   float owlFlat = clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
   totalEmissiveRadiance += owlSky * owlPool * (0.07 + 0.8 * pow(1.0 - owlFlat, 3.0));
@@ -72,6 +75,8 @@ export class OutdoorLook {
   readonly sky = { value: new THREE.Color(0x9fb2c4) };
   /** L'éclat de la neige : fort sous un ciel de jour, discret la nuit. */
   readonly shine = { value: 1.8 };
+  /** La nuit : 0 de jour, 1 quand le soleil est loin sous l'horizon. */
+  readonly dark = { value: 0 };
   /** 100 pour un modèle en centimètres. */
   readonly unit = { value: 1 };
   /** Vers le soleil, d'autant plus long que le sol se tourne vers lui. */
@@ -85,7 +90,7 @@ export class OutdoorLook {
     material.customProgramCacheKey = () => `${key()}|owlnest-outdoor${lawn ? '-lawn' : ''}`;
     material.onBeforeCompile = (shader, renderer) => {
       before?.call(material, shader, renderer);
-      Object.assign(shader.uniforms, { owlSnow: this.snow, owlWet: this.wet, owlSky: this.sky, owlShine: this.shine, owlUnit: this.unit });
+      Object.assign(shader.uniforms, { owlSnow: this.snow, owlWet: this.wet, owlSky: this.sky, owlShine: this.shine, owlDark: this.dark, owlUnit: this.unit });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\nuniform float owlUnit;${VERTEX_HEAD}`)
         .replace('#include <project_vertex>', `#include <project_vertex>${VERTEX_BODY}`);

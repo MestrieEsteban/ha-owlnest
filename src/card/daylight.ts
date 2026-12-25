@@ -24,25 +24,25 @@ type Row = [number, number, number, number, number, number];
 
 /** Flatteur : un ciel généreux, des ombres douces. */
 const SHOWCASE: Row[] = [
-  [-8, 1.1, 0x5a6f9e, 0x1c2740, 0, 0xff8a3c],
-  [-4, 0.82, 0x7a80a8, 0x191f36, 0, 0xff8a3c],
-  [0, 0.56, 0xd6ab9d, 0x171a2c, 0, 0xff8a3c],
-  [3, 0.58, 0xe8c3a8, 0x181a2c, 0.42, 0xff9a50],
-  [7, 0.66, 0xf4dac2, 0x1a1a2e, 0.68, 0xffb469],
-  [12, 0.78, 0xf9e6d2, 0x1a1a2e, 0.76, 0xffcd8f],
-  [20, 0.92, 0xfdf0dd, 0x1a1a2e, 0.8, 0xffe2b4],
+  [-8, 1.55, 0x5a6f9e, 0x2c3b60, 0, 0xff8a3c],
+  [-4, 0.95, 0x7c84ae, 0x20294a, 0, 0xff8a3c],
+  [0, 0.62, 0xb9adc0, 0x171a2c, 0, 0xff9a50],
+  [3, 0.62, 0xcfc0c4, 0x181a2c, 0.55, 0xffab64],
+  [7, 0.7, 0xe4d8d0, 0x1a1a2e, 0.86, 0xffc07d],
+  [12, 0.8, 0xf2e6da, 0x1a1a2e, 0.9, 0xffd49c],
+  [20, 0.92, 0xfaf0e0, 0x1a1a2e, 0.86, 0xffe4b8],
   [32, 1, 0xfff4e0, 0x1a1a2e, 0.82, 0xfff0cc],
   [60, 1, 0xfff4e0, 0x1a1a2e, 1, 0xfff4c2],
 ];
 /** Réaliste : moins de ciel, des ombres franches. La nuit reste lisible : un tableau de bord se regarde aussi le soir. */
 const REALISTIC: Row[] = [
-  [-8, 0.85, 0x5a6f9e, 0x1c2740, 0, 0xff8a3c],
-  [-4, 0.6, 0x74799f, 0x191f36, 0, 0xff8a3c],
-  [0, 0.36, 0xc99f90, 0x171a2c, 0, 0xff8a3c],
-  [3, 0.36, 0xdcb698, 0x181a2c, 0.3, 0xff9a50],
-  [7, 0.4, 0xe6caaf, 0x1a1a2e, 0.55, 0xffb469],
-  [12, 0.48, 0xebd8c3, 0x1a1a2e, 0.68, 0xffcd8f],
-  [20, 0.6, 0xeee2d2, 0x1a1a2e, 0.76, 0xffe2b8],
+  [-8, 1.15, 0x5a6f9e, 0x26345a, 0, 0xff8a3c],
+  [-4, 0.7, 0x767da5, 0x1d2542, 0, 0xff8a3c],
+  [0, 0.42, 0xaca1b3, 0x171a2c, 0, 0xff9a50],
+  [3, 0.4, 0xc2b2b4, 0x181a2c, 0.42, 0xffab64],
+  [7, 0.44, 0xd6c8bf, 0x1a1a2e, 0.72, 0xffc07d],
+  [12, 0.5, 0xe4d8ca, 0x1a1a2e, 0.82, 0xffd49c],
+  [20, 0.6, 0xece2d3, 0x1a1a2e, 0.84, 0xffe4bc],
   [32, 0.65, 0xf0ebe1, 0x1a1a2e, 0.84, 0xfff0d8],
   [50, 0.65, 0xf0ece4, 0x1a1a2e, 1, 0xfff0d8],
 ];
@@ -57,6 +57,12 @@ export function daylightAt(elevation: number, realistic = false): Daylight {
   const a = rows[i], b = rows[i + 1], k = (h - a[0]) / (b[0] - a[0]), num = (j: 1 | 4) => a[j] + (b[j] - a[j]) * k, ink = (j: 2 | 3 | 5) => new THREE.Color(a[j]).lerp(new THREE.Color(b[j]), k);
   return { sky: num(1), tint: ink(2), ground: ink(3), sun: num(4), beam: ink(5) };
 }
+
+/** Un soir de pleine lune, elle dessine les ombres : bien plus fort qu'en vrai, assez peu pour que les lampes restent les vedettes. */
+export const MOONBEAM = 0xa9c1f2;
+/** `lit` : la part éclairée de la lune, de 0 (nouvelle) à 1 (pleine). */
+export const moonlight = (sunElevation: number, moonElevation: number, lit: number): number =>
+  0.42 * lit * lit * ease(1, 22, moonElevation) * (1 - ease(-11, -6, sunElevation));
 
 /** La clarté du dehors : 0 la nuit, 1 en plein jour. */
 export const clarity = (elevation: number): number => ease(-7, 10, elevation);

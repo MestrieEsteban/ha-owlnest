@@ -6,8 +6,9 @@ import { modelScale } from '../scale';
 import { buildGarden } from './garden';
 import { coverOf, noted, readSky, settled, type Cover, type Sky as SkyNote } from '../season/cover';
 import { OutdoorLook } from '../season/look';
-import { SkyDome, SkyClouds, skyHorizon, skyUnder, skyPhase, skyLook } from './sky-paint';
-import { clarity, daylightAt, ease } from './daylight';
+import { SkyDome, SkyClouds, SkyStars, skyHorizon, skyUnder, skyLook, type SkyMoment } from './sky-paint';
+import { moonAt, towards, type SunPlace } from '../replay/sun';
+import { MOONBEAM, clarity, daylightAt, ease, moonlight } from './daylight';
 
 /** Sans choix : une pelouse qui se fond dans l'horizon, plutôt qu'un carré dont on finit par voir le bord. */
 export function groundStyleOf(r: { ground_style?: GroundStyle; ground_scale?: number } | undefined): GroundStyle {
@@ -203,22 +204,24 @@ export class EnvironmentController {
   }
 
   /** `place` : un soleil calculé, à la place de l'entité (quand on revoit une journée). */
-  updateFromHass(hass: Hass, place?: { elevation: number; azimuth: number; at?: number }) {
-    const cfg = this.getConfig();
+  updateFromHass(hass: Hass, place?: SunPlace) {
+    const cfg = this.getConfig(), moon = this.moonOf(hass, place?.at);
 
     const sunState = cfg?.sun_entity ? hass.states[cfg.sun_entity] : undefined;
     if (place) {
-      this.applySunLight(place.elevation, place.azimuth);
+      this.applySunLight(place.elevation, place.azimuth, moon);
     } else if (sunState) {
       const elevation = (sunState.attributes.elevation as number) ?? 0;
       const azimuth = (sunState.attributes.azimuth as number) ?? 180;
-      this.applySunLight(elevation, azimuth);
+      this.applySunLight(elevation, azimuth, moon);
     } else {
       // Sans soleil réel, l'éclairage suit les réglages (intensités) : ils
       // doivent agir tout de suite, et la météo en cours reste appliquée.
       this._cycle = null;
       this._night = false;
       this._clarity = 1;
+      this.outdoor.dark.value = 0;
+      this.restSky();
       this._applyAtmosphere(this._weatherType);
       this.requestRender();
     }
@@ -233,11 +236,18 @@ export class EnvironmentController {
     }
   }
 
+  /** Où est la lune, à cet instant et à cet endroit ; rien si Home Assistant ne dit pas où est la maison. */
+  moonOf(hass: Hass, at = Date.now()): SunPlace | null {
+    const home = hass.config as { latitude?: number; longitude?: number } | undefined;
+    return home?.latitude !== undefined && home.longitude !== undefined ? moonAt(at, home.latitude, home.longitude) : null;
+  }
+
   /**
-   * Apply sun light. In 'realistic' mode, house_orientation offsets the azimuth
-   * so the sun trajectory matches the real-world orientation of the house.
+   * La lumière du dehors, soleil à cette place. `house_orientation` dit vers où
+   * regarde le haut du plan : le soleil entre alors par la bonne fenêtre.
+   * `moon` : sans elle, une nuit sans lune.
    */
-  applySunLight(elevation: number, azimuth: number) {
+  applySunLight(elevation: number, azimuth: number, moon: SunPlace | null = null) {
     const cfg = this.getConfig();
     const rl = cfg?.rendering ?? {};
     const sunMode: SunMode = rl.sun_mode ?? 'showcase';
@@ -247,16 +257,16 @@ export class EnvironmentController {
     const userSunIntensity = rl.sun_intensity ?? 0.8;
     const userAmbientIntensity = rl.ambient_intensity ?? 0.7;
 
-    // In realistic mode, offset azimuth by house orientation
-    let effectiveAzimuth = azimuth;
-    if (isRealistic && rl.house_orientation !== undefined) {
-      effectiveAzimuth = azimuth + rl.house_orientation;
-    }
-
+    const facing = rl.house_orientation ?? 0, sunAt = new THREE.Vector3().copy(towards({ elevation, azimuth }, facing) as THREE.Vector3);
+    const moonTo = moon ? new THREE.Vector3().copy(towards(moon, facing) as THREE.Vector3) : null;
     const day = daylightAt(elevation, isRealistic);
+    // La nuit, la lumière du soleil devient celle de la lune : le nombre de lampes est inscrit dans chaque shader, pas leur place.
+    const glow = moon && moonTo ? moonlight(elevation, moon.elevation, (1 - sunAt.dot(moonTo)) / 2) : 0;
+    if (glow > 0) { day.sun = glow; day.beam.setHex(MOONBEAM); }
     this._night = elevation < -2;
     this._clarity = clarity(elevation);
-    this.outdoor.shine.value = THREE.MathUtils.lerp(1.05, 2.3, this._clarity);
+    this.outdoor.shine.value = THREE.MathUtils.lerp(0.6, 2.3, this._clarity);
+    this.outdoor.dark.value = 1 - ease(-9, 0, elevation);
     // La force vient de l'heure, les réglages la multiplient.
     this.hemiLight.intensity = day.sky * userAmbientIntensity;
     this.hemiLight.color.copy(day.tint);
@@ -274,17 +284,11 @@ export class EnvironmentController {
       this.sunLight.color.copy(color);
     }
 
-    const azRad = ((effectiveAzimuth - 180) * Math.PI) / 180;
-    const elRad = (elevation * Math.PI) / 180;
-    const d = this._sunDistance;
-    this.sunLight.position.set(
-      Math.sin(azRad) * Math.cos(elRad) * d,
-      Math.sin(elRad) * d,
-      Math.cos(azRad) * Math.cos(elRad) * d,
-    );
-    this.outdoor.lean.value.copy(this.sunLight.position).setLength(0.45 * ease(0, 4, elevation));
+    const from = glow > 0 && moonTo ? moonTo : sunAt, up = glow > 0 && moon ? moon.elevation : elevation;
+    this.sunLight.position.copy(from).multiplyScalar(this._sunDistance);
+    this.outdoor.lean.value.copy(from).setLength(THREE.MathUtils.lerp(0.95, 0.45, ease(6, 24, up)) * ease(0, 4, up));
 
-    this.setSkyPos(elevation, effectiveAzimuth);
+    this.setSky(elevation, sunAt, moonTo);
     this.onSunMoved?.();
     this.requestRender();
   }
@@ -311,7 +315,7 @@ export class EnvironmentController {
       this._clarity = bright;
       this._weatherType = 'none';
       this._weatherState = '';
-      this.setSkyPos(...last);
+      this.setSky(...last);
       this._applyAtmosphere('none');
       if (weather) this.applyWeather(weather, cover, true); else this._aimCover(cover, true);
       this.onSunMoved?.();
@@ -385,47 +389,47 @@ export class EnvironmentController {
         break;
 
       case 'rain':
-        dim(0.6);
+        dim(0.62, 0.12);
         if (fog) fog.color.setHex(0x0a1020);
         this._setFogDensity(baseDensity * 1.5);
         break;
 
       case 'rain-heavy':
-        dim(0.45);
+        dim(0.5, 0.06);
         if (fog) fog.color.setHex(0x060e18);
         this._setFogDensity(baseDensity * 2.0);
         break;
 
       case 'rain-storm':
-        dim(0.35);
+        dim(0.42, 0.05);
         if (fog) fog.color.setHex(0x070b12);
         this._setFogDensity(baseDensity * 2.5);
         this._lightningTimer = 2 + Math.random() * 4;
         break;
 
       case 'lightning-only':
-        dim(0.32);
+        dim(0.42, 0.06);
         if (fog) fog.color.setHex(0x09101a);
         this._setFogDensity(baseDensity * 2.2);
         this._lightningTimer = 2 + Math.random() * 5;
         break;
 
       case 'snow':
-        dim(0.8);
+        dim(0.8, 0.2);
         tint(0xd0dff0);
         if (fog) fog.color.setHex(0x1a2030);
         this._setFogDensity(baseDensity * 1.2);
         break;
 
       case 'snow-rain':
-        dim(0.62);
+        dim(0.64, 0.12);
         tint(0xb0c8d8);
         if (fog) fog.color.setHex(0x0d1520);
         this._setFogDensity(baseDensity * 1.7);
         break;
 
       case 'hail':
-        dim(0.48);
+        dim(0.52, 0.08);
         if (fog) fog.color.setHex(0x0a1020);
         this._setFogDensity(baseDensity * 1.9);
         break;
@@ -881,24 +885,29 @@ export class EnvironmentController {
 
   // ── Sky position ──────────────────────────────────────────────────────────
 
-  private _lastSky: [number, number] = [60, 180];
+  /** Hauteur du soleil, sa direction dans la scène, celle de la lune. */
+  private _lastSky: [number, THREE.Vector3, THREE.Vector3 | null] = [60, new THREE.Vector3(0, Math.sqrt(3) / 2, 0.5), null];
   private _dome: SkyDome | null = null;
+  private _stars: SkyStars | null = null;
   /** Sous un ciel peint, la brume a la couleur de son horizon, quelle que soit la météo : le sol s'y fond. */
   private _skyFog: THREE.Color | null = null;
   private _clouds: SkyClouds | null = null;
 
   /** Le style de ciel a changé : on le repose, au même soleil. */
   refreshSky() {
-    this.setSkyPos(...this._lastSky);
+    this.setSky(...this._lastSky);
   }
 
-  setSkyPos(elevation: number, azimuth = 180) {
+  /** Sans soleil réel : le plein jour, à la hauteur réglée. */
+  restSky() {
+    const elevation = this.getConfig()?.rendering?.sky_elevation ?? 60;
+    this.setSky(elevation, new THREE.Vector3().copy(towards({ elevation, azimuth: 180 }) as THREE.Vector3), null);
+  }
+
+  setSky(elevation: number, sun: THREE.Vector3, moon: THREE.Vector3 | null) {
     if (!this.sky) return;
-    this._lastSky = [elevation, azimuth];
-    const phi = THREE.MathUtils.degToRad(90 - elevation);
-    const theta = THREE.MathUtils.degToRad(azimuth - 180);
-    const sunPos = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
-    this.sky.material.uniforms['sunPosition'].value.copy(sunPos);
+    this._lastSky = [elevation, sun, moon];
+    this.sky.material.uniforms['sunPosition'].value.copy(sun);
     const t = Math.max(0, Math.min(1, elevation / 30));
     this.sky.material.uniforms['turbidity'].value = THREE.MathUtils.lerp(10, 3, t);
     this.sky.material.uniforms['rayleigh'].value = THREE.MathUtils.lerp(3, 1.2, t);
@@ -906,20 +915,23 @@ export class EnvironmentController {
     const style = this.getConfig()?.rendering?.sky_style ?? 'auto';
     const painted = style !== 'simple' && !transparentBg;
     if (!painted) this._skyFog = null;
-    if (!painted && this._dome) { this._dome.dispose(); this._dome = null; this._clouds?.dispose(); this._clouds = null; }
+    if (!painted && this._dome) {
+      this._dome.dispose(); this._stars?.dispose(); this._clouds?.dispose();
+      this._dome = this._stars = this._clouds = null;
+    }
     if (transparentBg) {
       this.sky.visible = false;
     } else if (style !== 'simple') {
-      // Un ciel peint, qui suit le jour, le crépuscule et la nuit ; en automatique, la météo aussi.
-      const phase = skyPhase(elevation);
-      const look = skyLook(style, this._weatherState);
+      // Un ciel peint, qui suit l'heure ; en automatique, la météo aussi.
+      const now: SkyMoment = { look: skyLook(style, this._weatherState), elevation, sun, moon };
       this.sky.visible = false;
-      if (!this._dome) { this._dome = new SkyDome(); this.scene.add(this._dome.mesh); }
-      this._dome.set(look, phase);
-      if (!this._clouds) { this._clouds = new SkyClouds(); this.scene.add(this._clouds.mesh); }
-      this._clouds.set(look, phase);
-      this.scene.background = skyUnder(look, phase);
-      this._skyFog = skyHorizon(look, phase, this.getConfig()?.rendering?.exposure ?? 1.4);
+      if (!this._dome) {
+        this._dome = new SkyDome(); this._stars = new SkyStars(); this._clouds = new SkyClouds();
+        this.scene.add(this._dome.mesh, this._stars.mesh, this._clouds.mesh);
+      }
+      for (const part of [this._dome, this._stars, this._clouds]) part?.set(now);
+      this.scene.background = skyUnder(now.look, elevation);
+      this._skyFog = skyHorizon(now.look, elevation, this.getConfig()?.rendering?.exposure ?? 1.4);
       if (this.scene.fog) (this.scene.fog as THREE.FogExp2).color.copy(this._skyFog);
     } else if (elevation < -5) {
       this.sky.visible = false;
@@ -1262,10 +1274,10 @@ export class EnvironmentController {
     this._weatherParticles = null;
     this._weatherTime = 0;
 
-    // Ni le brouillard ni l'éclairage ne sont touchés ici : c'est le rôle de
-    // `_resetAtmosphere()`, appelée par `_applyAtmosphere`. Les mêler rendait la
-    // remise à zéro dépendante de la présence de particules.
-    this.setSkyPos(60, 180);
+    // Ni le brouillard, ni l'éclairage, ni le ciel ne sont touchés ici : c'est
+    // le rôle de `_resetAtmosphere()` et de `setSky()`. Les mêler rendait la
+    // remise à zéro dépendante de la présence de particules, et la fin d'une
+    // averse faisait apparaître un ciel de midi en pleine nuit.
     // NOTE: _weatherType is NOT reset here — that's the caller's responsibility
   }
 

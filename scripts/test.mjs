@@ -49,6 +49,7 @@ const ENTRIES = [
   'src/sharpness.ts',
   'src/state-watch.ts',
   'src/card/daylight.ts',
+  'src/card/sky-paint.ts',
   'src/replay/sun.ts',
   'src/replay/past.ts',
   'src/replay/ahead.ts',
