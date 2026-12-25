@@ -93,7 +93,8 @@ export class EnvironmentController {
    * scène passe derrière la caméra d'ombre et cesse d'être ombrée.
    */
   private _sunDistance = 10;
-  setSunDistance(d: number) { this._sunDistance = d; }
+  setSunDistance(d: number) { this._sunDistance = d; if (!this._cycle) this._restSun(); }
+  private _restSun() { this.sunLight.position.copy(this._rest.from).setLength(Math.max(this._rest.from.length(), this._sunDistance)); }
 
   /** Le soleil a bougé : les shadow maps ne sont plus valides. */
   onSunMoved?: () => void;
@@ -112,7 +113,12 @@ export class EnvironmentController {
     private getModelBox: () => THREE.Box3,
     private getConfig: () => CardConfig,
     private requestRender: () => void,
-  ) {}
+  ) {
+    this._rest = { tint: hemiLight.color.clone(), ground: hemiLight.groundColor.clone(), beam: sunLight.color.clone(), from: sunLight.position.clone() };
+  }
+
+  /** La lumière de départ, un beau jour toujours pareil : celle d'une carte qui ne suit pas le soleil. */
+  private readonly _rest: { tint: THREE.Color; ground: THREE.Color; beam: THREE.Color; from: THREE.Vector3 };
 
   /**
    * Teinte d'origine de la lumière d'ambiance.
@@ -217,10 +223,7 @@ export class EnvironmentController {
     } else {
       // Sans soleil réel, l'éclairage suit les réglages (intensités) : ils
       // doivent agir tout de suite, et la météo en cours reste appliquée.
-      this._cycle = null;
-      this._night = false;
-      this._clarity = 1;
-      this.outdoor.dark.value = this.outdoor.gold.value = 0;
+      if (this._cycle) this._toRest();
       this.restSky();
       this._applyAtmosphere(this._weatherType);
       this.requestRender();
@@ -234,6 +237,23 @@ export class EnvironmentController {
         this.applyWeather(weatherState.state, notes.length ? coverOf(notes, at) : settled(weatherState.state), !!place);
       }
     }
+  }
+
+  /** On ne suit plus le soleil : retour au beau jour de départ, même en pleine nuit. */
+  private _toRest() {
+    const { tint, ground, beam } = this._rest;
+    this._cycle = null;
+    this._night = false;
+    this._clarity = 1;
+    this.outdoor.dark.value = this.outdoor.gold.value = 0;
+    this.outdoor.shine.value = 1.8;
+    this.outdoor.lean.value.set(0, 0, 0);
+    this.hemiLight.color.copy(tint);
+    this.hemiLight.groundColor.copy(ground);
+    this._baseHemiColor = tint.clone();
+    this.sunLight.color.copy(beam);
+    this._restSun();
+    this.onSunMoved?.();
   }
 
   /** Où est la lune, à cet instant et à cet endroit ; rien si Home Assistant ne dit pas où est la maison. */

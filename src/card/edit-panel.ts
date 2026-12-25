@@ -12,7 +12,7 @@ import { icon } from '../ui/icons';
 import { entityIconName } from '../ui/entity-icon';
 import { Tour, type TourStep } from '../ui/tour';
 import { EDITOR_STYLES, BAR_H, BAR_H_PHONE, PANEL_W } from '../ui/editor-styles';
-import { loadRegistry, cachedRegistry, areaOf } from '../entities/registry';
+import { loadRegistry, cachedRegistry, areaOf, pinName } from '../entities/registry';
 import { onHass } from '../entities/live';
 import { openEntityPicker } from '../entities/picker';
 import { deleteScene, summarizeScenes, renameScene, readScene, saveScene, duplicateScene } from '../scene';
@@ -109,12 +109,10 @@ function styleOption(o: HTMLOptionElement): HTMLOptionElement {
   return o;
 }
 
-/** Libelle d'une ancre pour les listes — une nature sans entite n'en a pas. */
-function anchorTitle(a: { label?: string; entity: string; kind?: AnchorKind }): string {
-  if (a.label) return a.label;
-  const name = a.entity.split('.')[1];
-  if (name) return name;
-  return KIND_LABEL[a.kind ?? 'entity']();
+/** Le nom d'une ancre dans les listes, le même que sur sa pastille ; une nature sans entité n'en a pas. */
+function anchorTitle(a: { label?: string; entity: string; kind?: AnchorKind }, hass?: Hass | null): string {
+  if (a.entity) return pinName(cachedRegistry(), hass, a.entity, a.label);
+  return a.label || KIND_LABEL[a.kind ?? 'entity']();
 }
 
 /** Seconde ligne : l'entity_id, ou la nature quand il n'y en a pas. */
@@ -856,8 +854,12 @@ export class EditPanel {
     fill(menu);
     this.overlayContainer.appendChild(menu);
     const hr = this.overlayContainer.getBoundingClientRect(), br = anchor.getBoundingClientRect();
-    menu.style.top = `${br.bottom - hr.top + 6}px`;
-    menu.style.right = `${Math.max(8, hr.right - br.right)}px`;
+    const top = br.bottom - hr.top + 6;
+    menu.style.top = `${top}px`;
+    // Sous son bouton, mais toujours en entier dans la carte : sur un téléphone, il dépassait à gauche.
+    menu.style.right = `${Math.max(8, Math.min(hr.right - br.right, hr.width - menu.offsetWidth - 8))}px`;
+    menu.style.maxHeight = `${Math.max(160, hr.height - top - 8)}px`;
+    menu.style.overflowY = 'auto';
     this._popmenu = menu;
     setTimeout(() => document.addEventListener('pointerdown', this._onPopOutside, true), 0);
   }
@@ -1296,7 +1298,7 @@ export class EditPanel {
         const groups = new Map<string, [string, EditableAnchor][]>();
         anchors.forEach((a, key) => {
           const area = a.entity ? areaOf(reg, a.entity)?.name : undefined;
-          const name = anchorTitle(a);
+          const name = anchorTitle(a, hass);
           if (q && !`${name} ${a.entity} ${area ?? ''}`.toLowerCase().includes(q)) return;
           const g = area ?? '';
           if (!groups.has(g)) groups.set(g, []);
@@ -1511,7 +1513,7 @@ export class EditPanel {
     const col = document.createElement('span');
     col.className = 'ow-nm';
     const name = document.createElement('b');
-    name.textContent = anchorTitle(a);
+    name.textContent = anchorTitle(a, hass);
     const floorName = this.anchorFloor?.(a);
     if (floorName) {
       const tag = document.createElement('span');
@@ -2963,7 +2965,7 @@ export class EditPanel {
     titleCol.style.cssText = 'flex:1;min-width:0;display:flex;flex-direction:column;';
     const title = document.createElement('b');
     title.style.cssText = 'font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
-    title.textContent = anchorTitle(anchor);
+    title.textContent = anchorTitle(anchor, this.getHass());
     const subtitle = document.createElement('span');
     subtitle.style.cssText = 'font-size:12px;color:var(--ow-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
     subtitle.textContent = anchorSubtitle(anchor);
@@ -3109,11 +3111,11 @@ export class EditPanel {
       this._liveForm = null;
     }
     const nameInput = document.createElement('input');
-    nameInput.value = anchor.label;
+    nameInput.value = anchor.label === anchor.entity.split('.')[1] ? anchorTitle(anchor, this.getHass()) : anchor.label;
     nameInput.placeholder = t('anchorNamePh');
     nameInput.style.cssText = inputStyle;
     nameInput.addEventListener('change', () => {
-      const label = nameInput.value.trim() || anchorTitle(anchor);
+      const label = nameInput.value.trim() || anchorTitle(anchor, this.getHass());
       update({ label });
       title.textContent = label;
     });
@@ -3397,6 +3399,8 @@ export class EditPanel {
   }
 
   scheduleAutoSave() {
+    // Un réglage peut terminer un premier pas : le compte se met à jour tout de suite.
+    this._paintSteps();
     if (!this.getSceneId()) return;
     this._saveStatus = 'unsaved';
     this._updateSaveIndicator();

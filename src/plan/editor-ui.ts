@@ -661,7 +661,8 @@ export class PlanEditor {
   private onKey = (e: KeyboardEvent) => {
     const target = (e.composedPath?.()[0] ?? e.target) as HTMLElement | null;
     if (this.magic) { if (e.key === 'Escape') { e.stopPropagation(); this.magic.escape(); } return; }
-    if (target && /INPUT|TEXTAREA|SELECT/.test(target.tagName)) return;
+    // La rose des vents a ses propres flèches.
+    if (target && (/INPUT|TEXTAREA|SELECT/.test(target.tagName) || target.getAttribute('role') === 'slider')) return;
     if (this.mode === '3d') return;
     e.stopPropagation();
     const k = e.key.toLowerCase();
