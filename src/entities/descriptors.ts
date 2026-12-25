@@ -273,6 +273,28 @@ const vacuum: EntityDescriptor = {
   },
 };
 
+const MOWING = ['mowing', 'returning'];
+
+const lawnMower: EntityDescriptor = {
+  overlay: 'icon',
+  tap: 'more_info',
+  isOn: (s) => MOWING.includes(s?.state ?? ''),
+  level: (s) => (MOWING.includes(s?.state ?? '') ? 1 : 0),
+  color: (s) => (s?.state === 'error' ? ALERT : MOWING.includes(s?.state ?? '') ? 0x4ade80 : OFF_COLOR),
+  icon: (s) => (MOWING.includes(s?.state ?? '') ? 'mdi:robot-mower' : 'mdi:robot-mower-outline'),
+  stateText: (s) => {
+    if (isUnavailable(s)) return t('stUnavailable');
+    switch (s?.state) {
+      case 'mowing':    return t('stMowing');
+      case 'returning': return t('stReturning');
+      case 'docked':    return t('stDocked');
+      case 'paused':    return t('stPaused');
+      case 'error':     return t('stError');
+      default:          return t('stIdle');
+    }
+  },
+};
+
 const alarm: EntityDescriptor = {
   overlay: 'icon',
   tap: 'more_info',
@@ -515,6 +537,7 @@ export function fallbackIcon(domain: string): string {
 const BY_DOMAIN: Record<string, EntityDescriptor> = {
   lock,
   vacuum,
+  lawn_mower: lawnMower,
   alarm_control_panel: alarm,
   person: presence,
   device_tracker: presence,
@@ -575,6 +598,7 @@ const DOMAIN_STATES: Record<string, string[]> = {
   media_player: ['playing', 'paused', 'idle', 'standby', 'off'],
   climate: ['off', 'heat', 'cool', 'auto', 'heat_cool', 'dry', 'fan_only'],
   vacuum: ['cleaning', 'docked', 'idle', 'paused', 'returning', 'error'],
+  lawn_mower: ['mowing', 'docked', 'paused', 'returning', 'error'],
   alarm_control_panel: ['disarmed', 'armed_home', 'armed_away', 'armed_night', 'arming', 'pending', 'triggered'],
   person: ['home', 'not_home'],
   device_tracker: ['home', 'not_home'],

@@ -8,10 +8,10 @@
  * dans la 3D quand elle s'ouvre en vrai.
  */
 
-import { SIZES } from './sizes';
 import { spreadPoints } from './auto-place';
-import { itemsIn } from './furnish';
-import { floorViews } from './floors';
+import { itemsIn, placeOne, placeTv } from './furnish';
+import { itemElevation, itemSize } from './furniture';
+import { floorDoc, floorViews, withFloorDoc } from './floors';
 import { doorsOf, type Door } from './follow-rooms';
 import { add, dist, mul, type Pt } from './geometry';
 import { matchAreas, type HomeDevice, type KnownHome } from './known-home';
@@ -19,6 +19,9 @@ import { planRooms } from './room-views';
 import { normalizeName, roomTypeOf } from './rooms';
 import type { PlanDoc, PlanItem } from './types';
 import { shadeKind } from '../shades/spots';
+import { isRobot, type Role } from '../alive/spots';
+import { dockIn } from '../alive/rounds';
+import { Ground } from '../walk/ground';
 
 export interface PlacedDevice { entity: string; name: string; floor: number; /** Sur le plan, en mètres. */ at: Pt; /** Au-dessus du sol de son étage. */ height: number }
 export interface LinkedDoor { entity: string; name: string; opening: string; /** Ses battants. */ leaves: number }
@@ -50,7 +53,7 @@ const domainOf = (d: HomeDevice) => d.entity.split('.')[0];
 const said = (d: HomeDevice) => normalizeName(`${d.name} ${d.entity.split('.')[1]?.replace(/_/g, ' ') ?? ''}`);
 
 /** L'ordre dans lequel on se dispute la place. */
-const RANK: Record<string, number> = { climate: 0, media_player: 1, lock: 2, cover: 3, 'sensor.temperature': 4, binary_sensor: 5, fan: 6, switch: 7, sensor: 8 };
+const RANK: Record<string, number> = { climate: 0, media_player: 1, lock: 2, cover: 3, 'sensor.temperature': 4, vacuum: 4, binary_sensor: 5, fan: 6, switch: 7, sensor: 8 };
 const rank = (d: HomeDevice) => RANK[`${domainOf(d)}.${d.kind}`] ?? RANK[domainOf(d)] ?? 9;
 
 /** La hauteur où l'on trouve ce genre d'appareil. */
@@ -92,8 +95,53 @@ function openingFor(d: HomeDevice, what: Opens, room: string, doors: readonly Do
   return toPassage.length === 1 ? toPassage[0] : undefined;
 }
 
-/** Le dessus d'un meuble, là où sa pastille se voit. */
-const above = (it: PlanItem) => Math.min(2, (it.elevation ?? 0) + (it.size?.[2] ?? SIZES[it.model]?.[2] ?? 0.8) * (it.size ? 1 : it.scale ?? 1) + 0.2);
+/** Au-dessus d'un meuble, là où sa pastille se voit sans rien cacher : l'image de la télé reste entière. */
+const above = (doc: PlanDoc, it: PlanItem) => Math.min(2.2, itemElevation(doc, it) + itemSize(it).h + 0.2);
+
+/** Le meuble d'une machine ; `one` : la maison n'en a qu'une, sa place est celle que dit Home Assistant. */
+const MACHINES: Partial<Record<Role, { is: RegExp; put: (doc: PlanDoc, room: string) => PlanItem[]; one?: boolean }>> = (() => {
+  const put = (model: string) => (doc: PlanDoc, room: string) => { const it = placeOne(doc, room, model); return it ? [it] : []; };
+  const washer = (doc: PlanDoc, room: string) => put(roomTypeOf(doc.rooms.find((r) => r.id === room)?.name ?? '') === 'bathroom' ? 'q_Bathroom_WashingMachine' : 'washer')(doc, room);
+  return {
+    heat: { is: /radiator/i, put: put('p_radiator') },
+    wash: { is: /^washer|WashingMachine/, put: washer, one: true },
+    dry: { is: /^dryer$|^washerDryer/, put: put('dryer'), one: true },
+    screen: { is: /^television/, put: placeTv },
+    fire: { is: /fireplace/i, put: put('q_Fireplace') },
+    tank: { is: /aquarium/i, put: put('p_aquarium') },
+  };
+})();
+
+/**
+ * Ce que la maison possède d'après Home Assistant y est dessiné : le radiateur
+ * d'une pièce chauffée (sous une fenêtre s'il peut), le lave-linge dans la
+ * pièce de son capteur, la télé d'une chambre. Une machine sans place où tenir
+ * est laissée de côté.
+ */
+export function withMachines(plan: PlanDoc, home: KnownHome): PlanDoc {
+  const places = matchAreas(plan, home.areas);
+  let out = plan;
+  for (const { role, area } of home.machines ?? []) {
+    const to = places.get(area), what = MACHINES[role];
+    if (!to || !what) continue;
+    const doc = floorDoc(out, to.floor), items = doc.items ?? [], here = itemsIn(doc, to.room);
+    if (here.some((it) => what.is.test(it.model))) continue;
+    let more = what.put(doc, to.room), gone: string[] = [];
+    // Pas de place côte à côte : le sèche-linge se pose sur le lave-linge.
+    const washer = role === 'dry' && !more.length ? here.find((it) => it.model === 'washer') : undefined;
+    if (washer) { gone = [washer.id]; more = [{ ...washer, model: 'washerDryerStacked' }]; }
+    if (!more.length) continue;
+    out = withFloorDoc(out, to.floor, { ...doc, items: [...items.filter((it) => !gone.includes(it.id)), ...more] });
+    if (!what.one) continue;
+    // Celle que l'ameublement avait mise ailleurs s'en va, avec ce qu'on ne pose que là.
+    const extra = new Set(more.map((it) => it.id));
+    for (const v of floorViews(out)) {
+      const left = (v.doc.items ?? []).filter((it) => extra.has(it.id) || !what.is.test(it.model));
+      if (left.length !== (v.doc.items ?? []).length) out = withFloorDoc(out, v.index, { ...floorDoc(out, v.index), items: left });
+    }
+  }
+  return out;
+}
 
 /** Pose les appareils des pièces que le plan montre. `taken` : ceux qui y sont déjà. */
 export function placeDevices(plan: PlanDoc, home: KnownHome, taken: ReadonlySet<string> = new Set()): Settled {
@@ -115,6 +163,8 @@ export function placeDevices(plan: PlanDoc, home: KnownHome, taken: ReadonlySet<
     const spots = spreadPoints(room.poly, 14, 0.45);
     let n = 0;
     const pin = (d: HomeDevice, at: Pt, height: number) => { if (n++ < PER_ROOM) { pins.push({ entity: d.entity, name: d.name, floor, at, height }); busy.push(at); } };
+    /** De la place autour, loin des pastilles déjà posées. */
+    const open = (p: Pt) => Math.min(9, ...busy.map((q) => dist(p, q)));
     const inward = (o: Door, by: number): Pt => add(o.at, mul(o.n, o.front === normalizeName(room.name) ? by : -by));
     for (const d of [...list].sort((a, b) => rank(a) - rank(b))) {
       const what = opensWhat(d);
@@ -140,12 +190,16 @@ export function placeDevices(plan: PlanDoc, home: KnownHome, taken: ReadonlySet<
           continue;
         }
       }
+      if (isRobot(d.entity)) {
+        // Sa pastille au-dessus de sa base, contre un mur ; dehors, là où il y a de la place.
+        const dock = domainOf(d) === 'vacuum' ? dockIn(new Ground(doc, { outside: false }), room.poly, spots.slice().sort((a, b) => open(b) - open(a))[0] ?? { x: 0, y: 0 }) : null;
+        if (dock) { pin(d, dock.at, 0.6); continue; }
+      }
       const name = said(d), wanted = ON.find(([words]) => words.test(name))?.[1] ?? { media_player: /^television/, climate: /radiator/ }[domainOf(d)];
       const on = wanted && items.find((it) => wanted.test(it.model) && !used.has(it.id));
-      if (on) { used.add(on.id); pin(d, { x: on.x, y: on.y }, above(on)); continue; }
+      if (on) { used.add(on.id); pin(d, { x: on.x, y: on.y }, above(doc, on)); continue; }
       // Rien ne le montre : une place libre, loin des lampes et des autres.
-      const far = (p: Pt) => Math.min(9, ...busy.map((q) => dist(p, q)));
-      const spot = spots.slice().sort((a, b) => far(b) - far(a))[0];
+      const spot = spots.slice().sort((a, b) => open(b) - open(a))[0];
       if (spot) pin(d, spot, heightOf(d));
     }
   }

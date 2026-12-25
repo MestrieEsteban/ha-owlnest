@@ -25,7 +25,7 @@ export function matchRooms(
   return out;
 }
 
-const DOMAINS = new Set(['light', 'switch', 'fan', 'cover', 'climate', 'media_player', 'lock', 'binary_sensor', 'sensor']);
+const DOMAINS = new Set(['light', 'switch', 'fan', 'cover', 'climate', 'media_player', 'lock', 'binary_sensor', 'sensor', 'vacuum', 'lawn_mower']);
 const BINARY = new Set(['door', 'window', 'opening', 'garage_door', 'motion', 'occupancy', 'presence', 'moisture', 'smoke']);
 const SENSOR = new Set(['temperature', 'humidity', 'co2', 'carbon_dioxide', 'pm25', 'illuminance']);
 

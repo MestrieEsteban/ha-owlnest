@@ -35,7 +35,7 @@ import { furnishHouse } from './furnish';
 import { readWords, type HomeWish, type Understood } from './describe';
 import { arrangeAnyway, type NameOf } from './arrange';
 import { adoptNames, areaType, lightsInRooms, placeLights, wishFromAreas, type KnownHome, type Lit } from './known-home';
-import { placeDevices, type Settled } from './known-devices';
+import { placeDevices, withMachines, type Settled } from './known-devices';
 import { ROOM_TYPES, type RoomType } from './rooms';
 import { homeInText, homeLink } from './share';
 import { floorViews, hasWalls, withFloorDoc } from './floors';
@@ -877,6 +877,7 @@ export class Magic {
       this.lamps = { ...rest, placed: rest.placed + (lit?.placed ?? 0) };
     }
     if (this.lamps && (this.lit || !fresh)) plan = this.lamps.plan;
+    if (fresh && this.furnished && this.known) plan = withMachines(plan, this.known);
     if (this.photo && this.keepPhoto && !d.base) plan = this.underlay(plan, made.image, d.square);
     this.plan = plan;
     this.report = made.report;

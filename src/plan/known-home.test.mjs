@@ -147,3 +147,12 @@ test('une demande impossible donne quand même une maison, et le dit', () => {
   const crowd = arrangeAnyway(readWords('maison avec 14 chambres, 5 salles de bain, 3 bureaux').wish, (k) => NAMES[k]);
   assert.ok(planFromBrief(crowd.brief).report.rooms >= 8);
 });
+
+test('un capteur de lave-linge dit qu’il y en a un, dans sa pièce', () => {
+  const { reg, hass } = registry({ areas: [{ area_id: 'b', name: 'Buanderie' }], lights: [
+    { id: 'binary_sensor.lave_linge_en_marche', name: 'Lave-linge en marche', area: 'b' }, { id: 'sensor.lave_linge_puissance', name: 'Lave-linge puissance', area: 'b' },
+    { id: 'switch.seche_linge', name: 'Sèche-linge', area: 'b' }, { id: 'switch.aquarium', name: 'Aquarium' }, { id: 'sensor.cache', name: 'Poêle', area: 'b', hidden: true },
+  ] });
+  assert.deepEqual(knownHome(reg, hass).machines, [{ role: 'wash', area: 'b' }, { role: 'dry', area: 'b' }]);
+  assert.equal(knownHome(...Object.values(registry({ lights: [{ id: 'light.a', name: 'A' }] }))).machines, undefined);
+});

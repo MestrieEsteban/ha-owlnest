@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { placeDevices } from './known-devices.mjs';
+import { placeDevices, withMachines } from './known-devices.mjs';
 import { knownHome } from './known-home.mjs';
 import { readWords } from './describe.mjs';
 import { arrangeAnyway } from './arrange.mjs';
 import { readBrief } from './brief-read.mjs';
 import { planFromBrief } from './brief.mjs';
 import { furnishHouse, itemsIn } from './furnish.mjs';
+import { itemElevation, itemSize } from './furniture.mjs';
 import { floorViews } from './floors.mjs';
 import { planRooms } from './room-views.mjs';
 import { doorsOf } from './follow-rooms.mjs';
@@ -30,6 +31,51 @@ test('chaque appareil va sur le meuble qui le montre, sinon dans sa pièce', () 
   assert.ok(onItem(by['media_player.tv'], /television/), 'la télé');
   assert.ok(onItem(by['switch.frigo'], /fridge/i), 'le frigo');
   assert.ok(pins.every((p) => p.height > 0.2 && p.height < 2.4));
+  // Au-dessus de la télé, qui est elle-même sur son meuble : l'image reste entière.
+  const tv = HOUSE.items.find((it) => /television/.test(it.model));
+  assert.ok(by['media_player.tv'].height > itemElevation(HOUSE, tv) + itemSize(tv).h);
+});
+
+const machines = (list, plan = HOUSE) => withMachines(plan, { areas: plan.rooms.map((r) => ({ id: r.name, name: r.name })), lights: [], machines: list.map(([role, area]) => ({ role, area })) });
+const added = (plan, was = HOUSE) => plan.items.filter((it) => !was.items.some((q) => q.id === it.id));
+
+test('une pièce chauffée a son radiateur, sous une fenêtre si elle peut', () => {
+  const more = added(machines([['heat', 'Chambre 1'], ['heat', 'Chambre 1'], ['heat', 'Chambre 2']]));
+  assert.deepEqual(more.map((it) => [it.model, roomOf({ floor: 0, at: it })]).sort(), [['p_radiator', 'Chambre 1'], ['p_radiator', 'Chambre 2']]);
+  // Une fenêtre au-dessus de lui dans au moins une des deux chambres.
+  const windows = doorsOf(HOUSE).filter((d) => d.opening.kind === 'window');
+  assert.ok(more.some((it) => windows.some((w) => Math.hypot(w.at.x - it.x, w.at.y - it.y) < 0.5)), JSON.stringify(more));
+  assert.equal(machines([['heat', 'Grenier']]), HOUSE);
+});
+
+test('le lave-linge est là où Home Assistant le dit, pas ailleurs', () => {
+  const old = HOUSE.items.filter((it) => /^washer|WashingMachine|^dryer$/.test(it.model));
+  assert.ok(old.length && old.every((it) => roomOf({ floor: 0, at: it }) === 'Buanderie'), 'l’ameublement le met dans la buanderie');
+  assert.equal(machines([['wash', 'Buanderie']]), HOUSE, 'déjà à sa place');
+  const plan = machines([['wash', 'Garage']]), now = plan.items.filter((it) => /^washer|WashingMachine/.test(it.model));
+  assert.deepEqual(now.map((it) => roomOf({ floor: 0, at: it })), ['Garage'], 'une seule machine, dans le garage');
+  assert.equal(plan.items.filter((it) => /^dryer$/.test(it.model)).length, HOUSE.items.filter((it) => /^dryer$/.test(it.model)).length, 'le sèche-linge n’a pas bougé');
+});
+
+test('une télé de chambre est sur un meuble, tournée vers le lit', () => {
+  for (const room of ['Chambre 1', 'Chambre 2']) {
+    const plan = machines([['screen', room]]), more = added(plan), tv = more.find((it) => /^television/.test(it.model)), bed = itemsIn(HOUSE, HOUSE.rooms.find((r) => r.name === room).id).find((it) => /Bed/.test(it.model));
+    assert.ok(tv, room);
+    assert.equal(roomOf({ floor: 0, at: tv }), room);
+    assert.ok(itemElevation(plan, tv) > 0.3, 'posée sur un meuble, pas par terre');
+    const a = (tv.rotation * Math.PI) / 180, front = { x: -Math.sin(a), y: Math.cos(a) };
+    assert.ok(front.x * (bed.x - tv.x) + front.y * (bed.y - tv.y) > 0, 'le lit est devant l’écran');
+  }
+  assert.equal(machines([['screen', 'Salon']]), HOUSE, 'le salon a déjà la sienne');
+});
+
+test('le robot a sa pastille contre un mur, là où il y a de la place', () => {
+  const { pins } = put([['vacuum.robot', 'Robot', 'Salon'], ['media_player.tv', 'Télé', 'Salon', 'tv']]), robot = pins.find((p) => p.entity === 'vacuum.robot');
+  assert.equal(roomOf(robot), 'Salon');
+  assert.ok(robot.height < 1);
+  const poly = planRooms(HOUSE).find((r) => r.name === 'Salon').poly;
+  const wall = Math.min(...poly.map((p, i) => { const q = poly[(i + 1) % poly.length], l = Math.hypot(q.x - p.x, q.y - p.y), t = Math.max(0, Math.min(1, ((robot.at.x - p.x) * (q.x - p.x) + (robot.at.y - p.y) * (q.y - p.y)) / (l * l))); return Math.hypot(robot.at.x - p.x - (q.x - p.x) * t, robot.at.y - p.y - (q.y - p.y) * t); }));
+  assert.ok(wall < 0.55, `à ${wall.toFixed(2)} m du mur`);
 });
 
 test('la porte d’entrée suit son capteur, et porte sa pastille', () => {

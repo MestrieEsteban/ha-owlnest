@@ -21,21 +21,24 @@ import { SIZES } from './sizes';
 import { ceilingLamp, itemsIn, placeOne } from './furnish';
 import { onePerDevice, placeable, spreadPoints } from './auto-place';
 import { readWords, type HomeWish, type WishRoom } from './describe';
+import { tells, type Role } from '../alive/spots';
 
 /** Une pièce de Home Assistant. `level` : 0 au rez-de-chaussée, 1 au-dessus, -1 au sous-sol ; absent, on ne sait pas. */
 export interface HomeArea { id: string; name: string; aliases?: string[]; level?: number }
 export interface HomeLight { entity: string; name: string; /** Identifiant de sa pièce. */ area?: string }
 /** Tout ce qui n'est pas une lampe et a sa place sur la carte ; `kind` : sa classe dans Home Assistant (« door », « temperature »). */
 export interface HomeDevice { entity: string; name: string; area: string; kind?: string }
-export interface KnownHome { areas: HomeArea[]; lights: HomeLight[]; devices?: HomeDevice[] }
+/** Une machine que la maison possède, d'après ses capteurs : un lave-linge dans la buanderie. */
+export interface HomeMachine { role: Role; area: string }
+export interface KnownHome { areas: HomeArea[]; lights: HomeLight[]; devices?: HomeDevice[]; machines?: HomeMachine[] }
 
 // ── Lire les registres ─────────────────────────────────────────────────────
 
 /** Au-delà, une pièce montre ses groupes de lampes plutôt que chaque ampoule. */
 const MANY = 6;
 
-/** Les pièces et les lampes de Home Assistant, sans les doublons ni les réglages. */
-export function knownHome(reg: Registry, hass: Pick<Hass, 'states'>): KnownHome {
+/** Les pièces de Home Assistant, avec leur étage. */
+export function homeAreas(reg: Registry): HomeArea[] {
   // Les étages sont numérotés comme on veut dans Home Assistant (0, 1, 2 ou 1, 2, 3) : on les range.
   const floors = [...reg.floors.values()];
   const guess = (f: { name: string; level?: number | null }) => {
@@ -45,10 +48,15 @@ export function knownHome(reg: Registry, hass: Pick<Hass, 'states'>): KnownHome 
   };
   const up = [...new Set(floors.map(guess).filter((n) => n >= 0))].sort((a, b) => a - b);
   const levelOf = new Map(floors.map((f) => { const g = guess(f); return [f.floor_id, g < 0 ? -1 : up.indexOf(g)] as const; }));
-  const areas = [...reg.areas.values()].map((a): HomeArea => {
+  return [...reg.areas.values()].map((a): HomeArea => {
     const level = levelOf.get(floorOf(reg, a)?.floor_id ?? '');
     return { id: a.area_id, name: a.name.trim(), ...(a.aliases?.length ? { aliases: a.aliases } : {}), ...(level !== undefined ? { level } : {}) };
   });
+}
+
+/** Les pièces et les lampes de Home Assistant, sans les doublons ni les réglages. */
+export function knownHome(reg: Registry, hass: Pick<Hass, 'states'>): KnownHome {
+  const areas = homeAreas(reg);
 
   const ids = Object.keys(hass.states).filter((id) => {
     const e = reg.entities.get(id);
@@ -77,7 +85,13 @@ export function knownHome(reg: Registry, hass: Pick<Hass, 'states'>): KnownHome 
     return !id.startsWith('light.') && !e?.hidden && !e?.disabled && !isTechnical(reg, id) && !deviceOf(reg, id)?.service && !!areaId(id) && placeable(id, hass.states[id]?.attributes ?? {});
   });
   const devices = onePerDevice(rest, (id) => deviceOf(reg, id)?.id, kindOf).map((id): HomeDevice => { const kind = kindOf(id); return { entity: id, name: displayName(reg, hass as Hass, id), area: areaId(id)!, ...(kind ? { kind } : {}) }; });
-  return { areas, lights, devices };
+  // Un capteur « lave-linge en marche » n'a pas de pastille ; il dit qu'une machine est là.
+  const seen = new Set<string>(), machines = Object.keys(hass.states).flatMap((id): HomeMachine[] => {
+    const e = reg.entities.get(id), area = areaId(id);
+    if (!area || e?.hidden || e?.disabled || isTechnical(reg, id) || deviceOf(reg, id)?.service) return [];
+    return tells({ entity: id, name: displayName(reg, hass as Hass, id), kind: kindOf(id) }).flatMap((role) => { const key = `${role}|${area}`; return seen.has(key) ? [] : (seen.add(key), [{ role, area }]); });
+  });
+  return { areas, lights, devices, ...(machines.length ? { machines } : {}) };
 }
 
 // ── Des pièces à une demande ───────────────────────────────────────────────

@@ -717,6 +717,14 @@ const plants = (n: number): Step => ({
 
 /** Le long d'un mur, plutôt au milieu et loin des portes. */
 const alongWall = (s: Spot, space: Space) => offCenter(s, space) * 0.4 + (behind(s, space, 'window') ? 0.35 : 0) + Math.max(0, 0.9 - nearestWay(s.f.o, space)) * 0.5;
+/** Juste sous une fenêtre, comme un radiateur. */
+const underWindow = (s: Spot, space: Space) => Math.min(2 + alongWall(s, space), ...space.windows.filter((w) => w.kind === 'window' && w.sill > 0.7 && Math.abs(dot(sub(w.p, s.f.o), s.f.n)) < 0.4).map((w) => Math.abs(dot(sub(w.p, s.f.o), s.f.u))));
+/** En face de là où l'on s'assoit ou se couche : la place d'une télé. */
+const facing = (seat: PlanItem | undefined) => {
+  if (!seat) return alongWall;
+  const a = (seat.rotation * Math.PI) / 180, f = { x: -Math.sin(a), y: Math.cos(a) }, u = { x: Math.cos(a), y: Math.sin(a) };
+  return (s: Spot, space: Space) => { const d = sub(s.f.o, seat); return (1 + dot(s.f.n, f)) * 2 + (dot(d, f) < 0 ? 2 : 0) + Math.abs(dot(d, u)) * 0.5 + (behind(s, space, 'window') ? 0.4 : 0); };
+};
 /** Dans un coin, loin des portes. */
 const inCorner = (s: Spot, space: Space) => (1 - offCenter(s, space)) * 0.5 + (behind(s, space, 'window') ? 0.35 : 0) + Math.max(0, 0.9 - nearestWay(s.f.o, space)) * 0.4;
 
@@ -971,24 +979,42 @@ function bulk(doc: PlanDoc, it: PlanItem): Block | null {
   return block(rect(it, { x: Math.cos(a), y: Math.sin(a) }, w * k, d * k), lo, lo + h * k);
 }
 
+/** Le lit d'une chambre, le canapé d'un salon. */
+const seatOf = (items: readonly PlanItem[]) => items.find((it) => /^q_Bed|^bed(Single|Double|Bunk)/.test(it.model)) ?? items.find((it) => /couch|sofa/i.test(it.model));
+
 /** Un objet de plus dans une pièce déjà meublée : contre un mur, sans gêner le passage. */
-export function placeOne(doc: PlanDoc, room: string, model: string, below?: PlanDoc): PlanItem | null {
+export function placeOne(doc: PlanDoc, room: string, model: string, below?: PlanDoc): PlanItem | null { return bestSpot(doc, room, model, below)?.item ?? null; }
+
+/** `raise` : accroché au mur à cette hauteur, il ne prend pas de place au sol. */
+function bestSpot(doc: PlanDoc, room: string, model: string, below?: PlanDoc, raise?: number): { item: PlanItem; cost: number } | null {
   const all = faces(doc), info = doc.rooms.find((r) => r.id === room), face = info && smallest(doc, info.seed, all);
   if (!face) return null;
-  const space = new Space(doc, face, below), up = catalogItem(model)?.wall, { w, d } = dims(model);
-  const bodies = itemsIn(doc, room).flatMap((it) => bulk(doc, it) ?? []);
+  const space = new Space(doc, face, below), up = raise ?? catalogItem(model)?.wall, { w, d } = dims(model);
+  // Un radiateur se glisse derrière les rideaux.
+  const bodies = itemsIn(doc, room).filter((it) => model !== 'p_radiator' || !/curtains/i.test(it.model)).flatMap((it) => bulk(doc, it) ?? []);
   space.solid.push(...bodies);
   const step: Step = {
-    kind: 'other', weight: 1, cost: up === undefined ? inCorner : alongWall,
+    kind: 'other', weight: 1, cost: /^(cabinetT|t)elevision/.test(model) ? facing(seatOf(itemsIn(doc, room))) : model === 'q_Fireplace' ? alongWall : up === undefined ? inCorner : model === 'p_radiator' ? underWindow : alongWall,
     make: [() => ({ parts: [{ m: model, x: 0, y: d / 2, ...(up !== undefined ? { up } : {}) }], clear: [], x0: -w / 2, x1: w / 2, rank: 0 })],
   };
   const low = bodies.filter((b) => b.lo < 1);
   for (const s of spotsOf(step, space).sort((a, b) => a.cost - b.cost).slice(0, 60)) {
     if (up === undefined && !space.walkable([...low, bodyOf(s.f, s.g.parts[0])], [])) continue;
     const c = at(s.f, 0, d / 2);
-    return { id: newId('i'), model, x: round3(c.x), y: round3(c.y), rotation: degrees(s.f.rot) };
+    return { item: { id: newId('i'), model, x: round3(c.x), y: round3(c.y), rotation: degrees(s.f.rot), ...(raise !== undefined ? { elevation: raise } : {}) }, cost: s.cost };
   }
   return null;
+}
+
+/** Une télé dans une pièce qui n'en a pas : sur son meuble, en face du lit ou du canapé, sinon sur une commode, sinon au mur. */
+export function placeTv(doc: PlanDoc, room: string): PlanItem[] {
+  const on = (it: PlanItem): PlanItem => ({ id: newId('i'), model: 'televisionModern', x: it.x, y: it.y, rotation: it.rotation });
+  const stand = bestSpot(doc, room, 'cabinetTelevision');
+  if (stand && stand.cost < 1.6) return [stand.item, on(stand.item)];
+  const items = itemsIn(doc, room), bare = items.find((it) => /^q_Drawer_|^sideTableDrawers$/.test(it.model) && !items.some((q) => q.id !== it.id && dist(q, it) < 0.35));
+  if (bare) return [on(bare)];
+  const wall = bestSpot(doc, room, 'televisionModern', undefined, 1.15);
+  return wall && wall.cost < 1.6 ? [wall.item] : stand ? [stand.item, on(stand.item)] : wall ? [wall.item] : [];
 }
 
 /**
