@@ -95,6 +95,8 @@ import { askHistory } from './replay/past';
 import { abilities, type Lamp as MoodLamp, type MoodId } from './moods/recipes';
 import { planOf } from './talk/act';
 import { sunAt } from './replay/sun';
+import { northDial, type Line } from './card/north';
+import { ownSky } from './card/own-sky';
 import { LAYERS, cssAt, feeds, isOutside, layerOf, valuesNow, type LayerId, type Source } from './layers/measures';
 import { Replay, TOMORROW } from './replay/replay';
 import { lookAhead } from './replay/tomorrow';
@@ -773,15 +775,22 @@ export class Ha3dFloorplan extends HTMLElement {
 
   /** De quoi quitter le grand beau, tant qu'il dure. */
   private _fair: (() => void) | null = null;
+  /** Pourquoi il fait beau : on montre une maison neuve, ou on dessine le plan. */
+  private _fairFor = new Set<'show' | 'plan'>();
 
   /**
-   * Grand beau, le temps de montrer la maison : on la dessine souvent le soir,
-   * et des murs qui montent dans le noir n'impressionnent personne. Le vrai
-   * ciel revient ensuite.
+   * Grand beau, le temps de dessiner ou de montrer la maison : on la dessine
+   * souvent le soir, et des murs qui montent dans le noir n'impressionnent
+   * personne. Le vrai ciel revient ensuite.
    */
-  private _setFairWeather(on: boolean) {
-    const env = this._env;
-    if (!env || on === !!this._fair) return;
+  private _setFairWeather(on: boolean, why: 'show' | 'plan' = 'show') {
+    if (on) this._fairFor.add(why); else this._fairFor.delete(why);
+    this._syncFair();
+  }
+  private _syncFair() {
+    const env = this._env, on = this._fairFor.size > 0;
+    if (!env) return;
+    if (on === !!this._fair) { if (on) this._layGround(); return; }
     if (!on) {
       this._fair!();
       this._fair = null;
@@ -807,6 +816,8 @@ export class Ha3dFloorplan extends HTMLElement {
 
   /** Le ciel suit Home Assistant, ou la simulation en cours. */
   private _updateSky() {
+    // Un plan ouvert avant que la 3D ne soit là : le beau temps l'attendait.
+    if (!this._fair && this._fairFor.size) this._syncFair();
     // Un soir de neige, le temps de décorer.
     if (this._fair || this._xmasMode) return;
     // Le 1er décembre et le 7 janvier passent aussi sur un écran resté allumé.
@@ -816,6 +827,42 @@ export class Ha3dFloorplan extends HTMLElement {
       this._recallSky(this._hass);
       this._env?.updateFromHass(this._hass, this._replay?.sun);
     }
+  }
+
+  /** La rose des vents, la même dans Apparence et sur le plan : un seul réglage, rangé dans la scène. */
+  private _northDial(turned?: (facing: number) => void): HTMLElement {
+    const plan = this._scene?.plan, street = plan ? floorViews(plan).find((v) => v.index === 0)?.doc : undefined, hass = this._hass;
+    const nodes = new Map((street?.nodes ?? []).map((n) => [n.id, n])), c = hass?.config as { latitude?: number; longitude?: number } | undefined;
+    const lines = (street?.walls ?? []).flatMap((w): Line[] => { const a = nodes.get(w.a), b = nodes.get(w.b); return a && b ? [[a.x, a.y, b.x, b.y]] : []; });
+    // Le même soleil que celui qui éclaire la maison ; sans entité, celui qu'on calcule.
+    const told = hass?.states[this._effectiveConfig.sun_entity ?? '']?.attributes as { elevation?: number; azimuth?: number } | undefined;
+    const now = told?.elevation !== undefined && told.azimuth !== undefined ? { elevation: told.elevation, azimuth: told.azimuth } : c?.latitude !== undefined && c.longitude !== undefined ? sunAt(Date.now(), c.latitude, c.longitude) : null;
+    return northDial({
+      facing: this._effectiveConfig.rendering?.house_orientation ?? 0,
+      lines,
+      sun: now && now.elevation > 0 ? now.azimuth : null,
+      onChange: (facing, done) => {
+        if (!this._scene) return;
+        const cur = this._scene.settings ?? {};
+        this._scene = { ...this._scene, settings: { ...cur, rendering: { ...(cur.rendering ?? {}), house_orientation: facing } } };
+        turned?.(facing);
+        // Pendant qu'on dessine, c'est le soleil du grand beau qui tourne.
+        if (this._fair) this._fairSun(1); else this._updateSky();
+        this._requestShadowUpdate();
+        this._requestRender();
+        if (!done) return;
+        if (this._editPanel) this._editPanel.scheduleAutoSave(); else this._schedulePlanSave(800);
+      },
+    });
+  }
+
+  /** Le soleil et la météo de chez soi, pour ce qui n'a pas encore été choisi. */
+  private _ownSky(): Pick<import('./types').SceneSettings, 'sun_entity' | 'weather_entity'> {
+    const c = this._effectiveConfig, own = ownSky(this._hass?.states ?? {});
+    return {
+      ...(c.sun_entity === undefined && own.sun ? { sun_entity: own.sun } : {}),
+      ...(c.weather_entity === undefined && own.weather ? { weather_entity: own.weather } : {}),
+    };
   }
 
   /** L'entité météo dont on a déjà demandé les derniers jours. */
@@ -1997,6 +2044,8 @@ export class Ha3dFloorplan extends HTMLElement {
     show.finish();
     if (this._planEditor?.asking) this._fairSun(1);
     else this._setFairWeather(false);
+    // Le plan est ouvert : il fait toujours beau, mais le soleil a fini de monter.
+    if (this._fair) this._fairSun(1);
     this._planPreviewing = false;
     this._mergeStatic();
     if (this._lampStage) {
@@ -2189,7 +2238,8 @@ export class Ha3dFloorplan extends HTMLElement {
     const leaveDemo = (plan: PlanDoc) => {
       if (!fromDemo || !hasWalls(plan) || !this._scene) return;
       fromDemo = false;
-      this._scene = { ...this._scene, anchors: [], camera_views: [], parts: [] };
+      // Une maison neuve vit avec le soleil et la météo de chez soi, sans rien régler.
+      this._scene = { ...this._scene, settings: { ...this._scene.settings, ...this._ownSky() }, anchors: [], camera_views: [], parts: [] };
       try { localStorage.removeItem(this._storageKey); } catch { /* stockage bloqué */ }
     };
     /** La maison d'avant, pendant qu'on en essaie une autre. */
@@ -2219,6 +2269,7 @@ export class Ha3dFloorplan extends HTMLElement {
       if (previewTimer) { clearTimeout(previewTimer); previewTimer = 0; }
       this._planPreviewing = false;
     };
+    this._setFairWeather(true, 'plan');
     this._planEditor = new PlanEditor({
       container: this.overlayContainer,
       plan: levelDoc() ?? emptyPlan(),
@@ -2362,6 +2413,7 @@ export class Ha3dFloorplan extends HTMLElement {
       },
       importFurniture: async (files) => (await importModel(this._hass as unknown as UploadHass, files, () => {})).url,
       importSh3d: () => pickFiles((files) => void this._importModel(files)),
+      north: { facing: () => this._effectiveConfig.rendering?.house_orientation ?? 0, dial: (turned) => this._northDial(turned) },
       navTabs: editorTabs(true),
       onNavTab: (id) => {
         // Le plein écran reste : l'éditeur de la maison prend le relais du plan.
@@ -2379,6 +2431,7 @@ export class Ha3dFloorplan extends HTMLElement {
       onClose: () => {
         stopPreview();
         this._planEditor = null;
+        this._setFairWeather(false, 'plan');
         this._updateRoofVisibility();
         this._syncDrifts();
         this._framedBox = null;
@@ -3337,7 +3390,7 @@ export class Ha3dFloorplan extends HTMLElement {
       // Maison réelle : garder la config — cibles absentes sont signalées, pas
       // fatales ; un effet pourri ne doit plus empêcher le nouveau GLB de charger.
       let scene: OwlnestScene = wasDemo
-        ? { ...base, settings, model_url: url, anchors: [], camera_views: [], parts: [], effects: [] }
+        ? { ...base, settings: { ...settings, ...this._ownSky() }, model_url: url, anchors: [], camera_views: [], parts: [], effects: [] }
         : { ...base, settings, model_url: url };
       await saveScene(this._hass, sceneId, scene);
       this._scene = scene;
@@ -3426,7 +3479,7 @@ export class Ha3dFloorplan extends HTMLElement {
         orbit: orbit?.max_polar_angle !== undefined ? { max_polar_angle: orbit.max_polar_angle } : undefined,
       };
       const scene: OwlnestScene = this._isDemo
-        ? { ...base, settings, plan, anchors: [], camera_views: [], parts: [] }
+        ? { ...base, settings: { ...settings, ...this._ownSky() }, plan, anchors: [], camera_views: [], parts: [] }
         : { ...base, settings, plan, ...(moved ?? {}) };
       await saveScene(this._hass, sceneId, scene);
       this._scene = scene;
@@ -3848,6 +3901,7 @@ export class Ha3dFloorplan extends HTMLElement {
     const steps: import('./card/edit-panel').SetupStep[] = [
       { id: 'plan', done: !this._isDemo },
       { id: 'device', done: anchors.some((a) => !!a.entity) },
+      { id: 'sky', done: this._effectiveConfig.sun_entity !== undefined && this._effectiveConfig.rendering?.house_orientation !== undefined },
     ];
     if (parts.length) steps.push({ id: 'opening', done: parts.some((p) => !!p.entity) });
     steps.push(
@@ -4181,7 +4235,7 @@ export class Ha3dFloorplan extends HTMLElement {
     const ec = this._effectiveConfig;
     if (!this._env?.hasGround || !this._modelRoot || !ec) return;
     // Pendant qu'on montre une maison neuve, l'herbe va jusqu'à l'horizon.
-    this._env.addGround(this._modelBox, this._fair ? { ...ec, rendering: { ...ec.rendering, ground_style: 'infinite' } } : ec);
+    this._env.addGround(this._modelBox, this._fairFor.has('show') ? { ...ec, rendering: { ...ec.rendering, ground_style: 'infinite' } } : ec);
   }
 
   /**
@@ -4953,6 +5007,8 @@ export class Ha3dFloorplan extends HTMLElement {
     this._editPanel.getSetupSteps = () => this._setupSteps();
     if (this._plan) this._editPanel.onAutoPlace = () => this._autoPlace();
     this._editPanel.onPerfHud = (on) => this._setPerfHud(on);
+    this._editPanel.northDial = () => this._northDial();
+    this._editPanel.ownSky = () => this._ownSky();
     this._editPanel.onPreviewTilt = (id, on) => { this._parts.previewTilt(id, on); this._requestRender(); };
     if (this._plan) {
       // L'apparence de la façade : sur le plan, pour tous les étages.

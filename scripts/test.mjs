@@ -50,6 +50,8 @@ const ENTRIES = [
   'src/state-watch.ts',
   'src/card/daylight.ts',
   'src/card/sky-paint.ts',
+  'src/card/north.ts',
+  'src/card/own-sky.ts',
   'src/replay/sun.ts',
   'src/replay/past.ts',
   'src/replay/ahead.ts',

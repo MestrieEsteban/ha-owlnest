@@ -298,6 +298,20 @@ export const STYLES = `
 
 /* Visiter à pied */
 .ow-visit { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 14px; padding: 10px 12px 10px 10px; max-width: 700px; }
+.ow-north { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.ow-north svg { flex: none; width: 132px; height: 132px; cursor: grab; touch-action: none; border-radius: 50%; outline-offset: 2px; }
+.ow-north svg:active { cursor: grabbing; }
+.ow-north svg:focus-visible { outline: 2px solid var(--ow-acc, #38bdf8); }
+.ow-north > div { flex: 1 1 130px; min-width: 0; font-size: 12px; line-height: 1.45; color: var(--ow-muted, #94a3b8); }
+.ow-north b { display: block; margin-bottom: 4px; font-size: 13px; color: var(--ow-text, #e2e8f0); }
+.ow-north-ring { fill: rgba(148, 163, 184, 0.1); stroke: rgba(148, 163, 184, 0.35); stroke-width: 1; }
+.ow-north-home { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; opacity: 0.85; }
+.ow-north-tick { stroke: currentColor; stroke-width: 1; opacity: 0.45; }
+.ow-north-tip { fill: #f87171; }
+.ow-north-letter { font: 600 11px system-ui, sans-serif; fill: currentColor; }
+.ow-north-n { font-weight: 800; font-size: 13px; fill: #f87171; }
+.ow-north-sun circle { fill: #fbbf24; stroke: rgba(15, 23, 42, 0.6); stroke-width: 1; }
+.ow-north-sun line { stroke: #fbbf24; stroke-width: 1.6; stroke-dasharray: 2 3; stroke-linecap: round; opacity: 0.8; }
 .ow-minimap { display: block; width: 132px; height: 84px; border-radius: 10px; background: var(--ow-chrome2); cursor: pointer; }
 .ow-where { display: flex; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.2; }
 .ow-where b { font-size: 21px; font-weight: 800; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

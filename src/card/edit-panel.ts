@@ -7,6 +7,7 @@ import { normalizeRule } from '../rules/types';
 import { makeDraggable, type WindowPos } from './draggable';
 import { t, tn, setLang, type StringKey } from '../i18n';
 import { groundStyleOf } from './environment';
+import { ownSky } from './own-sky';
 import { icon } from '../ui/icons';
 import { entityIconName } from '../ui/entity-icon';
 import { Tour, type TourStep } from '../ui/tour';
@@ -125,7 +126,7 @@ function anchorSubtitle(a: { entity: string; kind?: AnchorKind }): string {
 
 /** Une étape des premiers pas. `go` : l'onglet où la faire, ou une action propre. */
 export interface SetupStep {
-  id: 'plan' | 'device' | 'opening' | 'view' | 'custom';
+  id: 'plan' | 'device' | 'sky' | 'opening' | 'view' | 'custom';
   done: boolean;
 }
 
@@ -384,6 +385,11 @@ export class EditPanel {
 
   /** Bascule (ou redresse) un oscillo-battant, pour l'essayer depuis son formulaire. */
   onPreviewTilt?: (id: string, on: boolean) => void;
+
+  /** La rose des vents : où est le nord, pour cette maison (voir north.ts). */
+  northDial?: () => HTMLElement;
+  /** Le soleil et la météo de chez soi, pour ce qui n'a pas encore été choisi. */
+  ownSky?: () => import('../types').SceneSettings;
 
   /** L'apparence de la maison dessinée (façade), lue et changée sur le plan ; `null` sans plan. */
   getPlanLook?: () => HouseLook | null;
@@ -730,6 +736,7 @@ export class EditPanel {
     const LABEL: Record<SetupStep['id'], [StringKey, StringKey, string]> = {
       plan: ['setupPlan', 'setupPlanHint', 'plan'],
       device: ['setupDevice', 'setupDeviceHint', 'bulb'],
+      sky: ['setupSky', 'setupSkyHint', 'north'],
       opening: ['setupOpening', 'setupOpeningHint', 'door'],
       view: ['setupView', 'setupViewHint', 'camera'],
       custom: ['setupCustom', 'setupCustomHint', 'brush'],
@@ -737,6 +744,7 @@ export class EditPanel {
     const go = (id: SetupStep['id']) => {
       if (id === 'plan') { this.onDrawPlan?.(); return; }
       if (id === 'custom') { this.onCustomize?.(); return; }
+      if (id === 'sky') { this._askNorth(); return; }
       const tab = id === 'device' ? 'anchors' : id === 'opening' ? 'parts' : 'camera';
       this._switchTab?.(tab);
       if (this._narrow) this._setPanelOpen(true);
@@ -771,6 +779,19 @@ export class EditPanel {
         b.addEventListener('click', () => { this._closePopmenu(); go(step.id); });
         menu.appendChild(b);
       }
+    });
+  }
+
+  /** Le vrai ciel d'abord, puis la question qui reste : où est le nord. */
+  private _askNorth() {
+    const own = this.ownSky?.() ?? {};
+    if (Object.keys(own).length) this.onSceneSettingsChange?.(own);
+    this._switchTab?.('weather');
+    if (this._narrow) this._setPanelOpen(true);
+    requestAnimationFrame(() => {
+      const dial = this._panel?.querySelector('.ow-north'), section = dial?.closest('details');
+      if (section) section.open = true;
+      dial?.scrollIntoView({ block: 'center' });
     });
   }
 
@@ -2623,15 +2644,37 @@ export class EditPanel {
       return wrap;
     };
 
-    // Le soleil réel : son mode et l'orientation de la maison n'ont de sens
-    // qu'avec une entité soleil, ils apparaissent donc avec elle.
+    // Le vrai soleil : son mode et le nord n'ont de sens qu'avec lui, ils
+    // apparaissent donc avec lui.
     const sunExtras = document.createElement('div');
     const rendering = settings.rendering ?? {};
     const paintSunExtras = (entity: string) => { sunExtras.style.display = entity ? '' : 'none'; };
-    field(t('cfgSunEntity'), entityAutocomplete(
-      settings.sun_entity ?? this.getConfig?.()?.sun_entity ?? '', t('cfgSunEntityPh'), 'sun.',
-      (v) => { paintSunExtras(v); this.onSceneSettingsChange?.({ sun_entity: v }); },
-    ), t('helpSunEntity'));
+    {
+      const chosen = settings.sun_entity ?? this.getConfig?.()?.sun_entity ?? '';
+      const row = document.createElement('div');
+      row.className = 'ow-row-opt';
+      row.style.cssText = 'margin-bottom:10px;';
+      const lbl = document.createElement('span');
+      lbl.style.cssText = 'display:flex;align-items:center;font-size:13px;color:var(--ow-text);';
+      lbl.textContent = t('cfgRealSun');
+      lbl.appendChild(createHelpBadge(t('helpRealSun')));
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = `ow-switch${chosen ? ' ow-on' : ''}`;
+      sw.dataset.act = 'real-sun';
+      sw.setAttribute('role', 'switch');
+      sw.setAttribute('aria-checked', String(!!chosen));
+      sw.setAttribute('aria-label', t('cfgRealSun'));
+      sw.addEventListener('click', () => {
+        const on = !sw.classList.contains('ow-on'), entity = on ? chosen || ownSky(this.getHass()?.states ?? {}).sun || 'sun.sun' : '';
+        sw.classList.toggle('ow-on', on);
+        sw.setAttribute('aria-checked', String(on));
+        paintSunExtras(entity);
+        this.onSceneSettingsChange?.({ sun_entity: entity });
+      });
+      row.append(lbl, sw);
+      root.appendChild(row);
+    }
     {
       const modeSel = document.createElement('select');
       modeSel.style.cssText = inputStyle + SELECT_STYLE;
@@ -2642,31 +2685,18 @@ export class EditPanel {
         modeSel.appendChild(o);
       }
       modeSel.addEventListener('change', () => this.onSceneSettingsChange?.({ rendering: { sun_mode: modeSel.value as 'showcase' | 'realistic' } }));
-      const orient = document.createElement('div');
-      const cardinals = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-      const toCardinal = (deg: number) => `${Math.round(deg)}° ${cardinals[Math.round(((deg % 360) + 360) % 360 / 45) % 8]}`;
-      const val = document.createElement('div');
-      val.style.cssText = 'font-size:12px;color:var(--ow-text);font-weight:600;font-variant-numeric:tabular-nums;margin-bottom:4px;';
-      val.textContent = toCardinal(rendering.house_orientation ?? 0);
-      const sl = document.createElement('input');
-      sl.type = 'range'; sl.min = '0'; sl.max = '359'; sl.step = '5'; sl.value = String(rendering.house_orientation ?? 0);
-      sl.style.cssText = 'width:100%;cursor:pointer;margin:0;accent-color:var(--ow-acc);';
-      sl.addEventListener('input', () => {
-        val.textContent = toCardinal(parseFloat(sl.value));
-        this.onSceneSettingsChange?.({ rendering: { house_orientation: parseFloat(sl.value) } });
-      });
-      orient.append(val, sl);
       const inner = root;
       root.appendChild(sunExtras);
       // `field` dépose dans `root` : on l'oriente un instant vers le bloc du soleil.
-      const fieldInto = (label: string, el: HTMLElement, help: string) => {
+      const fieldInto = (label: string, el: HTMLElement, help?: string) => {
         const before = sunExtras.childElementCount;
         field(label, el, help);
         const added = inner.lastElementChild;
         if (added && sunExtras.childElementCount === before) sunExtras.appendChild(added);
       };
+      const north = this.northDial?.();
+      if (north) fieldInto(t('cfgNorth'), north);
       fieldInto(t('cfgSunMode'), modeSel, t('helpSunMode'));
-      fieldInto(t('cfgHouseOrientation'), orient, t('helpHouseOrientation'));
       paintSunExtras(settings.sun_entity ?? this.getConfig?.()?.sun_entity ?? '');
     }
 

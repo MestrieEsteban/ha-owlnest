@@ -1139,8 +1139,6 @@ const STRINGS = {
 
     // Config tab — Environment
     cfgEnv:          'Environment',
-    cfgSunEntity:    'Sun entity',
-    cfgSunEntityPh:  'e.g. sun.sun',
     cfgWeatherEntity:'Weather entity',
     cfgWeatherEntityPh: 'e.g. weather.home',
 
@@ -1339,8 +1337,14 @@ const STRINGS = {
     cfgSunMode:          'Sun mode',
     cfgSunModeShowcase:  'Showcase',
     cfgSunModeRealistic: 'Realistic',
-    cfgHouseOrientation: 'House orientation',
-    cfgHouseOrientationHint: 'Degrees from north (clockwise)',
+    cfgNorth: 'Where is north?',
+    cfgNorthTop: 'Top of the plan: {dir}',
+    cfgNorthHint: 'Turn the compass until N points north, as on a map. The sun then comes in through the right window, at the right time.',
+    cfgNorthSun: 'The yellow dot is the sun right now: look outside to check.',
+    cfgRealSun: 'Follow the real sun',
+    helpRealSun: 'The light, the shadows and the night follow the sun of your place, as Home Assistant knows it. Off: the light of a fine midday, all the time.',
+    compassNames: 'north|north-east|east|south-east|south|south-west|west|north-west',
+    compassLetters: 'N|E|S|W',
     cfgLightOcclusion:   'No sun through the open top',
     cfgOcclusionNone:    'None',
     cfgOcclusionTop:     'Top (invisible roof)',
@@ -1353,8 +1357,7 @@ const STRINGS = {
     cfgGroundScale:      'Ground size',
 
     // Tooltips (help bubbles)
-    helpSunMode:         'Showcase: soft, flattering light for presentation. Realistic: directional light matching real sun position and house orientation.',
-    helpHouseOrientation:'Angle in degrees (clockwise) between the front of your model and true north. Affects sun direction in realistic mode.',
+    helpSunMode:         'Showcase: a soft, flattering light. Realistic: less sky light and sharper shadows.',
     helpLightOcclusion:  'An invisible lid stops the sun from flooding the open-top house: the rooms look lit from the windows, shadows are more believable.',
     helpGroundStyle:     'Shape of the ground plane under your model.',
     helpGroundScale:     'Adjusts the size of the ground relative to your model.',
@@ -1371,7 +1374,6 @@ const STRINGS = {
     helpGroundColor:     'Color of the ground surface / podium.',
     helpSceneId:         'Unique identifier for your scene. It is used to save and load its data (devices, views, rules).',
     helpModelUrl:        'URL of your 3D model (.glb/.gltf). Can be a full URL or a /local/ path.',
-    helpSunEntity:       'Home Assistant sun entity that drives the day/night cycle and sun position. Usually sun.sun.',
     helpWeatherEntity:   'Home Assistant weather entity. Drives rain, snow, fog, clouds and other atmospheric effects.',
     helpMinDist:         'Minimum camera zoom distance in meters. Prevents zooming too close to the model.',
     helpMaxDist:         'Maximum camera zoom distance in meters. Prevents zooming too far away.',
@@ -1871,6 +1873,8 @@ const STRINGS = {
     setupOpeningHint: 'Link a door or a window to its sensor',
     setupView: 'A saved view',
     setupViewHint: 'A button that takes the camera to a room',
+    setupSky: 'The real sun',
+    setupSkyHint: 'Say where north is, and it comes in through the right window',
     setupCustom: 'Your card',
     setupCustomHint: 'Pick a theme and place the modules',
     // Interface de la carte
@@ -3015,8 +3019,6 @@ const STRINGS = {
     cfgApply:        'Appliquer',
 
     cfgEnv:          'Environnement',
-    cfgSunEntity:    'Entité soleil',
-    cfgSunEntityPh:  'ex: sun.sun',
     cfgWeatherEntity:'Entité météo',
     cfgWeatherEntityPh: 'ex: weather.lamorlaye',
 
@@ -3213,8 +3215,14 @@ const STRINGS = {
     cfgSunMode:          'Mode solaire',
     cfgSunModeShowcase:  'Vitrine',
     cfgSunModeRealistic: 'Réaliste',
-    cfgHouseOrientation: 'Orientation maison',
-    cfgHouseOrientationHint: 'Degrés depuis le nord (sens horaire)',
+    cfgNorth: 'Où est le nord ?',
+    cfgNorthTop: 'Haut du plan : {dir}',
+    cfgNorthHint: 'Tourne la rose jusqu’à ce que le N pointe vers le nord, comme sur une carte. Le soleil entre alors par la bonne fenêtre, à la bonne heure.',
+    cfgNorthSun: 'Le point jaune, c’est le soleil en ce moment : regarde dehors pour vérifier.',
+    cfgRealSun: 'Suivre le vrai soleil',
+    helpRealSun: 'La lumière, les ombres et la nuit suivent le soleil de chez toi, tel que Home Assistant le connaît. Éteint : une belle lumière de midi, tout le temps.',
+    compassNames: 'nord|nord-est|est|sud-est|sud|sud-ouest|ouest|nord-ouest',
+    compassLetters: 'N|E|S|O',
     cfgLightOcclusion:   'Pas de soleil par le haut ouvert',
     cfgOcclusionNone:    'Aucune',
     cfgOcclusionTop:     'Supérieure (toit invisible)',
@@ -3227,8 +3235,7 @@ const STRINGS = {
     cfgGroundScale:      'Taille du sol',
 
     // Tooltips (help bubbles)
-    helpSunMode:         'Vitrine : lumière douce et flatteuse pour la présentation. Réaliste : lumière directionnelle selon la position réelle du soleil et l\'orientation de la maison.',
-    helpHouseOrientation:'Angle en degrés (sens horaire) entre la façade de ton modèle et le nord géographique. Change la direction du soleil en mode réaliste.',
+    helpSunMode:         'Vitrine : une lumière douce et flatteuse. Réaliste : moins de lumière du ciel, des ombres plus franches.',
     helpLightOcclusion:  "Un couvercle invisible empêche le soleil d'inonder la maison ouverte par le haut : les pièces sont éclairées par les fenêtres, les ombres sont plus crédibles.",
     helpGroundStyle:     'Forme du sol sous ton modèle.',
     helpGroundScale:     'Ajuste la taille du sol par rapport à ton modèle.',
@@ -3245,7 +3252,6 @@ const STRINGS = {
     helpGroundColor:     'Couleur de la surface du sol / podium.',
     helpSceneId:         'Identifiant unique de ta scène. Il sert à enregistrer et charger ses données (appareils, vues, règles).',
     helpModelUrl:        'Adresse de ton modèle 3D (.glb/.gltf). Une adresse complète ou un chemin /local/.',
-    helpSunEntity:       'Entité soleil de Home Assistant pour le cycle jour/nuit et la position du soleil. Généralement sun.sun.',
     helpWeatherEntity:   'Entité météo de Home Assistant. Contrôle la pluie, neige, brouillard, nuages et autres effets atmosphériques.',
     helpMinDist:         'Distance minimale de zoom de la caméra en mètres. Empêche de zoomer trop près du modèle.',
     helpMaxDist:         'Distance maximale de zoom de la caméra en mètres. Empêche de trop s\'éloigner.',
@@ -3742,6 +3748,8 @@ const STRINGS = {
     setupOpeningHint: 'Relie une porte ou une fenêtre à son capteur',
     setupView: 'Une vue enregistrée',
     setupViewHint: 'Un bouton qui emmène la caméra dans une pièce',
+    setupSky: 'Le vrai soleil',
+    setupSkyHint: 'Dis où est le nord, et il entre par la bonne fenêtre',
     setupCustom: 'Ta carte',
     setupCustomHint: 'Choisis un thème et place les modules',
     // Interface de la carte

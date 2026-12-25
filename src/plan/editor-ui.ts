@@ -110,6 +110,8 @@ export interface PlanEditorOptions {
   alive?: { of: (itemId: string) => string | undefined; pick: (roles: readonly Role[], done: (entityId: string) => void) => void };
   /** Ouvre le choix d'un fichier Sweet Home 3D, qui remplacera le plan. */
   importSh3d?: () => void;
+  /** La rose des vents : vers où regarde le haut du plan, en degrés depuis le nord, et de quoi le changer. */
+  north?: { facing: () => number; dial: (turned: (facing: number) => void) => HTMLElement };
   /** Envoie un meuble importé (GLB, ou OBJ et ses fichiers) et rend son adresse. */
   importFurniture?: (files: File[]) => Promise<string>;
   /**
@@ -499,6 +501,7 @@ export class PlanEditor {
       'border-radius:999px', 'pointer-events:none', 'text-align:center', 'box-shadow:0 4px 14px rgba(0,0,0,0.18)',
     ].join(';'));
     const zoom = this.zoomEl = el('div', 'position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:6px;');
+    if (opts.north) zoom.append(this.northButton(opts.north));
     zoom.append(
       this.stageButton('plus', () => this.zoomBy(1.25)),
       this.stageButton('minus', () => this.zoomBy(0.8)),
@@ -714,6 +717,30 @@ export class PlanEditor {
     b.addEventListener('click', onClick);
     return b;
   }
+
+  /** Le nord, dans le coin du plan comme sur une carte ; on le touche pour le régler. */
+  private northButton(north: NonNullable<PlanEditorOptions['north']>): HTMLButtonElement {
+    const b = this.stageButton('north', () => {
+      if (this.northCard) { this.northCard.remove(); this.northCard = null; b.setAttribute('aria-expanded', 'false'); return; }
+      const card = this.northCard = el('div', [
+        'position:absolute', 'z-index:3', 'right:60px', 'bottom:12px', 'width:min(310px, calc(100% - 84px))', 'box-sizing:border-box',
+        `background:${C.chrome}`, 'border-radius:14px', 'box-shadow:0 10px 30px rgba(0,0,0,0.28)', 'padding:12px 14px', 'pointer-events:auto',
+      ].join(';'));
+      const title = el('div', 'font-weight:700;font-size:13px;margin-bottom:8px;');
+      title.textContent = t('cfgNorth');
+      card.append(title, north.dial(turn));
+      this.stage.append(card);
+      b.setAttribute('aria-expanded', 'true');
+    });
+    const turn = (facing: number) => { (b.firstElementChild as HTMLElement).style.transform = `rotate(${-facing}deg)`; };
+    b.dataset.north = '';
+    b.title = t('cfgNorth');
+    b.setAttribute('aria-label', t('cfgNorth'));
+    b.setAttribute('aria-expanded', 'false');
+    turn(north.facing());
+    return b;
+  }
+  private northCard: HTMLElement | null = null;
 
   private stageButton(name: string, onClick: () => void): HTMLButtonElement {
     const b = el('button', 'width:38px;height:38px;border-radius:11px;border:none;background:#fff;color:#334155;box-shadow:0 2px 10px rgba(0,0,0,0.15);cursor:pointer;display:flex;align-items:center;justify-content:center;');

@@ -24,6 +24,7 @@ export const ICONS: Record<string, string> = {
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/>',
   bell: '<path d="M6 17v-6a6 6 0 0 1 12 0v6l1.5 2h-15z"/><path d="M10 21.5h4"/>',
   arrow: '<path d="M4 12h15M13 6l6 6-6 6"/>',
+  north: '<path d="M12 2.5l4.6 10H7.4z" fill="currentColor"/><path d="M7.4 12.5L12 21.5l4.6-9"/>',
   compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
   history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3 4v4h4"/><path d="M12 7.5V12l3 2"/>',
   ahead: '<path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/><path d="M21 4v4h-4"/><path d="M12 7.5V12l3 2"/>',
