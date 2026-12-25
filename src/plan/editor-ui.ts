@@ -3002,6 +3002,10 @@ export class PlanEditor {
       const wide = (b: HTMLButtonElement) => { b.style.justifyContent = 'center'; col.append(b); return b; };
       if (this.plan.walls.length) wide(this.pill(t('magicEdit'), () => this.openMagic('change'), true, 'wand')).dataset.magicEdit = '';
       wide(this.pill(t(this.plan.walls.length ? 'magicAgain' : 'magicCreate'), () => this.openMagic(), !this.plan.walls.length, 'home')).dataset.magicOpen = '';
+      // Le guide pour se servir de Claude ou de ChatGPT, sans avoir à le chercher.
+      if (this.opts.house.assistant?.()) {
+        wide(this.pill(t('magicGuide'), () => { this.openMagic(this.plan.walls.length ? 'change' : 'create'); this.magic?.assist(); }, false, 'chat')).dataset.magicGuide = '';
+      }
       if (this.plan.walls.length) {
         wide(this.pill(t('planReplay'), () => this.opts.house?.replay(), false, 'play'));
         wide(this.pill(t('shareButton'), () => this.openMagic('share'), false, 'share')).dataset.magicShare = '';

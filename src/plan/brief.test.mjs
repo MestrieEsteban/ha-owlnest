@@ -314,6 +314,16 @@ test('une pièce ajoutée d’une phrase reçoit porte et fenêtre, le reste ne 
   assert.ok(next.openings.length - before <= 3, `${next.openings.length - before} ouvertures de plus`);
 });
 
+test('un espace oublié entre des pièces ouvertes ne bloque pas la construction', () => {
+  // Un mur en biais, et quatre pièces autour d'un vide : il devient un espace que la réponse ne nomme pas.
+  const ring = { units: 'm', floors: [{ rooms: [
+    { name: 'Salon', box: [0, 0, 6, 2] }, { name: 'Pièce 6', box: [4, 2, 6, 6] }, { name: 'Pièce 7', points: [[0, 4], [4, 4], [4, 6], [1, 6], [0, 5]] }, { name: 'Bureau', box: [0, 2, 2, 4] },
+  ], openings: [{ type: 'open', between: ['Salon', 'Pièce 6'] }, { type: 'open', between: ['Pièce 7', 'Pièce 6'] }] }] };
+  const { plan } = planFromBrief(readBrief(ring), {});
+  for (const name of ['Salon', 'Pièce 6', 'Pièce 7', 'Bureau']) assert.ok(plan.rooms.some((r) => r.name === name), name);
+  assert.ok(plan.walls.some((w) => isBoundary(plan, w)), 'les pièces ouvertes le restent');
+});
+
 test('une pièce retirée emporte ses meubles, pas une lampe reliée', () => {
   const plan = templatePlan('t2'), room = plan.rooms.find((r) => roomTypeOf(r.name) === 'toilet');
   const at = { x: room.seed.x, y: room.seed.y, rotation: 0 };

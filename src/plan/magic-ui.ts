@@ -720,17 +720,30 @@ export class Magic {
     step(1, t('magicRelay1'), copy);
     step(2, t(this.photo && !this.plan ? 'magicRelay2Photo' : 'magicRelay2'), ...CHATS.map(([n, u]) => this.link(n, u)));
     const bad = this.note('', C.bad);
-    bad.style.marginTop = '6px';
+    bad.style.cssText += 'flex-basis:100%;';
+    const use = (v: string) => {
+      try { this.receive(v, false); } catch (err) {
+        console.warn('[Owlnest] pasted answer', err);
+        bad.textContent = t(err instanceof BriefError ? 'magicRelayBad' : 'magicRelayFail');
+      }
+    };
+    // Une réponse collée se lit toute seule ; le bouton reste pour qui préfère valider.
     const paste = this.area('', t('magicRelayPh'), 3, (v) => {
       bad.textContent = '';
       if (!v.trim()) return;
       try { readBrief(v); } catch { if (v.length > 40) bad.textContent = t('magicRelayBad'); return; }
       // Le navigateur finit son collage, puis la feuille change.
       const turn = ++this.turn;
-      setTimeout(() => { if (turn === this.turn) this.receive(v, false); }, 60);
+      setTimeout(() => { if (turn === this.turn) use(v); }, 60);
     });
     paste.dataset.magicPaste = '';
-    step(3, t('magicRelay3'), paste, bad);
+    const go = this.button(t(this.mode === 'change' || this.plan ? 'magicEditGo' : 'magicGo'), () => {
+      bad.textContent = '';
+      if (paste.value.trim()) { this.turn++; use(paste.value); } else paste.focus();
+    }, 'main', 'wand');
+    go.dataset.magicUse = '';
+    go.style.cssText += ';width:100%;';
+    step(3, t('magicRelay3'), paste, bad, go);
 
     const auto = el('div', `display:flex;flex-wrap:wrap;align-items:center;gap:12px;border-top:1px solid ${C.line};padding-top:16px;`);
     const text = el('div', 'flex:1;min-width:200px;');
@@ -778,7 +791,7 @@ export class Magic {
   }
 
   /** Relier Claude ou ChatGPT, avec son abonnement : chaque étape faite se coche toute seule. */
-  private assist() {
+  assist() {
     const link = this.opts.assistant?.();
     if (!link) { this.ask(); return; }
     const box = this.sheet(t('magicLinkTitle'), t('magicLinkText'), () => this.ask());
@@ -857,12 +870,12 @@ export class Magic {
     const brief = readBrief(answer);
     this.own = null;
     this.given = null;
-    const changing = this.mode === 'change' || !!this.plan;
+    const changing = this.mode === 'change' || !!this.plan, last = this.draft;
     this.draft = {
       brief, square, aspect: this.photo && !square && brief.units === 'image' ? this.photo.aspect : 1,
       ...(changing ? { base: this.plan ?? this.before } : {}),
     };
-    this.build(true);
+    try { this.build(true); } catch (err) { this.draft = last; throw err; }
   }
 
   /** Refait la maison d'après ce qui a été lu et les réglages de la feuille. */

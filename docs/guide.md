@@ -58,7 +58,7 @@ The link holds the walls, the furniture and the names of the rooms. Nothing from
 | Tool installed on your computer, such as Codex or Claude Code | No: the computer talks to Home Assistant on your network | People who already use them |
 | Claude or ChatGPT app or website, live | Yes, over https | Talking to the AI and watching the home change |
 
-**The simplest, with nothing to open:** add the photo of your floor plan on the card and start the reading. If no AI is connected, the card prepares the request: copy it, send it to your AI with the photo, then paste its answer.
+**The simplest, with nothing to open:** add the photo of your floor plan on the card and start the reading. If no AI is connected, the card prepares the request: copy it, send it to your AI with the photo, then paste its answer. If your home is already drawn, **My home → With Claude or ChatGPT** shows all these ways.
 
 In every case, except with an AI running at home such as Ollama, the photo and the description go to the company behind the AI. What stays closed is the access to your Home Assistant.
 

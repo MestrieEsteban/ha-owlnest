@@ -720,7 +720,8 @@ function buildFloor(floor: BriefFloor, old: PlanDoc | undefined, exact: boolean,
   const labels = rooms.map((r) => finish(r.name, r.type, old));
   const nameOf = (i: number) => (i < rooms.length ? labels[i] : finish(undefined, 'corridor', undefined));
   const opens = floor.openings.filter((o) => o.kind === 'open' && (o.between?.filter(Boolean).length ?? 0) >= 2);
-  const same = (ref: string, i: number) => i < rooms.length && (normalizeName(ref) === normalizeName(rooms[i].name ?? '')
+  // Un espace sans nom dans la description n'a pas de rang : il n'est ouvert sur rien.
+  const same = (ref: string, i: number) => i >= 0 && i < rooms.length && (normalizeName(ref) === normalizeName(rooms[i].name ?? '')
     || (!!roomTypeOf(ref) && !rooms.some((r) => normalizeName(r.name ?? '') === normalizeName(ref)) && roomTypeOf(ref) === rooms[i].type));
   const isOpen = (a: number, b: number) => opens.some((o) => (same(o.between![0], a) && same(o.between![1], b)) || (same(o.between![0], b) && same(o.between![1], a)));
 

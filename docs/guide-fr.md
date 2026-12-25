@@ -58,7 +58,7 @@ Le lien contient les murs, les meubles et les noms des pièces. Rien de Home Ass
 | Outil installé sur votre ordinateur, comme Codex ou Claude Code | Non : l'ordinateur parle à Home Assistant sur votre réseau | Ceux qui les utilisent déjà |
 | Application ou site de Claude ou ChatGPT, en direct | Oui, en https | Parler à l'IA et voir la maison changer |
 
-**Le plus simple, sans rien ouvrir :** ajoutez la photo de votre plan sur la carte et lancez la lecture. Si aucune IA n'est reliée, la carte prépare la demande : copiez-la, envoyez-la à votre IA avec la photo, puis collez sa réponse.
+**Le plus simple, sans rien ouvrir :** ajoutez la photo de votre plan sur la carte et lancez la lecture. Si aucune IA n'est reliée, la carte prépare la demande : copiez-la, envoyez-la à votre IA avec la photo, puis collez sa réponse. Si votre maison est déjà dessinée, **Mon logement → Avec Claude ou ChatGPT** montre toutes ces façons de faire.
 
 Dans tous les cas, sauf avec une IA qui tourne chez vous comme Ollama, la photo et la description partent chez le fournisseur de l'IA. C'est l'accès à votre Home Assistant qui reste fermé.
 

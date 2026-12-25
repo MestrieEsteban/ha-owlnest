@@ -202,6 +202,10 @@ Voir [[La lumiere du jour]].
 
 Dans three.js, `fog_fragment` suit `tonemapping_fragment` et `colorspace_fragment` : quand on dessine droit à l'écran, une brume s'affiche **telle qu'on la donne**. Une correction fondée sur l'inverse a tenu deux mois. Ce qui a tranché : lire la couleur d'un pixel et la comparer au calcul, plutôt que régler à l'œil.
 
+### Une réponse collée, et rien ne se passe
+
+Un mur en biais et un espace que la réponse ne nomme pas : `findIndex` rendait -1, et `rooms[-1]` faisait planter `planFromBrief`. L'appel partait d'un `setTimeout`, donc personne n'attrapait l'erreur et l'écran restait muet. Tout ce qui part d'un minuteur doit dire lui-même qu'il a échoué. Un premier test, sans mur en biais, passait déjà avant la correction : toujours vérifier qu'un test échoue sans elle.
+
 ### Le bouton caché sous la barre d'outils
 
 Deux boutons de plus dans la barre, et la bulle du bas glissait dessous entre 640 et 1060 px, donc sur une tablette murale. Les modules du milieu passent maintenant au-dessus de ceux des coins dès qu'ils les toucheraient (`fit()` dans `card/hud.ts`) : on mesure, on ne devine plus un seuil. Un essai parcourt huit largeurs et trois dispositions.
