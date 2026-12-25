@@ -200,7 +200,7 @@ Drop your plan again after editing it in Sweet Home 3D: anchors, reactions, card
 
 ## Exploring your home
 
-The compass button in the toolbar opens **Explore**: other ways to look at your home and to live with it. You can try all of them in the [online demo](https://mestrieesteban.github.io/ha-owlnest/?lang=en) before installing anything. The views that need walls and rooms require a home drawn as a plan: an imported `.glb` model has no walkthrough, invisible view, Christmas or 3D print.
+**Explore**, at the bottom of the card, offers other ways to look at your home and to live with it. It only lists what works in yours: no light moods without a lamp in place, no invisible view without a temperature or energy sensor. You can try all of them in the [online demo](https://mestrieesteban.github.io/ha-owlnest/?lang=en) before installing anything. The views that need walls and rooms require a home drawn as a plan: an imported `.glb` model has no walkthrough, invisible view, Christmas or 3D print.
 
 ### Walk through it
 
@@ -220,7 +220,7 @@ This is a forecast: nothing is controlled. It needs at least two days of history
 
 ### Talk to your home
 
-The speech bubble in the toolbar opens a field. Type or say what you want, and the house shows it.
+**Talk**, at the bottom of the card, opens a field. Type or say what you want, and the house shows it.
 
 - **Ask**: "Where is it the coldest?", "What is on?", "Will it rain?", "Is everything ok?", "I'm leaving".
 - **Tell**: "Turn off the kitchen", "Close the bedroom shutters", "Set the office to 19 degrees". **Undo** puts everything back.
@@ -249,7 +249,7 @@ Heat, humidity, air, energy, presence, openings: each room takes the colour of w
 
 **Worth a look** shows up at the top of the card when something deserves a glance: a water leak, a window open in the rain or just before it, a light left on when everybody is out, a low battery. When snow is on its way, **Watch it** shows it ahead of time. Tap the line to go there, or its button to sort it out. When everything is fine, nothing is shown.
 
-For a wall tablet, pick a delay in **Customize the card → Standby**. The house turns slowly, with the time and the weather in large. A touch wakes it up, or a motion sensor if you choose one. That first touch does not control anything.
+For a wall tablet, pick a delay in **More → Customize the card → Standby**. The house turns slowly, with the time and the weather in large. A touch wakes it up, or a motion sensor if you choose one. That first touch does not control anything.
 
 ### Decorate for Christmas
 
@@ -483,7 +483,7 @@ A view can be marked as **hidden**: it won't appear in the navigation bar but re
 In **Settings → Camera and dots**:
 
 - **Start view**: the view the card opens on, on every device. Without one, each device starts where it was left.
-- **Start with the camera locked**: the camera does not move until you unlock it with the lock button. Handy on a small screen or a slow tablet.
+- **Start with the camera locked**: the camera does not move until you unlock it with **Unlock**, at the bottom of the card. Handy on a small screen or a slow tablet.
 
 
 ---

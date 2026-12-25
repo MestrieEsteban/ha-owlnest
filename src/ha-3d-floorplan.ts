@@ -1106,19 +1106,25 @@ export class Ha3dFloorplan extends HTMLElement {
 
   /** Ce que propose le bouton « Explorer ». */
   private _exploreItems(): ExploreItem[] {
-    return [
-      ...(this._plan && hasWalls(this._plan)
-        ? [{ id: 'visit', icon: 'walk', ink: '#34d399', title: 'exploreVisit', text: 'exploreVisitHint', run: () => this._openVisit() } as ExploreItem] : []),
-      { id: 'replay', icon: 'history', ink: '#38bdf8', title: 'exploreReplay', text: 'exploreReplayHint', run: () => this._openReplay() },
+    const walls = !!this._plan && hasWalls(this._plan), hass = this._hass, some = this._someDevice();
+    const weather = Object.keys(hass?.states ?? {}).some((id) => id.startsWith('weather.'));
+    // Tant que les pièces de Home Assistant ne sont pas lues, on ne sait pas : on propose.
+    const measured = walls && !!hass && (!cachedRegistry().loaded || this._roomSources((id, tech) => LAYERS.some((l) => feeds(l.id, id, hass.states[id], tech)), false).length > 0);
+    const items: (ExploreItem | false)[] = [
+      walls && { id: 'visit', icon: 'walk', title: 'exploreVisit', text: 'exploreVisitHint', run: () => this._openVisit() },
+      some && { id: 'replay', icon: 'history', title: 'exploreReplay', text: 'exploreReplayHint', run: () => this._openReplay() },
       // Le soir et la nuit, « demain » commence maintenant.
-      { id: 'ahead', icon: 'ahead', ink: '#818cf8', title: 'exploreAhead', text: 'exploreAheadHint', run: () => { const h = new Date().getHours(); this._openReplay(h < 5 || h >= 18 ? -1 : TOMORROW); } },
-      ...(this._moodLamps(null).length ? [{ id: 'moods', icon: 'bulb', ink: '#f472b6', title: 'exploreMoods', text: 'exploreMoodsHint', run: () => this._openMoods() } as ExploreItem] : []),
-      { id: 'autos', icon: 'link', ink: '#fbbf24', title: 'exploreAutos', text: 'exploreAutosHint', run: () => this._openAutos() },
-      ...(this._plan && hasWalls(this._plan)
-        ? [{ id: 'layers', icon: 'layers', ink: '#c084fc', title: 'exploreLayers', text: 'exploreLayersHint', run: () => void this._openLayers() } as ExploreItem,
-          { id: 'print', icon: 'printer', ink: '#fb923c', title: 'explorePrint', text: 'explorePrintHint', run: () => this._openPrint() } as ExploreItem] : []),
+      (some || weather) && { id: 'ahead', icon: 'ahead', title: 'exploreAhead', text: some ? 'exploreAheadHint' : 'exploreAheadSkyHint', run: () => { const h = new Date().getHours(); this._openReplay(h < 5 || h >= 18 ? -1 : TOMORROW); } },
+      this._moodLamps(null).length > 0 && { id: 'moods', icon: 'bulb', title: 'exploreMoods', text: 'exploreMoodsHint', run: () => this._openMoods() },
+      some && { id: 'autos', icon: 'link', title: 'exploreAutos', text: 'exploreAutosHint', run: () => this._openAutos() },
+      measured && { id: 'layers', icon: 'layers', title: 'exploreLayers', text: 'exploreLayersHint', run: () => void this._openLayers() },
+      walls && { id: 'print', icon: 'printer', title: 'explorePrint', text: 'explorePrintHint', run: () => this._openPrint() },
     ];
+    return items.filter((x): x is ExploreItem => !!x);
   }
+
+  /** Au moins un appareil, connu de Home Assistant ou déjà posé dans la maison. */
+  private _someDevice(): boolean { return hasDevices(this._hass?.states) || this.anchors.size > 0; }
 
   /** Un seul mode à la fois ; l'édition les ferme tous. */
   private _leaveModes() {
@@ -3826,40 +3832,42 @@ export class Ha3dFloorplan extends HTMLElement {
     const custom = () => ui().icons ?? {};
     return [
       {
-        id: 'explore', icon: 'compass', label: () => t('exploreTitle'),
-        visible: () => this.modelLoaded,
+        id: 'explore', icon: 'compass', label: () => t('exploreTitle'), name: () => t('exploreTitle'),
+        visible: () => this.modelLoaded && this._exploreItems().length > 0,
         onClick: (btn: HTMLButtonElement) => this._toggleExplore(btn),
       },
-      { id: 'talk', icon: 'chat', label: () => t('talkTitle'), visible: () => this.modelLoaded && !this._isDemo, onClick: () => { this._closeWallMenu(); this._openTalk(); } },
+      { id: 'talk', icon: 'chat', label: () => t('talkTitle'), name: () => t('dockTalk'), visible: () => this.modelLoaded && !this._isDemo && this._someDevice(), onClick: () => { this._closeWallMenu(); this._openTalk(); } },
       {
-        id: 'walls', icon: 'walls', label: () => `${t('wallViewTitle')} : ${t(WALL_VIEW_LABELS[this._lowWalls.view])}`,
+        id: 'walls', icon: 'walls', label: () => `${t('wallViewTitle')} : ${t(WALL_VIEW_LABELS[this._lowWalls.view])}`, name: () => t('wallViewTitle'),
         visible: () => !!this._plan,
         active: () => this._lowWalls.view !== 'up',
         onClick: (btn: HTMLButtonElement) => this._toggleWallMenu(btn),
       },
-      { id: 'recenter', icon: 'target', label: () => t('uiRecenter'), onClick: () => this._frameModel(true) },
       {
-        id: 'full', icon: 'full', label: () => (this._fsReasons.has('user') ? t('uiFullscreenExit') : t('uiFullscreen')),
+        id: 'edit', icon: 'pencil', label: () => t('editAnchorsTitle'), name: () => t('dockEdit'),
+        visible: () => ui().show_editor !== false,
+        onClick: () => { this._closeWallMenu(); this._ui?.closeSheet(); this._requestEdit(); },
+      },
+      { id: 'recenter', icon: 'target', label: () => t('uiRecenter'), name: () => t('uiRecenter'), more: () => true, onClick: () => { this._ui?.setActiveRoom(null); this._frameModel(true); } },
+      {
+        id: 'full', icon: 'full', label: () => (this._fsReasons.has('user') ? t('uiFullscreenExit') : t('uiFullscreen')), name: () => t('uiFullscreen'), more: () => true,
         active: () => this._fsReasons.has('user'),
         onClick: () => this._setFullscreen('user', !this._fsReasons.has('user')),
       },
       {
-        id: 'lock', icon: 'unlock', label: () => (this._locked ? t('viewUnlock') : t('viewLock')),
+        // Verrouillée, la vue ne bouge plus : le bouton qui la libère reste visible.
+        id: 'lock', icon: 'unlock', label: () => (this._locked ? t('viewUnlock') : t('viewLock')), name: () => t('dockUnlock'), more: () => !this._locked,
         visible: () => ui().show_lock !== false,
         alert: () => this._locked,
-        onClick: () => this._toggleLock(),
+        onClick: () => { this._closeWallMenu(); this._toggleLock(); },
       },
-      { id: 'help', icon: 'help', label: () => t('uiHelp'), sepBefore: true, onClick: () => this._startViewTour() },
       {
-        id: 'custom', icon: 'brush', label: () => t('uiCustomize'),
+        id: 'custom', icon: 'brush', label: () => t('uiCustomize'), name: () => t('uiCustomize'), more: () => true,
         active: () => !!this._ui?.customizing,
         onClick: () => { this._closeWallMenu(); this._ui?.toggleSheet(); },
       },
-      {
-        id: 'edit', icon: 'pencil', label: () => t('editAnchorsTitle'),
-        visible: () => ui().show_editor !== false,
-        onClick: () => { this._closeWallMenu(); this._ui?.closeSheet(); this._requestEdit(); },
-      },
+      { id: 'help', icon: 'help', label: () => t('uiHelp'), name: () => t('uiHelp'), more: () => true, onClick: () => this._startViewTour() },
+      { id: 'more', icon: 'more', label: () => t('dockMoreTitle'), name: () => t('dockMore'), onClick: (btn: HTMLButtonElement) => this._toggleMore(btn) },
     ].map((b) => {
       // Icônes personnalisées : un texte à la place du dessin.
       const text = b.id === 'edit' ? custom().editor : b.id === 'lock' ? (this._locked ? custom().lock_closed : custom().lock_open) : undefined;
@@ -4545,11 +4553,8 @@ export class Ha3dFloorplan extends HTMLElement {
     if (this._pinSprites.size) steps.push({ target: () => this._guidePinEl(), title: 'tourTapTitle', text: 'tourTapText', anim: 'tap' });
     if (this._ui?.roomsModule) steps.push({ target: () => this._ui?.roomsModule, title: 'tourRoomsTitle', text: 'tourRoomsText', anim: 'views' });
     if (this._plan) steps.push({ target: dock('walls'), title: 'tourWallsTitle', text: 'tourWallsText', anim: 'walls' });
-    steps.push(
-      { target: dock('full'), title: 'tourFullTitle', text: 'tourFullText', anim: 'full' },
-      { target: dock('custom'), title: 'tourCustomTitle', text: 'tourCustomText', anim: 'layout' },
-    );
     if (this._config?.ui?.show_editor !== false) steps.push({ target: dock('edit'), title: 'tourEditTitle', text: 'tourEditText', anim: 'add' });
+    steps.push({ target: dock('more'), title: 'tourMoreTitle', text: 'tourMoreText', anim: 'layout' });
     this._ui?.setIdle(false);
     this._tour.start(steps, () => this._showControlsTemporarily());
   }
@@ -4557,11 +4562,36 @@ export class Ha3dFloorplan extends HTMLElement {
   private _wallMenu: HTMLDivElement | null = null;
 
   private _toggleExplore(btn: HTMLButtonElement) {
-    const open = this._wallMenu?.classList.contains('ow-explore');
+    const open = this._wallMenu?.dataset.menu === 'explore';
     this._closeWallMenu();
     const host = this.overlayContainer;
     if (open || !host) return;
-    this._showMenu(exploreMenu(this._exploreItems(), () => this._closeWallMenu()), btn, host);
+    const menu = exploreMenu(this._exploreItems(), () => this._closeWallMenu());
+    menu.dataset.menu = 'explore';
+    this._showMenu(menu, btn, host);
+  }
+
+  /** Ce qu'on ne touche pas tous les jours : recentrer, plein écran, verrou, personnaliser, visite. */
+  private _toggleMore(btn: HTMLButtonElement) {
+    const open = this._wallMenu?.dataset.menu === 'more', host = this.overlayContainer;
+    this._closeWallMenu();
+    if (open || !host) return;
+    const menu = document.createElement('div');
+    menu.className = 'ow-surface ow-menu';
+    menu.dataset.menu = 'more';
+    menu.setAttribute('role', 'menu');
+    for (const b of this._dockButtons()) {
+      if (!b.more?.() || (b.visible && !b.visible())) continue;
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = `ow-menu-item${b.active?.() ? ' ow-on' : ''}`;
+      item.dataset.more = b.id;
+      item.setAttribute('role', 'menuitem');
+      item.append(b.text ? document.createTextNode(b.text) : uiIcon(b.icon, 20), Object.assign(document.createElement('strong'), { textContent: b.label() }));
+      item.addEventListener('click', (e) => { e.stopPropagation(); this._closeWallMenu(); b.onClick(item); });
+      menu.appendChild(item);
+    }
+    this._showMenu(menu, btn, host);
   }
 
   /** Un menu à côté de son bouton ; un clic ailleurs le referme. */
@@ -4574,13 +4604,14 @@ export class Ha3dFloorplan extends HTMLElement {
 
   /** Le menu des vues des murs, à côté du bouton : debout, coupés, fantômes, bas. */
   private _toggleWallMenu(btn: HTMLButtonElement) {
-    const open = !!this._wallMenu && !this._wallMenu.classList.contains('ow-explore');
+    const open = this._wallMenu?.dataset.menu === 'walls';
     this._closeWallMenu();
     if (open) return;
     const host = this.overlayContainer;
     if (!host) return;
     const menu = document.createElement('div');
     menu.className = 'ow-surface ow-menu';
+    menu.dataset.menu = 'walls';
     menu.setAttribute('role', 'menu');
     const title = document.createElement('div');
     title.className = 'ow-menu-title';
@@ -4609,7 +4640,9 @@ export class Ha3dFloorplan extends HTMLElement {
   }
 
   private _onWallMenuOutside = (e: PointerEvent) => {
-    if (this._wallMenu && !e.composedPath().includes(this._wallMenu)) this._closeWallMenu();
+    const path = e.composedPath(), dock = this._ui?.dock;
+    // Sur la barre, c'est le bouton touché qui décide : le même bouton referme son menu.
+    if (this._wallMenu && !path.includes(this._wallMenu) && !(dock && path.includes(dock))) this._closeWallMenu();
   };
 
   private _closeWallMenu() {

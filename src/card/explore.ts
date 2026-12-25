@@ -8,8 +8,6 @@ import { icon } from '../ui/icons';
 export interface ExploreItem {
   id: string;
   icon: string;
-  /** Couleur de sa vignette. */
-  ink: string;
   title: StringKey;
   text: StringKey;
   /** En cours : un nouveau clic l'arrête. */
@@ -34,7 +32,6 @@ export function exploreMenu(items: ExploreItem[], done: () => void): HTMLDivElem
     if (x.on !== undefined) b.setAttribute('aria-checked', String(x.on));
     const tile = document.createElement('span');
     tile.className = 'ow-explore-tile';
-    tile.style.setProperty('--ink', x.ink);
     tile.append(icon(x.icon, 19));
     const words = document.createElement('span'), name = document.createElement('strong'), hint = document.createElement('small');
     name.textContent = t(x.title);

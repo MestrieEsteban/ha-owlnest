@@ -184,7 +184,7 @@ export class Replay {
     this.hour = null;
     // Sans histoire à raconter, le soleil et la météo valent quand même le coup d'œil.
     if (this.ahead && !past.happenings.length) this.say(t('aheadNothing'));
-    if (past.empty) { this.say(t('replayEmpty')); return; }
+    if (past.empty && !this.ahead) { this.say(t('replayEmpty')); return; }
     this.setPlaying(true);
   }
 

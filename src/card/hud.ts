@@ -23,12 +23,14 @@ export interface DockButton {
   /** Texte à la place de l'icône (icônes personnalisées du YAML). */
   text?: string;
   label: () => string;
+  /** Le mot sous l'icône. */
+  name: () => string;
+  /** Rangé dans le menu « Plus » : utile, mais pas tous les jours. */
+  more?: () => boolean;
   onClick: (btn: HTMLButtonElement) => void;
   visible?: () => boolean;
   active?: () => boolean;
   alert?: () => boolean;
-  /** Un trait de séparation avant ce bouton. */
-  sepBefore?: boolean;
 }
 
 export interface HudView { id: string; label: string }
@@ -333,7 +335,7 @@ export class CardHud {
   }
 
   dockButton(id: string): HTMLButtonElement | null {
-    return this.dockEl?.querySelector<HTMLButtonElement>(`[data-dock="${id}"]`) ?? null;
+    return this.dockEl?.querySelector<HTMLButtonElement>(`[data-dock="${id}"]`) ?? this.dockEl?.querySelector<HTMLButtonElement>('[data-dock="more"]') ?? null;
   }
 
   get dock() { return this.dockEl; }
@@ -394,22 +396,18 @@ export class CardHud {
       this.place('dock', el);
     }
     el.innerHTML = '';
-    let first = true;
     for (const b of this.buttons) {
-      if (b.visible && !b.visible()) continue;
-      if (b.sepBefore && !first) el.append(Object.assign(document.createElement('span'), { className: 'ow-sepv' }));
-      first = false;
+      if ((b.visible && !b.visible()) || b.more?.()) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'ow-ib';
+      btn.className = 'ow-ib ow-db';
       btn.dataset.dock = b.id;
       btn.classList.toggle('ow-on', !!b.active?.());
       btn.classList.toggle('ow-alert', !!b.alert?.());
       const label = b.label();
       btn.title = label;
       btn.setAttribute('aria-label', label);
-      if (b.text) btn.textContent = b.text;
-      else btn.append(icon(b.icon, 20));
+      btn.append(b.text ? document.createTextNode(b.text) : icon(b.icon, 20), Object.assign(document.createElement('small'), { textContent: b.name() }));
       btn.addEventListener('click', (e) => { e.stopPropagation(); b.onClick(btn); });
       el.append(btn);
     }

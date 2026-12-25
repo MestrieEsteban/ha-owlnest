@@ -4,7 +4,11 @@ tags: [architecture, explorer]
 
 # Explorer la maison
 
-Le bouton boussole ouvre dix façons de regarder sa maison. Écrites les 24 et 25 décembre 2026, essayables une par une dans [[La demo en ligne]] (`?show=…`).
+Le bouton « Explorer » ouvre dix façons de regarder sa maison. Écrites les 24 et 25 décembre 2026, essayables une par une dans [[La demo en ligne]] (`?show=…`).
+
+## Ce que le menu montre
+
+`_exploreItems()` ne propose que ce qui marche dans la maison : la journée et les automatisations demandent un appareil, « Voir demain » un appareil ou une météo, les ambiances une lampe posée, l'invisible une mesure rangée dans une pièce. Tant que le registre de Home Assistant n'est pas lu, l'invisible reste proposé. Sans aucun appareil il reste visiter, demain et imprimer.
 
 ## Une seule forme pour toutes
 

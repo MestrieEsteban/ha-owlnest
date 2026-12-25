@@ -200,7 +200,7 @@ Glissez à nouveau votre plan après l'avoir retouché dans Sweet Home 3D : ancr
 
 ## Explorer sa maison
 
-Le bouton boussole de la barre d'outils ouvre **Explorer** : d'autres façons de regarder votre maison et d'y vivre. Tout s'essaie dans la [démo en ligne](https://mestrieesteban.github.io/ha-owlnest/?lang=fr), sans rien installer. Les vues qui ont besoin de murs et de pièces demandent une maison dessinée comme un plan ; un modèle `.glb` importé n'a pas la visite, l'invisible, Noël ni l'impression.
+Le bouton **Explorer**, en bas de la carte, propose d'autres façons de regarder votre maison et d'y vivre. Seul ce qui marche chez vous y apparaît : sans lampe posée, pas d'ambiances ; sans capteur de température ou d'énergie, pas de vue de l'invisible. Tout s'essaie dans la [démo en ligne](https://mestrieesteban.github.io/ha-owlnest/?lang=fr), sans rien installer. Les vues qui ont besoin de murs et de pièces demandent une maison dessinée comme un plan ; un modèle `.glb` importé n'a pas la visite, l'invisible, Noël ni l'impression.
 
 ### Visiter à pied
 
@@ -220,7 +220,7 @@ C'est une prévision : rien n'est commandé. Il lui faut au moins deux jours d'h
 
 ### Parler à sa maison
 
-La bulle de la barre d'outils ouvre un champ. Écrivez ou dites ce que vous voulez, la maison vous le montre.
+**Parler**, en bas de la carte, ouvre un champ. Écrivez ou dites ce que vous voulez, la maison vous le montre.
 
 - **Demander** : « Où fait-il le plus froid ? », « Qu'est-ce qui est allumé ? », « Il va pleuvoir ? », « Tout va bien ? », « Je pars ».
 - **Commander** : « Éteins la cuisine », « Ferme les volets de la chambre », « Mets 19 degrés dans le bureau ». **Annuler** remet tout comme avant.
@@ -249,7 +249,7 @@ Chaleur, humidité, air, énergie, présence, ouvertures : chaque pièce prend l
 
 **À voir** apparaît en haut de la carte quand quelque chose mérite un coup d'œil : une fuite d'eau, une fenêtre ouverte sous la pluie ou juste avant, une lampe restée allumée alors que tout le monde est parti, une pile faible. Quand la neige est annoncée, **Regarder** vous la montre à l'avance. Touchez la ligne pour y aller, ou son bouton pour régler la question. Quand tout va bien, rien ne s'affiche.
 
-Pour une tablette au mur, choisissez une durée dans **Personnaliser la carte → Mode veille**. La maison tourne lentement, l'heure et la météo s'affichent en grand. Un doigt la réveille, ou un détecteur de mouvement si vous en choisissez un. Ce premier toucher ne commande rien.
+Pour une tablette au mur, choisissez une durée dans **Plus → Personnaliser la carte → Mode veille**. La maison tourne lentement, l'heure et la météo s'affichent en grand. Un doigt la réveille, ou un détecteur de mouvement si vous en choisissez un. Ce premier toucher ne commande rien.
 
 ### Décorer pour Noël
 
@@ -483,7 +483,7 @@ Une vue peut être marquée comme **cachée** : elle n'apparaît pas dans la bar
 Dans **Réglages → Caméra et pastilles** :
 
 - **Vue au démarrage** : la vue sur laquelle la carte s'ouvre, sur tous les appareils. Sans vue, chaque appareil repart d'où il était.
-- **Démarrer caméra verrouillée** : la caméra ne bouge plus tant que vous ne la déverrouillez pas avec le cadenas. Pratique sur un petit écran ou une tablette lente.
+- **Démarrer caméra verrouillée** : la caméra ne bouge plus tant que vous ne la déverrouillez pas avec le bouton **Débloquer**, en bas de la carte. Pratique sur un petit écran ou une tablette lente.
 
 
 ---

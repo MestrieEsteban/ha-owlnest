@@ -83,7 +83,7 @@ Anchors support `light`, `switch`, `sensor`, `binary_sensor`, `cover`, `climate`
   <img src="assets/explore.webp" alt="Six views of the same house: walking in the living room, tomorrow at 6 pm, a sunset mood, the heat of each room, automations as arcs of light, and the house ready to be 3D printed" width="800" />
 </p>
 
-The compass button of the card opens other ways to look at your home and to live with it. You can try them in the demo before installing anything.
+The **Explore** button of the card opens other ways to look at your home and to live with it. You can try them in the demo before installing anything.
 
 | View | What it does | |
 |---|---|---|

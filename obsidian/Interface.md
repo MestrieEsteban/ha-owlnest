@@ -124,4 +124,6 @@ Retour d'Esteban : « j'ai rien compris », le sapin « on peut pas le mettre pa
 - Les ampoules sont des `THREE.Points` du modèle ; `Christmas` leur prête sa matière animée et la reprend. Sans `raycast` neutre, des points arrêtent un clic à un mètre à la ronde.
 - La prise n'est proposée que si la maison a des appareils ; celle des guirlandes, seulement avec toutes les options.
 
-« Règles » s'appelle « Réactions », avec des idées prêtes : voir [[Regles]]. Reste à faire, dans cet ordre : le menu Explorer et les noms sous les icônes du bas.
+« Règles » s'appelle « Réactions », avec des idées prêtes : voir [[Regles]]. Le menu Explorer ne montre que ce qui marche dans la maison : voir [[Explorer la maison]].
+
+**La barre du bas a des noms** : Explorer, Parler, Murs, Modifier, Plus. Neuf icônes muettes ne se devinaient pas, et neuf icônes nommées ne tiennent pas sur un téléphone. Le reste (`more` sur `DockButton`) est dans « Plus ». Une vue verrouillée remet son bouton « Débloquer » dans la barre, sinon personne ne saurait pourquoi la maison ne bouge plus. Barre : 288 px de large, 56 de haut, à toutes les tailles.

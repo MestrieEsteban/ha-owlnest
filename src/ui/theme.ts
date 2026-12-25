@@ -181,6 +181,9 @@ export const STYLES = `
 .ow-dock { display: flex; align-items: center; gap: 2px; padding: 4px; }
 .ow-ib { position: relative; width: 36px; height: 36px; border-radius: 10px; border: none; background: transparent; color: var(--ow-text);
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; font-size: 16px; line-height: 1; }
+.ow-db { flex-direction: column; gap: 2px; width: auto; min-width: 54px; height: 46px; padding: 0 6px; }
+.ow-db small { font: 600 10.5px/1.1 ${FONT}; color: var(--ow-muted); white-space: nowrap; }
+.ow-db.ow-on small { color: inherit; }
 .ow-ib:hover { background: var(--ow-chrome2); }
 .ow-ib.ow-on { background: var(--ow-acc); color: var(--ow-acc-ink); }
 .ow-ib.ow-alert { box-shadow: inset 0 0 0 2px #ef4444; }
@@ -258,8 +261,8 @@ export const STYLES = `
 
 /* Explorer : les autres façons de regarder sa maison */
 .ow-explore { width: min(330px, calc(100% - 24px)); max-height: calc(100% - 80px); overflow-y: auto; }
-.ow-explore-tile { flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; color: var(--ink);
-  background: color-mix(in srgb, var(--ink) 18%, var(--ow-chrome2)); }
+.ow-explore-tile { flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; color: var(--ow-text); background: var(--ow-chrome2); }
+.ow-menu-item:hover .ow-explore-tile { background: var(--ow-line); }
 
 /* La barre d'un mode (revoir la journée, visiter…) : tout le bas de la carte */
 .ow-mode { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 30; margin: 0 auto; max-width: 980px; pointer-events: auto;

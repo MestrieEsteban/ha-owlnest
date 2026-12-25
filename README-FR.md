@@ -83,7 +83,7 @@ Les ancres prennent en charge `light`, `switch`, `sensor`, `binary_sensor`, `cov
   <img src="assets/explore-fr.webp" alt="Six vues de la même maison : le salon à pied, demain à 18 h, une ambiance de coucher de soleil, la chaleur de chaque pièce, les automatisations en arcs de lumière et la maison prête à imprimer en 3D" width="800" />
 </p>
 
-Le bouton boussole de la carte ouvre d'autres façons de regarder votre maison et d'y vivre. Elles s'essaient dans la démo, sans rien installer.
+Le bouton **Explorer** de la carte ouvre d'autres façons de regarder votre maison et d'y vivre. Elles s'essaient dans la démo, sans rien installer.
 
 | Vue | Ce qu'elle fait | |
 |---|---|---|
