@@ -19,6 +19,8 @@ La feuille « Crée ta maison » (`plan/magic-ui.ts`) s'ouvre du bandeau de la d
 | Un exemple | rien | `ai/sample.ts`, réponse toute prête |
 | Un lien collé | une maison dessinée dans la démo en ligne, ou envoyée par quelqu'un | personne : `share.ts` la relit, voir [[Partager sa maison]] |
 
+**Sans IA qui voit, la phrase passe devant** (`tell` dans `ask`). La photo était la première chose proposée, alors qu'elle finit en copier-coller chez qui n'a rien relié. Elle devient un bouton, à côté des modèles, que la feuille cachait. Une première maison gardée mène à l'accueil de « Modifier » (`onHome`), pas au milieu des onze outils du plan.
+
 > [!important] L'IA lit, Owlnest calcule
 > On ne demande jamais à une IA d'écrire notre plan (coins, murs, identifiants). Elle décrit des pièces par leurs bords, en unités de l'image, et recopie les cotes écrites. L'échelle, les murs communs, les vides et les portes sont calculés ici. Une erreur de 2 % sur une position ne se voit plus.
 

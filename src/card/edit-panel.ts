@@ -994,6 +994,8 @@ export class EditPanel {
 
   /** La première fois dans l'éditeur, une invitation discrète à la visite. */
   private _offerTour() {
+    // L'accueil simple se lit tout seul, et sur un téléphone l'invitation en cachait la fin. La visite reste dans l'aide.
+    if (this.homeApi && !this.homeApi.facts().all) return;
     let seen = true;
     try { seen = localStorage.getItem(EDITOR_TOUR_KEY) === '1'; } catch { /* stockage bloqué */ }
     if (seen) return;

@@ -27,11 +27,12 @@ Click **Create my home** on the card, or **Create my home** in the plan editor. 
 
 - **From my rooms**: Owlnest uses the areas of your Home Assistant, their floors and their lights. It does not know their sizes: give the surface of your home, or one measurement, and everything follows.
 - **Describe it**: "A 70 m² flat with an open kitchen, two bedrooms, a bathroom and a balcony". Owlnest understands and draws by itself, without any AI and without sending anything. **Another layout** shows another layout.
-- **From a photo**: a floor plan, a scan, a screenshot or a sketch by hand. It takes an AI to read it: the one connected to your Home Assistant (Google Gemini, Claude, ChatGPT, Ollama), or the one you already use, by copy and paste. In that case a free account is enough.
+- **From a photo** (**I have a photo of the plan** while no AI is connected): a floor plan, a scan, a screenshot or a sketch by hand. It takes an AI to read it: the one connected to your Home Assistant (Google Gemini, Claude, ChatGPT, Ollama), or the one you already use, by copy and paste. In that case a free account is enough.
 - **Other ways to use an AI**: by copy and paste, or by talking to yours while the home appears on the card. See below.
+- **Templates and blank page**: start from a studio, a flat or a house and push the walls, or draw everything yourself.
 - **Paste a link**: a home drawn in the [online demo](https://mestrieesteban.github.io/ha-owlnest/?lang=en), or shared by someone. Paste it where you would describe your home.
 
-Then check one measurement: change the width of a single room, and the whole home follows. You can also ask for a change in a few words ("add an office", "90 m²", "no garage"). Nothing is saved until you choose **Keep**, and everything can still be edited in the plan afterwards.
+Then check one measurement: change the width of a single room, and the whole home follows. You can also ask for a change in a few words ("add an office", "90 m²", "no garage"). Nothing is saved until you choose **Keep**, and everything can still be edited afterwards. For a first home, the card then shows **Edit my home**: walls, furniture, devices and look.
 
 ### Your devices come along
 

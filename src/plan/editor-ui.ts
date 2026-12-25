@@ -35,6 +35,7 @@ import {
   loadFurniture, itemSize, topView, isoView, furnitureTints, tintKind, overItem, baseSize, itemElevation, supportOf, isFlat,
 } from './furniture';
 import { furnishRoom, furnishFloor, itemsIn, roomTypes } from './furnish';
+import { hasWalls } from './floors';
 import { Magic, magicCover } from './magic-ui';
 import type { AssistantLink } from '../ai/drafts';
 import type { Proposal } from '../ai/drafts';
@@ -864,6 +865,8 @@ export class PlanEditor {
       case 'image': key = 'planHintImage'; break;
       default: key = this.plan.walls.length ? 'planHintOpening' : 'planHintNoWalls';
     }
+    // Au doigt, il n'y a pas de clic droit : le même menu s'ouvre en appuyant longtemps.
+    if (key === 'planHintSelect' && matchMedia('(pointer: coarse)').matches) key = 'planHintSelectTouch';
     this.hintEl.textContent = t(key);
   }
 
@@ -2644,7 +2647,7 @@ export class PlanEditor {
     if (this.magic) { if (proposal) this.magic.offer(proposal); return; }
     this.setTool('select');
     this.sel = null;
-    const was = this.mode, undo = clone(this.plan), flat = !house.get().floors?.length, api = this.opts.floors;
+    const was = this.mode, undo = clone(this.plan), flat = !house.get().floors?.length, first = !hasWalls(house.get()), api = this.opts.floors;
     let shown = false;
     house.begin();
     this.magic = new Magic({
@@ -2668,6 +2671,8 @@ export class PlanEditor {
         this.setMode(kept ? 'split' : was);
         if (!doc) { this.refresh(); return; }
         this.drawHouse(doc);
+        // Une première maison : la suite se choisit sur l'accueil, pas au milieu de tous les outils.
+        if (kept && first && this.opts.onHome) { this.opts.onHome(); return; }
         // Annuler reste possible après coup, tant qu'un seul niveau est en jeu.
         if (kept && flat && !house.get().floors?.length) { this.history = [undo]; this.refresh(); }
       },

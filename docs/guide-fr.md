@@ -27,11 +27,12 @@ Cliquez sur **Créer ma maison** sur la carte, ou sur **Créer ma maison** dans 
 
 - **Depuis mes pièces** : Owlnest reprend les pièces de votre Home Assistant, leurs étages et leurs lampes. Il ne connaît pas leurs tailles : donnez la surface du logement, ou une seule mesure, et tout suit.
 - **La décrire** : « Un T3 de 70 m² avec cuisine ouverte, deux chambres, une salle de bain et un balcon ». Owlnest comprend et dessine lui-même, sans aucune IA et sans rien envoyer. **Autre disposition** montre une autre disposition.
-- **Depuis une photo** : un plan, un scan, une capture d'écran ou un croquis à la main. Il faut une IA pour la lire : celle reliée à votre Home Assistant (Google Gemini, Claude, ChatGPT, Ollama), ou celle que vous utilisez déjà, par copier-coller. Un compte gratuit suffit alors.
+- **Depuis une photo** (**J'ai une photo du plan** tant qu'aucune IA n'est reliée) : un plan, un scan, une capture d'écran ou un croquis à la main. Il faut une IA pour la lire : celle reliée à votre Home Assistant (Google Gemini, Claude, ChatGPT, Ollama), ou celle que vous utilisez déjà, par copier-coller. Un compte gratuit suffit alors.
 - **Autres façons d'utiliser une IA** : par copier-coller, ou en parlant à la vôtre pendant que la maison apparaît sur la carte. Voir plus bas.
+- **Modèles et page blanche** : partez d'un studio, d'un T2, d'un T3 ou d'une maison et poussez les murs, ou tracez tout vous-même.
 - **Coller un lien** : une maison dessinée dans la [démo en ligne](https://mestrieesteban.github.io/ha-owlnest/?lang=fr), ou partagée par quelqu'un. Collez-le là où vous décririez votre maison.
 
-Vérifiez ensuite une mesure : changez la largeur d'une seule pièce, toute la maison suit. Vous pouvez aussi demander un changement en quelques mots (« ajoute un bureau », « 90 m² », « sans garage »). Rien n'est enregistré avant **Garder**, et tout reste modifiable dans le plan ensuite.
+Vérifiez ensuite une mesure : changez la largeur d'une seule pièce, toute la maison suit. Vous pouvez aussi demander un changement en quelques mots (« ajoute un bureau », « 90 m² », « sans garage »). Rien n'est enregistré avant **Garder**, et tout reste modifiable ensuite. Pour une première maison, la carte montre alors **Modifier ma maison** : murs, meubles, appareils et apparence.
 
 ### Vos appareils viennent avec
 

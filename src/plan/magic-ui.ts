@@ -405,18 +405,23 @@ export class Magic {
 
   private ask(problem = '', other = false) {
     const change = this.mode === 'change';
-    const box = this.sheet(t(change ? 'magicEditTitle' : 'magicTitle'), t(change ? 'magicEditText' : 'magicIntro'));
+    // Sans IA qui voit, la photo demande un copier-coller : la phrase, dessinée ici, passe devant.
+    const tell = !change && !this.photo && !this.byHand && !homeAis(this.opts.hass()).some((a) => a.sees);
+    const box = this.sheet(t(change ? 'magicEditTitle' : 'magicTitle'), t(change ? 'magicEditText' : tell ? 'magicIntroTell' : 'magicIntro'));
     this.asking = true;
     const status = el('div', 'min-height:20px;margin-top:12px;');
     const ai = this.reader();
-    const how = this.sample ? t('magicSampleOn') : !change && !this.photo ? t('magicWordsLocal') : ai ? t('magicBy').replace('{name}', ai.name) : t(this.byHand ? 'aiByHand' : 'magicNoAi');
+    const how = this.sample ? t('magicSampleOn') : tell ? '' : !change && !this.photo ? t('magicWordsLocal') : ai ? t('magicBy').replace('{name}', ai.name) : t(this.byHand ? 'aiByHand' : 'magicNoAi');
     status.append(this.note(problem || how, problem ? C.bad : C.muted));
     if (other) {
       const more = this.button(t('magicOther'), () => this.relay(this.words));
       more.style.marginTop = '10px';
       status.append(more);
     }
-    if (!change) {
+    if (tell) {
+      const mine = this.areasTile();
+      if (mine) { mine.style.width = '100%'; box.append(mine); }
+    } else if (!change) {
       const mine = this.photo ? null : this.areasTile(), zone = this.dropZone(!!mine);
       if (mine) {
         // Côte à côte même sur un téléphone : le bouton « Construire » reste à l'écran.
@@ -437,14 +442,28 @@ export class Magic {
     if (!this.sample) box.append(...(change ? [] : [this.label(t(this.photo ? 'magicDetail' : 'magicWords'))]), words);
     if (local) { this.hear(heard); box.append(heard); }
     box.append(go, status);
-    if (!change && !this.photo) {
+    // Dans la démo en ligne, le croquis montre ce qu'une photo donne sans rien relier.
+    if (!change && !this.photo && (!tell || (window as { __OWLNEST_DEMO_PAGE?: string }).__OWLNEST_DEMO_PAGE)) {
       const link = el('button', `display:block;margin:8px 0 0;padding:4px 0;border:none;background:none;color:${C.sky};font:600 13px ${FONT};cursor:pointer;text-decoration:underline;text-underline-offset:3px;`, t('magicSample'));
       link.dataset.magicSample = '';
       link.addEventListener('click', () => void sampleSketch().then((b) => this.take(b, true)).catch(() => this.ask(t('magicBadImage'))));
       box.append(link);
     }
+    if (tell) {
+      const row = el('div', `display:flex;flex-wrap:wrap;gap:8px;padding-top:14px;border-top:1px solid ${C.line};`);
+      const photo = this.button(t('magicHavePhoto'), () => input.click(), 'soft', 'camera'), input = this.fileInput();
+      photo.dataset.magicPhoto = '';
+      row.append(photo, input);
+      // Derrière la feuille : les modèles et la page blanche.
+      if (!hasWalls(this.before)) {
+        const self = this.button(t('magicSelf'), () => this.finish(false), 'soft', 'pencil');
+        self.dataset.magicSelf = '';
+        row.append(self);
+      }
+      box.append(row);
+    }
     if (this.opts.assistant?.()) {
-      const row = el('div', `display:flex;margin-top:14px;padding-top:14px;border-top:1px solid ${C.line};`);
+      const row = el('div', tell ? 'display:flex;margin-top:8px;' : `display:flex;margin-top:14px;padding-top:14px;border-top:1px solid ${C.line};`);
       const b = this.button(t('magicLink'), () => this.assist());
       b.dataset.magicAssist = '';
       row.append(b);
@@ -509,15 +528,20 @@ export class Magic {
     this.draw({ wish: u?.found ? u.wish : wish, found: true, missed: [...skipped, ...(u?.missed ?? [])], placed: u?.placed ?? false }, 0, true);
   }
 
-  /** `beside` : à côté de « Partir de mes pièces », avec des mots qui se répondent. */
-  private dropZone(beside = false): HTMLElement {
-    const zone = el('div', `position:relative;border:1px dashed ${this.photo ? 'transparent' : 'rgba(255,255,255,0.25)'};border-radius:10px;background:${C.field};overflow:hidden;transition:border-color .15s,background .15s;`);
+  private fileInput(): HTMLInputElement {
     const input = el('input');
     input.type = 'file';
     input.accept = 'image/*';
     input.dataset.magicFile = '';
     input.style.display = 'none';
     input.addEventListener('change', () => { if (input.files?.[0]) void this.take(input.files[0]); });
+    return input;
+  }
+
+  /** `beside` : à côté de « Partir de mes pièces », avec des mots qui se répondent. */
+  private dropZone(beside = false): HTMLElement {
+    const zone = el('div', `position:relative;border:1px dashed ${this.photo ? 'transparent' : 'rgba(255,255,255,0.25)'};border-radius:10px;background:${C.field};overflow:hidden;transition:border-color .15s,background .15s;`);
+    const input = this.fileInput();
     zone.addEventListener('dragover', () => { zone.style.borderColor = C.sky; });
     zone.addEventListener('dragleave', () => { zone.style.borderColor = this.photo ? 'transparent' : 'rgba(255,255,255,0.25)'; });
     zone.append(input);
