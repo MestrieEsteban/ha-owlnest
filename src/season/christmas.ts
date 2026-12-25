@@ -9,12 +9,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PlanDoc } from '../plan/types';
-import { type Pt, add, dist, mul, norm, perp, pointInPolygon, sub } from '../plan/geometry';
+import { type Pt, add, dist, mul, norm, perp, pointInPolygon, sub, toSegment } from '../plan/geometry';
 import { enclosed, faces, openingFits, openingPoint, thicknessOf, wallEnds, wallLength, heightOf, isBoundary } from '../plan/graph';
 import { floorViews, isBasement, shownFloors } from '../plan/floors';
 import { PARAPET, ROOF_EAVE, ROOF_SLOPE, covered, footprintOf, indoorSides, openRuns } from '../plan/house';
 import { offset, planOutline } from '../plan/roof';
-import { insetRoom, wallsAround } from '../plan/inset';
+import { insetRoom } from '../plan/inset';
+import { FOLLOW, STILL, roomGlow } from '../plan/room-glow';
 import { isFlat, overItem } from '../plan/furniture';
 import { roomTypeOf } from '../plan/rooms';
 import { leafName } from '../plan/build';
@@ -109,7 +110,7 @@ export function frontDoor(doc: PlanDoc): { id: string; wall: number; at: Pt; out
 export function gardenSpot(plan: PlanDoc): Pt | null {
   const door = frontDoor(plan), houses = floorViews(plan).filter((v) => !isBasement(v)).flatMap((v) => footprintOf(v.doc));
   if (!houses.length) return null;
-  const free = (p: Pt) => !houses.some((h) => pointInPolygon(p, h) || h.some((q, i) => near(p, q, h[(i + 1) % h.length]) < 0.75));
+  const free = (p: Pt) => !houses.some((h) => pointInPolygon(p, h) || h.some((q, i) => toSegment(p, q, h[(i + 1) % h.length]) < 0.75));
   const xs = houses.flat().map((p) => p.x), ys = houses.flat().map((p) => p.y);
   const from = door ?? { at: { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: Math.max(...ys) }, out: { x: 0, y: 1 }, along: { x: 1, y: 0 } };
   for (const [d, s] of [[2.1, 1.9], [2.1, -1.9], [2.8, 2.6], [2.8, -2.6], [3.6, 0], [4.5, 3], [4.5, -3]]) {
@@ -118,7 +119,6 @@ export function gardenSpot(plan: PlanDoc): Pt | null {
   }
   return null;
 }
-const near = (p: Pt, a: Pt, b: Pt) => { const v = sub(b, a), t = Math.max(0, Math.min(1, ((p.x - a.x) * v.x + (p.y - a.y) * v.y) / (v.x * v.x + v.y * v.y || 1))); return dist(p, add(a, mul(v, t))); };
 
 // ── Les formes ──────────────────────────────────────────────────────────────
 
@@ -253,23 +253,7 @@ function wreathShape(code: number): { body: THREE.BufferGeometry; bulbs: THREE.B
   return { body: mergeGeometries(parts)!, bulbs: bulbs.geometry()! };
 }
 
-/** La lueur du sapin sur le sol et les murs de sa pièce, et nulle part ailleurs. */
-function glowShape(doc: PlanDoc, at: Pt): THREE.BufferGeometry | null {
-  const room = faces(doc).find((f) => pointInPolygon(at, f.poly));
-  if (!room) return null;
-  const walls = wallsAround(doc, room.nodes), poly = insetRoom(doc, room.nodes, room.poly, 0.006, walls), pos: number[] = [], base: number[] = [], code: number[] = [];
-  const v = (p: Pt, y: number, b = 0, c = 0) => { pos.push(p.x, y, p.y); base.push(b); code.push(c); };
-  for (const t of THREE.ShapeUtils.triangulateShape(poly.map((p) => new THREE.Vector2(p.x, p.y)), [])) t.forEach((i) => v(poly[i], 0.014));
-  poly.forEach((p, i) => {
-    const q = poly[(i + 1) % poly.length], w = walls[i];
-    if (!w || isBoundary(doc, w) || near(at, p, q) > GLOW) return;
-    const H = heightOf(doc, w), c = doc.walls.indexOf(w) + 1;
-    v(p, 0.014); v(q, 0.014); v(q, H, H, c); v(p, 0.014); v(q, H, H, c); v(p, H, H, c);
-  });
-  const g = new THREE.BufferGeometry(), set = (k: string, a: number[], n: number) => g.setAttribute(k, new THREE.Float32BufferAttribute(a, n));
-  set('position', pos, 3); set('owlBase', base, 1); set('owlWall', code, 1);
-  return g;
-}
+/** La portée de la lueur du sapin, dans sa pièce. */
 const GLOW = 2.7;
 
 /** Le bonhomme de neige, tourné vers +z. */
@@ -286,24 +270,7 @@ function snowmanShape(): THREE.BufferGeometry {
 
 // ── À l'écran ───────────────────────────────────────────────────────────────
 
-const FOLLOW = /* glsl */ `
-attribute float owlBase;
-attribute float owlWall;
-uniform sampler2D owlnestLowTex;
-uniform float owlnestCut;
-uniform float owlnestGhost;
-/** Le mur descend : ce qui y est accroché aussi. */
-float owlDrop() {
-  if (abs(owlWall) < 0.5) return 0.0;
-  float low = texelFetch(owlnestLowTex, ivec2(int(abs(owlWall) - 0.5), 0), 0).r;
-  // Un code négatif : sur une porte, qui disparaît avec son mur.
-  if (owlWall < 0.0) return low > 0.5 ? 1e4 : 0.0;
-  return owlnestGhost > 0.5 ? (low > 0.5 ? 1e4 : 0.0) : low * max(owlBase - owlnestCut, 0.0);
-}`;
-
 const STAR = '#ffd36b';
-/** Les murs d'un niveau du dessous ne descendent jamais. */
-const STILL = { owlnestLowTex: { value: new THREE.DataTexture(new Uint8Array(1024 * 4), 1024, 1) }, owlnestCut: { value: 0 }, owlnestGhost: { value: 0 } };
 
 export interface ChristmasHost {
   root: THREE.Object3D;
@@ -397,8 +364,9 @@ void main() {
       const glow = new THREE.Points(this.keep(s.bulbs), this.bulbs(this.power.tree));
       glow.renderOrder = 6;
       for (const o of [body, star, glow]) { place(o); this.lay(o, floor); }
-      const g = glowShape(floorViews(h.plan)[at.floor].doc, at);
-      if (g) this.lay(new THREE.Mesh(this.keep(g), this.keep(new THREE.ShaderMaterial({
+      const lit = roomGlow(floorViews(h.plan)[at.floor].doc, at, GLOW), g = new THREE.BufferGeometry();
+      for (const [k, a, n] of lit ? [['position', lit.position, 3], ['owlBase', lit.base, 1], ['owlWall', lit.wall, 1]] as const : []) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n));
+      if (lit) this.lay(new THREE.Mesh(this.keep(g), this.keep(new THREE.ShaderMaterial({
         uniforms: { ...(at.floor === h.index ? this.walls : STILL), uOn: this.power.tree, uAt: { value: new THREE.Vector3(at.x, 0.85, at.y) } },
         vertexShader: `varying vec3 vAt; uniform vec3 uAt;${FOLLOW}\nvoid main() { float down = owlDrop(); vec3 p = position - vec3(0.0, down, 0.0); vAt = p - uAt; gl_Position = down > 1e3 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
         fragmentShader: `uniform float uOn; varying vec3 vAt; void main() { float d = max(0.0, 1.0 - length(vAt) / ${GLOW.toFixed(1)}); gl_FragColor = vec4(vec3(1.0, 0.6, 0.27) * d * d * 0.6 * uOn, 1.0); }`,

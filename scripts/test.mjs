@@ -71,6 +71,8 @@ const ENTRIES = [
   'src/shades/mesh.ts',
   'src/shades/shades.ts',
   'src/shades/orders.ts',
+  'src/alive/spots.ts',
+  'src/alive/rounds.ts', 'src/alive/mesh.ts', 'src/alive/robot.ts', 'src/alive/touch.ts',
   'src/season/window-light.ts',
   'src/season/christmas.ts',
   'src/export/solid.ts',

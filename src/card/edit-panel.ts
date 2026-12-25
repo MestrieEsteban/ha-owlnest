@@ -2306,6 +2306,7 @@ export class EditPanel {
         ['zinc', t('cfgRoofZinc')],
       ], house.roofColor ?? 'tile', (v) => this.setPlanLook?.({ roofColor: v === 'tile' ? undefined : v as 'slate' | 'zinc' }));
       if (house.roof !== 'hip') { coverWrap.dataset.off = '1'; coverWrap.style.display = 'none'; }
+      switchField(t('cfgLiving'), t('helpLiving'), rendering.living_devices !== false, (v) => this.onSceneSettingsChange?.({ rendering: { living_devices: v } }));
     }
 
     sec(t('lookGround'));

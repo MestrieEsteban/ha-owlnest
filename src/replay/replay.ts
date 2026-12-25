@@ -172,6 +172,9 @@ export class Replay {
 
   // ── Avancer dans le temps ────────────────────────────────────────────────
 
+  /** Combien de temps passe dans la maison pendant une seconde à l'écran ; 0 à l'arrêt. */
+  get rate(): number { return this.playing && this.pace ? (this.window.to - this.window.from) / 1000 / (this.film ? FILM_LENGTH : this.length) : 0; }
+
   /** À chaque image de la carte. */
   step(dt: number) {
     if (!this.playing || !this.pace) return;

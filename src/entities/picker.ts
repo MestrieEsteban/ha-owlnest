@@ -38,6 +38,8 @@ export interface PickerOptions {
   placed?: Set<string>;
   /** Ne propose que celles-ci : les volets, pour une fenêtre. */
   only?: (entityId: string) => boolean;
+  /** Celles qu'on cherche sans doute, en tête de liste : plus c'est grand, plus c'est elle. 0 : comme les autres. */
+  best?: (entityId: string) => number;
   onPick: (entityId: string, label: string) => void;
   /**
    * Active la selection multiple. Cliquer une ligne la coche au lieu de valider,
@@ -304,7 +306,8 @@ export function openEntityPicker(opts: PickerOptions): () => void {
       if (hidePlaced && placed.has(entityId)) continue;
 
       const name = displayName(reg, hass, entityId);
-      const g = groupOf(entityId);
+      const likely = opts.best?.(entityId) ?? 0;
+      const g = likely ? { label: t('pickBest'), rank: -1, sort: String(100 - likely).padStart(3, '0') } : groupOf(entityId);
       const dev = deviceOf(reg, entityId)?.name ?? '';
       const area = areaOf(reg, entityId)?.name ?? '';
       rows.push({

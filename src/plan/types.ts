@@ -106,6 +106,8 @@ export interface PlanItem {
   colors?: Record<string, string>;
   /** Pour une lampe : l'entité qu'elle représente. */
   entity?: string;
+  /** L'appareil avec lequel ce meuble prend vie (la télé, le lave-linge…). Vide : aucun. Absent : celui de sa pièce. */
+  follows?: string;
   name?: string;
 }
 

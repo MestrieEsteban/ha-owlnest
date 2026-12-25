@@ -16,6 +16,8 @@ export const dot = (a: Pt, b: Pt) => a.x * b.x + a.y * b.y;
 export const cross = (a: Pt, b: Pt) => a.x * b.y - a.y * b.x;
 export const len = (a: Pt) => Math.hypot(a.x, a.y);
 export const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
+/** Distance d'un point à un segment. */
+export const toSegment = (p: Pt, a: Pt, b: Pt) => { const v = sub(b, a), t = Math.max(0, Math.min(1, ((p.x - a.x) * v.x + (p.y - a.y) * v.y) / (v.x * v.x + v.y * v.y || 1))); return dist(p, add(a, mul(v, t))); };
 export const norm = (a: Pt): Pt => { const l = len(a) || 1; return { x: a.x / l, y: a.y / l }; };
 /** Normale à gauche (sens trigonométrique, repère y vers le bas : à droite à l'écran). */
 export const perp = (a: Pt): Pt => ({ x: -a.y, y: a.x });

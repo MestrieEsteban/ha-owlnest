@@ -56,6 +56,8 @@ export interface VisitHost {
   redraw: () => void;
   shadows: () => void;
   toast: (message: string, warn?: boolean) => void;
+  /** Un appareil à portée de main sous ce point : sa fiche s'ouvre. */
+  touch: (x: number, y: number) => boolean;
   /** La vue de toute la maison, pour ce champ de vision. */
   overview: (fov: number) => { pos: THREE.Vector3; target: THREE.Vector3 };
   /** Le visiteur est sorti. */
@@ -627,8 +629,9 @@ export class Visit {
   }
 
   private tap(x: number, y: number) {
+    if (this.busy || this.film || this.host.touch(x, y)) return;
     const a = this.aimAt(x, y);
-    if (!a || this.busy || this.film) return;
+    if (!a) return;
     const g = this.ground(), { walker } = this;
     if (a.kind === 'stairs') {
       const f = (a.up ? g.up : g.down).find((q) => q.id === a.id);

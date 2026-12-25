@@ -29,6 +29,7 @@ import {
 import { wallFootprints } from './footprint';
 import { TEMPLATES, templatePlan, type TemplateId } from './templates';
 import { CATALOG, CATEGORIES, catalogItem, itemLabel, thumbUrl, hasThumb, type ItemCategory } from './catalog';
+import { rolesOf, type Role } from '../alive/spots';
 import {
   loadFurniture, itemSize, topView, isoView, furnitureTints, tintKind, overItem, baseSize, itemElevation, supportOf, isFlat,
 } from './furniture';
@@ -105,6 +106,8 @@ export interface PlanEditorOptions {
   entityLabel?: (entityId: string) => string;
   /** Les volets, stores et rideaux de la maison. `on` : celui qui habille cette ouverture en ce moment. */
   covers?: { any: () => boolean; on: (openingId: string) => string | undefined; pick: (done: (entityId: string) => void) => void };
+  /** Les appareils qui animent les meubles. `of` : celui qui anime ce meuble en ce moment. */
+  alive?: { of: (itemId: string) => string | undefined; pick: (roles: readonly Role[], done: (entityId: string) => void) => void };
   /** Ouvre le choix d'un fichier Sweet Home 3D, qui remplacera le plan. */
   importSh3d?: () => void;
   /** Envoie un meuble importé (GLB, ou OBJ et ses fichiers) et rend son adresse. */
@@ -306,7 +309,7 @@ export class PlanEditor {
       this.floorBar = el('div', [
         'position:absolute', 'left:12px', 'top:12px', 'display:flex', 'gap:2px', 'align-items:center', 'padding:3px',
         `background:${C.chrome}`, `border:1px solid ${C.line}`, 'border-radius:11px', 'box-shadow:0 6px 18px rgba(0,0,0,0.25)',
-        'overflow-x:auto', 'scrollbar-width:none', 'z-index:2',
+        'overflow-x:auto', 'scrollbar-width:none', 'z-index:1',
       ].join(';'));
       this.floorBar.setAttribute('role', 'tablist');
       this.floorBar.setAttribute('aria-label', t('uiFloors'));
@@ -502,7 +505,7 @@ export class PlanEditor {
       this.stageButton('fit', () => { this.fit(); this.render(); }),
     );
     this.bubble = el('div', [
-      'position:absolute', 'top:12px', 'right:12px', 'width:250px', 'max-height:calc(100% - 24px)', 'overflow-y:auto',
+      'position:absolute', 'z-index:2', 'top:12px', 'right:12px', 'width:250px', 'max-height:calc(100% - 24px)', 'overflow-y:auto',
       `background:${C.chrome}`, 'border-radius:14px', 'box-shadow:0 10px 30px rgba(0,0,0,0.28)', 'padding:14px',
       'font-size:12.5px', 'box-sizing:border-box',
     ].join(';'));
@@ -2495,6 +2498,8 @@ export class PlanEditor {
       this.bubble.append(row);
       this.small(t('planLampHelp'));
     }
+    const roles = this.opts.alive ? rolesOf(it.model) : [];
+    if (roles.length) this.liveRow(it, roles);
     this.actions(
       this.pill(t('planDuplicate'), () => this.duplicateItem(id), false, 'copy'),
       this.pill(t('planDelete'), () => this.remove({ type: 'item', id }), false, 'trash', true),
@@ -2735,7 +2740,7 @@ export class PlanEditor {
   }
 
   private actions(...buttons: HTMLButtonElement[]) {
-    const row = el('div', 'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;');
+    const row = el('div', 'display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px;');
     row.append(...buttons);
     this.bubble.append(row);
   }
@@ -2908,26 +2913,46 @@ export class PlanEditor {
 
   /** Le volet, store ou rideau de cette fenêtre : le plus proche dans la pièce, un autre, ou aucun. */
   private coverRow(o: PlanOpening) {
-    const name = (entity: string) => this.opts.entityLabel?.(entity) ?? entity, near = o.cover === undefined ? this.opts.covers!.on(o.id) : undefined;
-    const set = (cover: string | undefined) => {
+    this.followRow({
+      act: 'cover', title: t('planCover'), icon: 'window', value: o.cover, near: () => this.opts.covers!.on(o.id), pick: (done) => this.opts.covers!.pick(done),
+      set: (v) => { if (v === undefined) delete o.cover; else o.cover = v; }, help: () => t(o.cover ? 'planCoverHelp' : 'planCoverAutoHelp'),
+    });
+  }
+
+  /** L'appareil qui anime ce meuble : la télé, le lave-linge, le radiateur suivent le vrai. */
+  private liveRow(it: PlanItem, roles: readonly Role[]) {
+    this.followRow({
+      act: 'live', title: t('planLive'), icon: 'bolt', value: it.follows, near: () => this.opts.alive!.of(it.id), pick: (done) => this.opts.alive!.pick(roles, done),
+      set: (v) => { if (v === undefined) delete it.follows; else it.follows = v; }, help: (near) => t(it.follows || near ? 'planLiveHelp' : it.follows === '' ? 'planLiveNoneHelp' : 'planLiveNothing'),
+    });
+  }
+
+  /** Un appareil qui fait vivre une fenêtre ou un meuble : trouvé tout seul, choisi, ou aucun (vide). */
+  private followRow(o: { act: string; title: string; icon: 'window' | 'bolt'; value: string | undefined; near: () => string | undefined; pick: (done: (entityId: string) => void) => void; set: (v: string | undefined) => void; help: (near: string | undefined) => string }) {
+    const name = (entity: string) => this.opts.entityLabel?.(entity) ?? entity, near = o.value === undefined ? o.near() : undefined;
+    const set = (v: string | undefined) => {
       this.commit();
-      if (cover === undefined) delete o.cover; else o.cover = cover;
+      o.set(v);
       this.changed();
-      // La maison vient de se redessiner : c'est elle qui sait quel volet est le plus proche.
+      // La maison vient de se redessiner : c'est elle qui sait lequel est le plus proche.
       this.renderBubble();
     };
-    this.bubble.append(el('div', 'color:#cbd5e1;margin:10px 0 6px;', t('planCover')));
+    this.bubble.append(el('div', 'color:#cbd5e1;margin:10px 0 6px;', o.title));
     const row = el('div', 'display:flex;gap:6px;align-items:center;margin-bottom:6px;');
-    const pick = el('button', `flex:1;min-width:0;display:flex;align-items:center;gap:8px;text-align:left;background:${C.chrome2};border:1px solid rgba(255,255,255,0.14);border-radius:9px;color:${o.cover || near ? '#fff' : C.muted};padding:8px 10px;font-size:13px;font-family:${FONT};cursor:pointer;`);
-    pick.dataset.act = 'cover';
-    pick.append(icon('window', 16), el('span', 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', o.cover ? name(o.cover) : o.cover === '' ? t('planCoverNone') : near ? name(near) : t('planCoverAuto')));
-    pick.title = o.cover || near || '';
-    pick.addEventListener('click', () => this.opts.covers!.pick(set));
+    const pick = el('button', `flex:1;min-width:0;display:flex;align-items:center;gap:8px;text-align:left;background:${C.chrome2};border:1px solid rgba(255,255,255,0.14);border-radius:9px;color:${o.value ? '#fff' : C.muted};padding:9px 10px;cursor:pointer;font:inherit;`);
+    pick.dataset.act = o.act;
+    // L'appareil d'abord, en entier : c'est lui qu'on vient vérifier.
+    const who = o.value || near, text = el('span', 'flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;');
+    text.append(el('span', `display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.25;${who ? 'color:#fff;' : ''}`, who ? name(who) : t(o.value === '' ? 'planCoverNone' : 'planCoverAuto')));
+    if (near) text.append(el('span', `font-size:11px;color:${C.muted};`, t('planCoverAuto')));
+    pick.append(icon(o.icon, 16), text);
+    pick.title = who || '';
+    pick.addEventListener('click', () => o.pick(set));
     row.append(pick);
-    if (o.cover !== '') row.append(this.iconButton('close', t('planCoverNone'), () => set('')));
+    if (o.value !== '') row.append(this.iconButton('close', t('planCoverNone'), () => set('')));
     this.bubble.append(row);
-    if (o.cover !== undefined) this.actions(this.pill(t('planCoverAuto'), () => set(undefined), false, 'sparkle'));
-    this.small(t(o.cover ? 'planCoverHelp' : 'planCoverAutoHelp'));
+    if (o.value !== undefined) this.actions(this.pill(t('planCoverAuto'), () => set(undefined), false, 'sparkle'));
+    this.small(o.help(near));
   }
 
   private generalBubble() {

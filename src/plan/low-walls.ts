@@ -163,6 +163,10 @@ export class LowWalls {
   /** Hauteur monde au-dessus de laquelle un mur coupé n'est plus dessiné. */
   get cutWorldY(): number { return this.cut.value + this.rootY.value; }
 
+  /** Ce qu'on voit de ce mur, en hauteur : son pied seulement, s'il est baissé ou translucide. */
+  seen(index: number): number { return this.ghost || this.lowered(index) ? this.cut.value : Infinity; }
+  lowered(index: number): boolean { return index >= 0 && index < MAX_WALLS && this.factor[index] >= 0.5; }
+
   /**
    * Angle d'un mur baissé qui reste entier : son voisin est debout.
    * `corner` 1 = départ du mur (canal vert), 2 = arrivée (canal bleu).

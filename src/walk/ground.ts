@@ -266,6 +266,18 @@ export class Ground {
     return i >= 0 && this.wallGap[i] >= BODY && this.kind[i] === FREE && this.gap[i] >= 0.05;
   }
 
+  /** Un robot de ce rayon tient ici, sans toucher un mur ni un meuble. */
+  clear(p: Pt, r: number): boolean {
+    const i = this.index(p.x, p.y);
+    return i >= 0 && this.kind[i] === FREE && this.wallGap[i] >= Math.max(r, BODY) && this.gap[i] >= r;
+  }
+
+  /** Peut-on aller de l'un à l'autre, en partant des places libres les plus proches ? */
+  joinedNear(a: Pt, b: Pt): boolean {
+    const i = this.zoneNear(a);
+    return i >= 0 && i === this.zoneNear(b);
+  }
+
   /** On ne traverse aucun mur ici (un meuble, si). */
   passes(p: Pt): boolean {
     const i = this.index(p.x, p.y);

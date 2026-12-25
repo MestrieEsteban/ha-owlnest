@@ -37,7 +37,7 @@ import { openEntityPicker } from './entities/picker';
 import { invalidateRegistry, cachedRegistry, loadRegistry, areaOf, deviceOf, displayName, isTechnical, pinName } from './entities/registry';
 import { formatSensor, haPrecision } from './entities/format';
 import { deviceTint } from './ui/device-tint';
-import { knownHome, matchAreas } from './plan/known-home';
+import { homeAreas, knownHome, matchAreas } from './plan/known-home';
 import { followDoors, followRooms, followViews, mover } from './plan/follow-rooms';
 import type { Settled } from './plan/known-devices';
 import { ShadowPlanner, type Casting } from './lamp-shadows';
@@ -81,6 +81,8 @@ import { GlancePanel } from './glance/panel';
 import { Idle, type IdleFacts } from './idle/idle';
 import { Moods } from './moods/moods';
 import { COVER_DAYS, readSky } from './season/cover';
+import { Alive, type AliveFloor } from './alive/alive';
+import { enliven, fits, follows, isRobot, ROLES, type LivePin, type LiveThing } from './alive/spots';
 import { OrderFeed, type OrderHass } from './shades/orders';
 import { Shades, type ShadeFloor } from './shades/shades';
 import { dress, facadesOf, shadeKind, type CoverPin, type ShadeKind } from './shades/spots';
@@ -138,6 +140,7 @@ import type { CutawayUniforms } from './cutaway';
 import { evalCondition, RuleEngine } from './rules/engine';
 import { CardHud, type DockButton, type HudStatus, type HudRoom, type HudDevice } from './card/hud';
 import { entityIconName } from './ui/entity-icon';
+import { insidePoint } from './plan/geometry';
 import { planRooms, roomCamera, roomOfPoint, type RoomView } from './plan/room-views';
 import { STYLES as UI_STYLES, type UiPrefs } from './ui/theme';
 import { icon as uiIcon } from './ui/icons';
@@ -555,6 +558,7 @@ export class Ha3dFloorplan extends HTMLElement {
     }
     if (liveDirty) this._requestRender();
     this._followShades(hass);
+    this._followAlive(hass);
 
     if (this.modelLoaded && !this._editMode) {
       syncLights(this.anchors, hass, this._effectiveConfig, this._modelSpan);
@@ -866,8 +870,12 @@ export class Ha3dFloorplan extends HTMLElement {
     this._shadeKey = this._coverKinds();
     if (this._hass) this._shades.apply(this._hass.states, this._orders.orders);
     if (this._batch && !this._planPreviewing) {
-      const plain = this._plainCurtains(floors);
-      if (plain.some(([o, on]) => o.visible !== on)) { this._batch.unmerge(); for (const [o, on] of plain) o.visible = on; this._mergeStatic(); }
+      const plain = this._plainCurtains(floors), off = this._plainOff;
+      if (plain.some(([o, on]) => off.has(o) === on)) {
+        this._batch.unmerge();
+        for (const [o, on] of plain) { o.visible = on; if (on) off.delete(o); else off.add(o); }
+        this._mergeStatic();
+      }
     }
     this._glowKey = '';
     this._updateWindowGlow();
@@ -890,6 +898,8 @@ export class Ha3dFloorplan extends HTMLElement {
   }
 
   private _shadeFloors: ShadeFloor[] = [];
+  /** Les rideaux du décor qu'on a cachés nous-mêmes : le regroupement en cache d'autres. */
+  private readonly _plainOff = new WeakSet<THREE.Object3D>();
 
   /** Les volets posés dans la maison et leur nature : à refaire si Home Assistant les découvre après coup. */
   private _coverKinds(): string {
@@ -906,6 +916,102 @@ export class Ha3dFloorplan extends HTMLElement {
     // Un moteur muet : l'intégration sait le dernier ordre qu'il a reçu.
     if (this._shades.entities.some((id) => hass.states[id]?.state === 'unknown')) this._orders.attach(hass as unknown as OrderHass);
     if (this._shades.apply(hass.states, this._orders.orders)) this._requestRender();
+  }
+
+  // ── Les appareils vivants (voir alive/alive.ts) ─────────────────────────
+
+  private readonly _alive = new Alive(() => this._lowWalls.uniforms, () => this._requestRender());
+  /** Les appareils de Home Assistant qui peuvent donner vie à un meuble : relus de temps en temps, pas à chaque état. */
+  private _liveThings: { key: string; at: number; list: LiveThing[] } = { key: '', at: 0, list: [] };
+
+  /** Relit les appareils et leur pièce. Vrai si quelque chose a changé. */
+  private _readThings(): boolean {
+    const hass = this._hass, plan = this._plan, reg = cachedRegistry();
+    if (!hass || !plan) return false;
+    const was = this._liveThings, key = `${Object.keys(hass.states).length}|${reg.entities.size}`;
+    was.at = Date.now();
+    if (key === was.key) return false;
+    const list: LiveThing[] = [], places = matchAreas(plan, homeAreas(reg));
+    for (const [entity, s] of Object.entries(hass.states)) {
+      const e = reg.entities.get(entity), a = s.attributes ?? {};
+      if (e?.hidden || e?.disabled || isTechnical(reg, entity)) continue;
+      const thing: LiveThing = { entity, name: displayName(reg, hass, entity), kind: a.device_class as string | undefined, unit: a.unit_of_measurement as string | undefined };
+      if (!isRobot(entity) && !ROLES.some((r) => fits(r, thing))) continue;
+      const area = areaOf(reg, entity), at = area && places.get(area.area_id);
+      list.push({ ...thing, ...(at ? { floor: at.floor, room: at.room } : area ? { elsewhere: true } : {}) });
+    }
+    this._liveThings = { key, at: was.at, list };
+    return true;
+  }
+
+  /** Donne vie aux meubles de la maison construite : la télé suit la vraie, sans rien régler. */
+  private _syncAlive() {
+    const root = this._modelRoot, plan = this._plan, hass = this._hass, reg = cachedRegistry();
+    this._aliveKey = this._aliveLook();
+    if (!root || !plan || !hass || !hasWalls(plan) || root.name !== 'owlnest_plan' || this._effectiveConfig?.rendering?.living_devices === false) { this._alive.build([]); this._requestRender(); return; }
+    if (!reg.loaded && !this._registryAsked) { this._registryAsked = true; void loadRegistry(hass).then(() => { this._liveThings.key = ''; this._syncAlive(); }, () => {}); }
+    this._liveThings.key = '';
+    this._readThings();
+    const origin = this._planOrigin(plan), pins: LivePin[] = [], here = this._floorIndex(), things = this._liveThings.list;
+    this.anchors.forEach((a) => {
+      const s = a.entityId ? hass.states[a.entityId] : undefined;
+      if (s) pins.push({ entity: a.entityId, name: displayName(reg, hass, a.entityId), kind: s.attributes?.device_class as string | undefined, unit: s.attributes?.unit_of_measurement as string | undefined, floor: this._floorOfY(a.worldPos.y), at: { x: a.worldPos.x + origin.x, y: a.worldPos.z + origin.y } });
+    });
+    const views = floorViews(plan), spots = enliven(views, pins, things);
+    // Le robot : là où est sa pastille, sinon dans la pièce où Home Assistant le range.
+    const robots = [...pins.filter((p) => isRobot(p.entity)), ...things.flatMap((t): LivePin[] => {
+      if (!isRobot(t.entity) || pins.some((p) => p.entity === t.entity) || t.floor === undefined) return [];
+      const r = planRooms(views[t.floor].doc).find((q) => q.id === t.room);
+      return r ? [{ ...t, floor: t.floor, at: insidePoint(r.poly) }] : [];
+    })].map((p) => ({ entity: p.entity, floor: p.floor, at: p.at, garden: p.entity.startsWith('lawn_mower.') }));
+    const floors = shownFloors(plan, here).flatMap((v): AliveFloor[] => {
+      const group = floorGroup(root, plan, v.index);
+      return group ? [{ index: v.index, doc: v.doc, group, cut: v.index === here, spots: spots.filter((s) => s.floor === v.index), robots: robots.filter((r) => r.floor === v.index && (!r.garden || !!this._env?.hasGround)) }] : [];
+    });
+    // Un ventilateur tourne pour de vrai : il reste à part de ce qu'on regroupe.
+    const movers = Alive.movers(floors).filter((o) => !o.userData.owlnestLive);
+    if (movers.length) { this._batch?.unmerge(); for (const o of movers) o.userData.owlnestLive = true; this._mergeStatic(); }
+    this._alive.build(floors);
+    this._alive.visible = !this._construction;
+    this._alive.night.value = 1 - (this._env?.daylight ?? 1);
+    this._alive.tellRooms((id) => {
+      const dev = deviceOf(reg, id)?.id;
+      return dev ? [...reg.entities.values()].filter((e) => e.device_id === dev && /^sensor\..*(room|piece|segment|zone)/.test(e.entity_id)).map((e) => e.entity_id) : [];
+    });
+    this._alive.apply(hass.states);
+    this._requestRender();
+  }
+
+  /** Le temps entre deux images des appareils vivants : une tablette se contente de six par seconde, une petite n'en fait aucune. */
+  private get _livingPace(): number { const s = this._quality.particleScale; return s < 0.5 || this._calm ? 0 : s < 1 ? 0.17 : 0.1; }
+
+  private _registryAsked = false;
+  private _aliveKey = '';
+  private _deviceTap = 0;
+  private _deviceHover = false;
+
+  /** L'appareil vivant sous ce point de l'écran. `limit` : jusqu'où va le bras, quand on se promène. */
+  private _deviceAt(x: number, y: number, limit?: number): string | null {
+    const { camera, canvas, _modelRoot: root, _plan: plan } = this;
+    // Sous un toit, dans le passé ou pendant qu'on relie des appareils, on ne touche à rien.
+    if (!this._alive.any || !camera || !canvas || !root || !plan || this._roofed.value || this._construction || this._replay || this._autos || this._layers || this._print || this._editMode || this._planEditor) return null;
+    const r = canvas.getBoundingClientRect(), ray = new THREE.Raycaster(), floor = this._floorIndex(), group = floorGroup(root, plan, floor);
+    ray.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), camera);
+    return this._alive.touch(ray.ray, floor, {
+      tall: (wall) => this._lowWalls.seen(wall),
+      open: (id) => [1, 2].some((n) => (this._parts.openness(leafName(id, n)) ?? 0) > 0.5),
+      hidden: (it) => { const wall = group?.getObjectByName(`plan_item_${it.id}`)?.userData.owlnestWallItem as number | undefined; return wall !== undefined && this._lowWalls.lowered(wall); },
+    }, this._hass?.states ?? {}, limit);
+  }
+
+  /** Ce qui, dans l'apparence, change les appareils vivants. */
+  private _aliveLook(): string { return `${this._effectiveConfig?.rendering?.living_devices !== false}|${!!this._env?.hasGround}`; }
+
+  /** Les appareils vivants rejoignent l'état de la maison. */
+  private _followAlive(hass: Hass) {
+    if (!this.modelLoaded || !this._plan) return;
+    if (!this._replay && Date.now() - this._liveThings.at > 20_000 && this._readThings()) this._syncAlive();
+    if (this._alive.any && this._alive.apply(hass.states)) this._requestRender();
   }
 
   // ── La neige posée sur la maison (voir season/drifts.ts) ────────────────
@@ -1662,6 +1768,7 @@ export class Ha3dFloorplan extends HTMLElement {
       redraw: () => this._requestRender(),
       shadows: () => this._requestShadowUpdate(),
       toast: (message, warn) => this._showToast(message, warn),
+      touch: (x, y) => { const device = this._deviceAt(x, y, 5); if (device) this._openMoreInfo(device); return !!device; },
       overview: (fov) => {
         const now = camera.fov;
         camera.fov = fov;
@@ -1794,7 +1901,6 @@ export class Ha3dFloorplan extends HTMLElement {
     this._batch?.unmerge();
     const show = new Construction(root);
     this._construction = show;
-    this._shades.visible = false;
     // Les lampes attendent la fin, puis s'allument l'une après l'autre.
     this._lampsInTurn = true;
     if (this._lampStage) this._lampStage.hold = true;
@@ -1839,7 +1945,7 @@ export class Ha3dFloorplan extends HTMLElement {
     this._crane = null;
     if (!show) return;
     this._construction = null;
-    this._shades.visible = true;
+    this._shades.visible = this._alive.visible = true;
     show.finish();
     if (this._planEditor?.asking) this._fairSun(1);
     else this._setFairWeather(false);
@@ -1882,6 +1988,7 @@ export class Ha3dFloorplan extends HTMLElement {
         }
         for (const [o, on] of this._plainCurtains(this._shadeFloors)) o.visible = on;
         this._mergeStatic();
+        this._syncAlive();
         this._syncLampAnchors(root, plan);
         this._requestShadowUpdate();
         this._requestRender();
@@ -2191,6 +2298,18 @@ export class Ha3dFloorplan extends HTMLElement {
         on: (opening) => this._shades.on(opening),
         pick: (done) => {
           if (this._hass && this.overlayContainer) openEntityPicker({ container: this.overlayContainer, hass: this._hass, only: (id) => !!this._shadeKind(id), onPick: (entity) => done(entity) });
+        },
+      },
+      alive: {
+        of: (item) => this._alive.of(item),
+        pick: (roles, done) => {
+          const hass = this._hass, reg = cachedRegistry();
+          if (!hass || !this.overlayContainer) return;
+          const thing = (id: string) => { const a = hass.states[id]?.attributes ?? {}; return { entity: id, name: displayName(reg, hass, id), kind: a.device_class as string | undefined, unit: a.unit_of_measurement as string | undefined }; };
+          openEntityPicker({
+            container: this.overlayContainer, hass, onPick: (entity) => done(entity),
+            only: (id) => roles.some((r) => follows(r, thing(id))), best: (id) => Math.max(...roles.map((r) => fits(r, thing(id)))),
+          });
         },
       },
       importFurniture: async (files) => (await importModel(this._hass as unknown as UploadHass, files, () => {})).url,
@@ -2872,8 +2991,19 @@ export class Ha3dFloorplan extends HTMLElement {
 
         // Deux touches sur une pièce : on y va. La première a pu masquer les
         // pastilles (tap_to_toggle) : la seconde les rend.
+        const waiting = this._deviceTap;
+        clearTimeout(waiting);
+        this._deviceTap = 0;
         if (this._floorDoubleTap(e)) {
-          if (this._config?.tap_to_toggle) this._toggleOverlays();
+          if (this._config?.tap_to_toggle && !waiting) this._toggleOverlays();
+          return;
+        }
+
+        // La télé, le lave-linge, le robot : leur meuble ouvre leur fiche. On
+        // attend un instant, au cas où ce serait la première de deux touches.
+        const device = this._deviceAt(e.clientX, e.clientY);
+        if (device) {
+          this._deviceTap = window.setTimeout(() => { this._deviceTap = 0; this._openMoreInfo(device); }, DOUBLE_TAP);
           return;
         }
 
@@ -3490,6 +3620,7 @@ export class Ha3dFloorplan extends HTMLElement {
     this._ui?.refreshRooms();
     this._applyFloorLights();
     this._syncShades();
+    this._syncAlive();
     this._requestRender();
   }
 
@@ -3828,6 +3959,7 @@ export class Ha3dFloorplan extends HTMLElement {
     }
     this._syncDrifts();
     this._syncShades();
+    this._syncAlive();
     this._updateRoofVisibility();
   }
 
@@ -4208,7 +4340,7 @@ export class Ha3dFloorplan extends HTMLElement {
     const plan = this._plan;
     if (!plan || !this.camera || !this.canvas) return false;
     const prev = this._lastFloorTap;
-    const dbl = e.timeStamp - prev.t < 380 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 30;
+    const dbl = e.timeStamp - prev.t < DOUBLE_TAP && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 30;
     this._lastFloorTap = dbl ? { t: 0, x: 0, y: 0 } : { t: e.timeStamp, x: e.clientX, y: e.clientY };
     if (!dbl) return false;
     const rect = this.canvas.getBoundingClientRect();
@@ -5914,7 +6046,7 @@ export class Ha3dFloorplan extends HTMLElement {
     );
 
     this._env.onSnow = () => this._syncDrifts();
-    this._env.onSunMoved = () => { this._shadows.sunMoved(); this._dirty = true; this._shades.day.value = this._env!.daylight; this._updateWindowGlow(); };
+    this._env.onSunMoved = () => { this._shadows.sunMoved(); this._dirty = true; this._shades.day.value = this._env!.daylight; this._alive.night.value = 1 - this._env!.daylight; this._updateWindowGlow(); };
 
     // Set initial sky position
     if (useSky) {
@@ -5993,6 +6125,8 @@ export class Ha3dFloorplan extends HTMLElement {
       this._shadeShadows = false;
       this._requestShadowUpdate();
     }
+
+    if (this._alive.any && this._alive.step(dt, this._replay ? this._replay.rate : 1, this._livingPace)) this._dirty = true;
 
     // En visite, la caméra est celle du visiteur.
     const moved = this._visit ? false : this.controls?.update() ?? false;
@@ -6416,6 +6550,7 @@ export class Ha3dFloorplan extends HTMLElement {
     if (orb.max_polar_angle !== undefined) this.controls.maxPolarAngle = orb.max_polar_angle * Math.PI;
 
     this._syncReflections();
+    if (this._aliveLook() !== this._aliveKey) this._syncAlive();
 
     // Re-apply environment: sun mode, orientation, intensities via applySunLight
     this._updateSky();
@@ -7963,8 +8098,12 @@ export class Ha3dFloorplan extends HTMLElement {
       return;
     }
     if (e.pointerType !== 'mouse' || e.buttons) return;
-    const ndc = this._eventNdc(e);
-    this._setPinHover(ndc ? this._pickPin(ndc) : null);
+    const ndc = this._eventNdc(e), pin = ndc ? this._pickPin(ndc) : null;
+    this._setPinHover(pin);
+    const device = !pin && !!this._deviceAt(e.clientX, e.clientY, this._visit ? 5 : undefined);
+    if (device === this._deviceHover) return;
+    this._deviceHover = device;
+    if (this.canvas) this.canvas.style.cursor = device || pin ? 'pointer' : '';
   }
 
   private _endPinPress() {
@@ -8410,6 +8549,11 @@ export class Ha3dFloorplan extends HTMLElement {
     this._planEditor?.close();
     this._tour?.end();
     this._leaveModes();
+    clearTimeout(this._deviceTap);
+    this._alive.dispose();
+    this._aliveKey = '';
+    this._shades.dispose();
+    this._shadeKey = '';
     this._idle?.dispose();
     this._idle = null;
     if (this._noticesTimer) clearTimeout(this._noticesTimer);
@@ -8523,6 +8667,8 @@ async function sh3dFileOf(source: FileSystemEntry[] | File[]): Promise<File | nu
 
 /** Murs bas, retenus par appareil : une tablette murale et un téléphone n'ont pas le même usage. */
 const LOW_WALLS_KEY = 'owlnest_low_walls';
+/** Deux touches plus rapprochées que cela n'en font qu'une, en millisecondes. */
+const DOUBLE_TAP = 350;
 /** Ne plus proposer le plein écran avant d'éditer, et le choix retenu. */
 const FULL_ASK_KEY = 'owlnest_edit_fullscreen_ask';
 const FULL_ASK_CHOICE = 'owlnest_edit_fullscreen_choice';

@@ -291,6 +291,8 @@ export type GroundStyle = 'square' | 'disc' | 'infinite' | 'podium' | 'none';
 
 export interface RenderingConfig {
   exposure?: number;
+  /** La télé, le lave-linge, le robot s'animent avec les vrais (voir alive/). Oui par défaut. */
+  living_devices?: boolean;
   fog_density?: number;
   /**
    * Effacement de ce qui se trouve entre la caméra et le cœur du logement.
