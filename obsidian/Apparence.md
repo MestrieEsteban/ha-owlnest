@@ -44,7 +44,7 @@ Ces réglages valent pour tous les niveaux : ils vivent sur le rez-de-chaussée.
 
 **Dans le plan.** « Mon logement » porte aussi le décor : ciel, jardin, style et couleur du sol, fond transparent. Ce sont des réglages de scène (`rendering`), pas du plan : l'éditeur les lit et les écrit par `opts.scenery`, hors de son historique (annuler n'y touche pas). L'onglet Réglages ne garde ces champs que pour une maison importée sans plan.
 
-**Ciel peint** (`card/sky-paint.ts`, `rendering.sky_style`). Le ciel est peint une fois sur un canevas 4096 × 1024 (dégradé, nuages, étoiles), posé sur un dôme centré sur la caméra, dessiné en premier, sans brume ni exposition : les couleurs sont celles du canevas. Aucun fichier à télécharger.
+**Ciel peint** (`card/sky-paint.ts`, `rendering.sky_style`). Depuis le 25 décembre 2026, un petit shader sur un dôme centré sur la caméra, dessiné en premier, sans brume ni exposition (avant : un canevas 4096 × 1024 par ciel). Aucun fichier à télécharger. Le détail est dans [[La lumiere du jour]].
 
 - `auto` (défaut) : suit la météo de Home Assistant et l'heure. Dégagé par `sunny` / `clear-night`, quelques nuages par `partlycloudy`, vent ou sans météo connue, couvert pour tout le reste (pluie, neige, brouillard, nuageux).
 - `clear`, `clouds` : fixes, mais suivent quand même jour, crépuscule et nuit.

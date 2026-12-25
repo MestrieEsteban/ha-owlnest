@@ -55,6 +55,7 @@ La nuit suivante (« je veux que tu y ailles à fond ») :
 - [x] **Dix façons de regarder sa maison.** Voir [[Explorer la maison]] et [[Voir demain]].
 - [x] **Volets, télé, linge, robot** qui vivent en 3D avec les vrais. Voir [[Volets et appareils vivants]].
 - [x] **La lumière** : heure dorée, heure bleue, neige qui tient, fenêtres qui éclairent le jardin. Voir [[La lumiere du jour]].
+- [x] **Un vrai ciel** : soleil du bon côté, lune et étoiles, rose des vents, maison neuve qui suit le soleil sans réglage.
 - [x] **La démo** a quatre jours de vie et mène droit à chaque vue. Voir [[La demo en ligne]].
 - [x] **La carte arrive compressée.** Voir [[Performance]].
 

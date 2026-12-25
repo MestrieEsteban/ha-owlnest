@@ -130,6 +130,7 @@ Mesuré sur un rendu sans carte graphique (SwiftShader, 960 × 520) : 17,3 → *
 | chargement et démarrage, processeur ralenti six fois | 148 → 166 ms |
 | tous les volets de la démo | un appel de dessin |
 | appareils vivants | un appel par étage |
+| ciel | plus aucune image en mémoire (jusqu'à neuf de 16 Mo avant) |
 
 Le poids est assumé : rien n'est chargé à part, une carte en morceaux casse à la première mise à jour mal rafraîchie. Le démarrage, lui, a peu bougé, parce que rien de tout ça ne s'exécute avant qu'on l'ouvre.
 

@@ -163,6 +163,17 @@ La lumière d'une fenêtre sur le jardin est un trapèze. Interpoler les coordon
 
 Les ombres sont dessinées avec les faces arrière. Au coin de deux murs, la face arrière est trop loin de l'arête et le soleil passe. Dessiner les deux faces fait pire : des points noirs partout. Corrigé en rapprochant les murs de 4 cm pendant le dessin des ombres (`TIGHT`).
 
+> [!warning] Seules les grandes faces se rapprochent
+> Rapprocher aussi les tranches a dessiné un trait sombre à chaque jonction de murs. Elles portent une marque à part (`EDGE`, 0,125), à lire avec un arrondi **vers le bas**.
+
+### Deux styles du même nom
+
+La carte et l'éditeur vivent dans la même page. Une barre appelée `.ow-mode` d'un côté a empilé les boutons de l'autre en bas d'un onglet. Un test (`ui/styles.test.mjs`) refuse maintenant qu'un nom soit habillé des deux côtés.
+
+### Le menu qui sortait de l'écran
+
+Aligné à droite sur son bouton, un menu large dépassait à gauche sur un téléphone. Placer par rapport au bouton, puis **ramener dans la carte**.
+
 ### Une matière changée après coup perd les murs bas
 
 Les murs bas sont branchés sur les matières au chargement. Une matière posée plus tard doit l'être aussi (`LowWalls.patch`), sinon son objet reste debout tout seul quand les murs descendent.
@@ -235,6 +246,8 @@ Safari avant 16.4 ne connaît pas `(?<=…)`. Ce n'est pas la recherche qui éch
 
 - Regarder une image de la démo et y voir une porte ouverte : le trou sombre était là avant. Le vantail visé n'existait pas (`leafName(id, 0)`, alors que les vantaux commencent à 1). **Mesurer l'angle avant et après.**
 - Piloter la page avant que la visite ait démarré : elle a refermé l'éditeur. Le banc avait tort, mais un visiteur pressé aurait eu le même problème.
+- Créer un fichier de test sans regarder s'il existait : il a remplacé l'ancien. **Le nombre de tests doit monter, jamais baisser.**
+- Croire à un plantage quand un essai attendait la mauvaise page jusqu'à être coupé.
 
 > [!note] Règle tirée de tout ça
 > Quand un test échoue, suspecter le test avant le code. Quand l'utilisateur signale un bug, **mesurer** avant de supposer : lire la scène du backend en WebSocket a résolu trois signalements distincts en distinguant un bug d'enregistrement d'un bug de rendu.
