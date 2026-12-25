@@ -7,6 +7,7 @@ import { buildGarden } from './garden';
 import { coverOf, noted, readSky, settled, type Cover, type Sky as SkyNote } from '../season/cover';
 import { OutdoorLook } from '../season/look';
 import { SkyDome, SkyClouds, skyHorizon, skyUnder, skyPhase, skyLook } from './sky-paint';
+import { clarity, daylightAt, ease } from './daylight';
 
 /** Sans choix : une pelouse qui se fond dans l'horizon, plutôt qu'un carré dont on finit par voir le bord. */
 export function groundStyleOf(r: { ground_style?: GroundStyle; ground_scale?: number } | undefined): GroundStyle {
@@ -139,8 +140,9 @@ export class EnvironmentController {
   private _night = false;
   /** Fait-il nuit (soleil réel ou simulé sous l'horizon) ? Faux sans soleil. */
   get isNight() { return this._night; }
+  private _clarity = 1;
   /** La clarté du ciel : 0 la nuit, 1 en plein jour. */
-  get daylight() { return this._night ? 0 : (this.outdoor.shine.value - 1.05) / 1.25; }
+  get daylight() { return this._clarity; }
 
   private _resetLights(): { hemi: number; sun: number } {
     const rl = this.getConfig()?.rendering ?? {};
@@ -216,6 +218,7 @@ export class EnvironmentController {
       // doivent agir tout de suite, et la météo en cours reste appliquée.
       this._cycle = null;
       this._night = false;
+      this._clarity = 1;
       this._applyAtmosphere(this._weatherType);
       this.requestRender();
     }
@@ -250,65 +253,20 @@ export class EnvironmentController {
       effectiveAzimuth = azimuth + rl.house_orientation;
     }
 
-    const t = Math.max(0, Math.min(1, (elevation + 10) / 30));
-    const isNight = elevation < -2;
-    this._night = isNight;
-    this.outdoor.shine.value = THREE.MathUtils.lerp(1.05, 2.3, t);
-
-    // ── Hemisphere (ambient) light ──────────────────────────────────────
-    // The cycle computes a 0..1 factor, then multiplied by user intensity.
-    let ambientFactor: number;
-    if (isRealistic) {
-      // Realistic: lower ambient ratio → darker shadows, more contrast
-      // La nuit reste lisible : un tableau de bord se regarde aussi le soir.
-      ambientFactor = isNight ? 0.85 : THREE.MathUtils.lerp(0.15, 0.65, t);
-    } else {
-      // Showcase: generous ambient for a flattering, soft look
-      ambientFactor = isNight ? 1.1 : THREE.MathUtils.lerp(0.2, 1.0, t);
-    }
-    this.hemiLight.intensity = ambientFactor * userAmbientIntensity;
+    const day = daylightAt(elevation, isRealistic);
+    this._night = elevation < -2;
+    this._clarity = clarity(elevation);
+    this.outdoor.shine.value = THREE.MathUtils.lerp(1.05, 2.3, this._clarity);
+    // La force vient de l'heure, les réglages la multiplient.
+    this.hemiLight.intensity = day.sky * userAmbientIntensity;
+    this.hemiLight.color.copy(day.tint);
+    this.hemiLight.groundColor.copy(day.ground);
     this._flashAdded = 0;
-
-    // Color interpolation: night blue → golden hour → day white
-    if (isNight) {
-      this.hemiLight.color.setHex(0x5a6f9e);
-    } else if (isRealistic) {
-      const goldenHour = new THREE.Color(0xeec090);
-      const dayWhite   = new THREE.Color(0xf0ece4);
-      if (t < 0.5) {
-        this.hemiLight.color.setHex(0x3a5080);
-        this.hemiLight.color.lerp(goldenHour, t * 2);
-      } else {
-        this.hemiLight.color.copy(goldenHour).lerp(dayWhite, (t - 0.5) * 2);
-      }
-    } else {
-      const goldenHour = new THREE.Color(0xffc896);
-      const dayWhite   = new THREE.Color(0xfff4e0);
-      if (t < 0.5) {
-        this.hemiLight.color.setHex(0x3a5080);
-        this.hemiLight.color.lerp(goldenHour, t * 2);
-      } else {
-        this.hemiLight.color.copy(goldenHour).lerp(dayWhite, (t - 0.5) * 2);
-      }
-    }
-
-    this.hemiLight.groundColor.setHex(isNight ? 0x1c2740 : (t > 0.5 ? 0x1a1a2e : 0x0d1020));
-
-    // ── Directional (sun) light ─────────────────────────────────────────
-    // Cycle computes a 0..1 factor, then multiplied by user sun intensity.
-    let sunFactor: number;
-    if (isRealistic) {
-      // Steeper curve: negligible below 5°, ramps to full between 5° and 50°
-      sunFactor = Math.max(0, (elevation - 5) / 45);
-      this.sunLight.color.setHex(isNight ? 0xfff4c2 : (t < 0.4 ? 0xffcc88 : 0xfff0d8));
-    } else {
-      sunFactor = Math.max(0, elevation / 60);
-      this.sunLight.color.setHex(0xfff4c2);
-    }
-    this.sunLight.intensity = sunFactor * userSunIntensity;
+    this.sunLight.intensity = day.sun * userSunIntensity;
+    this.sunLight.color.copy(day.beam);
     // Gardés comme base : la météo assombrit à partir d'eux, sans écraser la
     // nuit ou l'heure dorée.
-    this._cycle = { hemi: ambientFactor, sun: sunFactor };
+    this._cycle = { hemi: day.sky, sun: day.sun };
     this._baseHemiColor = this.hemiLight.color.clone();
     if (this._weatherType !== 'none') {
       const color = this.sunLight.color.clone();
@@ -324,6 +282,7 @@ export class EnvironmentController {
       Math.sin(elRad) * d,
       Math.cos(azRad) * Math.cos(elRad) * d,
     );
+    this.outdoor.lean.value.copy(this.sunLight.position).setLength(0.45 * ease(0, 4, elevation));
 
     this.setSkyPos(elevation, effectiveAzimuth);
     this.onSunMoved?.();
@@ -338,7 +297,7 @@ export class EnvironmentController {
   remember(): () => void {
     const sun = this.sunLight, hemi = this.hemiLight;
     const pos = sun.position.clone(), sunColor = sun.color.clone(), sky = hemi.color.clone(), ground = hemi.groundColor.clone();
-    const base = this._baseHemiColor?.clone() ?? null, cycle = this._cycle, night = this._night;
+    const base = this._baseHemiColor?.clone() ?? null, cycle = this._cycle, night = this._night, bright = this._clarity;
     const last = this._lastSky, weather = this._weatherState, cover = this._coverGoal;
     return () => {
       this.removeWeatherParticles();
@@ -349,6 +308,7 @@ export class EnvironmentController {
       this._baseHemiColor = base;
       this._cycle = cycle;
       this._night = night;
+      this._clarity = bright;
       this._weatherType = 'none';
       this._weatherState = '';
       this.setSkyPos(...last);
@@ -393,14 +353,15 @@ export class EnvironmentController {
       if (s !== undefined) this.sunLight.intensity = sun * s;
     };
     // La neige et le brouillard éclaircissent la nuit, ils n'en font pas un jour.
-    const tint = (hex: number) => this.hemiLight.color.lerp(new THREE.Color(hex), this._night ? 0.2 : 1);
+    const tint = (hex: number) => this.hemiLight.color.lerp(new THREE.Color(hex), 0.2 + 0.8 * this._clarity);
 
     switch (effect) {
       case 'none':
         break;
 
       case 'cloudy':
-        dim(0.5, 0.2);
+        // Un ciel couvert reste clair : c'est la pluie qui assombrit.
+        dim(0.74, 0.15);
         if (fog) fog.color.setHex(0x8899aa);
         this._setFogDensity(baseDensity * 1.4);
         break;
@@ -1145,7 +1106,7 @@ export class EnvironmentController {
         color: groundHex,
         roughness: 0.6,
         metalness: 0.08,
-      }));
+      }), true);
       const disc = new THREE.Mesh(discGeo, discMat);
       disc.position.y = groundY + gap;
       disc.receiveShadow = true;
@@ -1221,12 +1182,12 @@ export class EnvironmentController {
       fade.vertexColors = true;
       fade.transparent = true;
       fade.depthWrite = false;
-      this.outdoor.dress(fade);
+      this.outdoor.dress(fade, true);
       const edge = new THREE.Mesh(ring, fade);
       edge.receiveShadow = false;
       mesh.add(edge);
     }
-    this.outdoor.dress(mat);
+    this.outdoor.dress(mat, true);
     this.scene.add(mesh);
     this._groundMesh = mesh;
     this._plantGarden(originalBox, groundY, reach, config);

@@ -69,13 +69,16 @@ function rng(seed: number) {
 
 /** Le moment du ciel d'après la hauteur du soleil, en degrés. */
 export function skyPhase(elevation: number): SkyPhase {
-  return elevation < -5 ? 'night' : elevation < 12 ? 'dusk' : 'day';
+  return elevation < -5 ? 'night' : elevation < 7 ? 'dusk' : 'day';
 }
 
 /** La couleur de la brume : celle de l'horizon, pour que le sol lointain s'y fonde. */
 export function skyHorizon(style: SkyLook, phase: SkyPhase, exposure = 1.4): THREE.Color {
-  const hex = style === 'studio' ? STUDIO.low : pal(style, phase).low;
-  return untoned(new THREE.Color(hex), exposure);
+  if (style === 'studio') return untoned(new THREE.Color(STUDIO.low), exposure);
+  const { low, mid } = pal(style, phase), c = new THREE.Color(low);
+  // Au crépuscule, l'horizon flambe mais le sol est déjà dans l'ombre : une brume bleutée, sinon l'herbe vire au brun.
+  if (phase === 'dusk') c.lerp(new THREE.Color(mid), 0.7);
+  return untoned(c, exposure);
 }
 
 /** Le rendu ACES de three.js, tel qu'il l'applique à tout ce qui n'est pas le ciel. */

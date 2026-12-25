@@ -6454,7 +6454,8 @@ export class Ha3dFloorplan extends HTMLElement {
      * met donc à l'échelle proprement.
      */
     cam.near = Math.max(dist * 0.05, 0.01);
-    cam.far = dist + r * 2;
+    // Un soleil bas allonge les ombres bien au-delà de la maison.
+    cam.far = dist + r * 5;
     cam.updateProjectionMatrix();
     this._sunLight.shadow.bias = 0;
     this._sunLight.shadow.normalBias = Math.max(this._modelSpan * 0.0015, 0.002);

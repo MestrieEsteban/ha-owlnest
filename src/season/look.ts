@@ -60,6 +60,10 @@ if (owlPool > 0.0) {
   totalEmissiveRadiance += owlSky * owlPool * (0.07 + 0.8 * pow(1.0 - owlFlat, 3.0));
 }`;
 
+/** Des brins d'herbe se tiennent debout, la neige a du grain : un soleil rasant les éclaire quand même. */
+const FRAGMENT_LEAN = /* glsl */ `
+normal = normalize(normal + (viewMatrix * vec4(owlLean * (1.0 - 0.45 * owlSnow), 0.0)).xyz);`;
+
 /** Les réglages partagés par tout ce qui est dehors. */
 export class OutdoorLook {
   readonly snow = { value: 0 };
@@ -70,13 +74,15 @@ export class OutdoorLook {
   readonly shine = { value: 1.8 };
   /** 100 pour un modèle en centimètres. */
   readonly unit = { value: 1 };
+  /** Vers le soleil, d'autant plus long que le sol se tourne vers lui. */
+  readonly lean = { value: new THREE.Vector3() };
 
-  /** Cette matière est dehors : la neige et la pluie la touchent. */
-  dress<M extends THREE.Material>(material: M): M {
+  /** Cette matière est dehors : la neige et la pluie la touchent. `lawn` : c'est le sol, qui attrape la lumière rasante. */
+  dress<M extends THREE.Material>(material: M, lawn = false): M {
     if (material.userData.owlnestOutdoor) return material;
     material.userData.owlnestOutdoor = true;
     const key = material.customProgramCacheKey.bind(material), before = material.onBeforeCompile;
-    material.customProgramCacheKey = () => `${key()}|owlnest-outdoor`;
+    material.customProgramCacheKey = () => `${key()}|owlnest-outdoor${lawn ? '-lawn' : ''}`;
     material.onBeforeCompile = (shader, renderer) => {
       before?.call(material, shader, renderer);
       Object.assign(shader.uniforms, { owlSnow: this.snow, owlWet: this.wet, owlSky: this.sky, owlShine: this.shine, owlUnit: this.unit });
@@ -87,6 +93,11 @@ export class OutdoorLook {
         .replace('#include <common>', `#include <common>${FRAGMENT_HEAD}`)
         .replace('#include <color_fragment>', `#include <color_fragment>${FRAGMENT_COLOR}`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${FRAGMENT_GLOW}`);
+      if (!lawn) return;
+      shader.uniforms.owlLean = this.lean;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 owlLean;')
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${FRAGMENT_LEAN}`);
     };
     return material;
   }
