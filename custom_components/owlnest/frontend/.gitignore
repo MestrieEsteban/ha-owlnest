@@ -1,0 +1,3 @@
+# Compressed copies, made by the integration when Home Assistant starts (see frontend.py).
+*.gz
+*.gz.tmp
