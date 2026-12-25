@@ -8,7 +8,7 @@ import { coverOf, noted, readSky, settled, type Cover, type Sky as SkyNote } fro
 import { OutdoorLook } from '../season/look';
 import { SkyDome, SkyClouds, SkyStars, skyHorizon, skyUnder, skyLook, type SkyMoment } from './sky-paint';
 import { moonAt, towards, type SunPlace } from '../replay/sun';
-import { MOONBEAM, clarity, daylightAt, ease, goldAt, moonlight } from './daylight';
+import { MOONBEAM, clarity, daylightAt, ease, goldAt, moonlight, onClouds, veiled } from './daylight';
 
 /** Sans choix : une pelouse qui se fond dans l'horizon, plutôt qu'un carré dont on finit par voir le bord. */
 export function groundStyleOf(r: { ground_style?: GroundStyle; ground_scale?: number } | undefined): GroundStyle {
@@ -57,6 +57,9 @@ export type WeatherEffect =
   | 'fog'
   | 'cloudy'
   | 'exceptional';
+
+/** Ce que le sol renvoie vers les murs en plein jour : sous un ciel couvert, puis quand il est blanc de neige. */
+const GREY_GROUND = new THREE.Color(0x464c55), SNOW_GROUND = new THREE.Color(0x8b96a6);
 
 // Map every HA weather state to an internal effect
 /** Les flashs gênent certaines personnes : on suit le réglage de l'appareil. */
@@ -127,6 +130,11 @@ export class EnvironmentController {
    * ne saurait pas y revenir — et la scène garderait la teinte du dernier orage.
    */
   private _baseHemiColor: THREE.Color | null = null;
+  private _baseGround: THREE.Color | null = null;
+  /** Le vert que le soleil bas donne à l'herbe, avant les nuages. */
+  private _gold = 0;
+  /** La part du soleil que les nuages arrêtent. */
+  private _grey = 0;
 
   /** Teinte d'origine du brouillard, pour pouvoir y revenir. */
   private _baseFogColor: THREE.Color | null = null;
@@ -143,7 +151,7 @@ export class EnvironmentController {
    * Facteurs du cycle du soleil (entité soleil) : la base de l'éclairage, que
    * la météo assombrit ensuite. `null` sans entité soleil : réglages seuls.
    */
-  private _cycle: { hemi: number; sun: number } | null = null;
+  private _cycle: { hemi: number; sun: number; clouds: number } | null = null;
   private _night = false;
   /** Fait-il nuit (soleil réel ou simulé sous l'horizon) ? Faux sans soleil. */
   get isNight() { return this._night; }
@@ -157,6 +165,8 @@ export class EnvironmentController {
     const sun = (rl.sun_intensity ?? 0.8) * (this._cycle?.sun ?? 1);
     if (!this._baseHemiColor) this._baseHemiColor = this.hemiLight.color.clone();
     else this.hemiLight.color.copy(this._baseHemiColor);
+    if (!this._baseGround) this._baseGround = this.hemiLight.groundColor.clone();
+    else this.hemiLight.groundColor.copy(this._baseGround);
     this.hemiLight.intensity = hemi;
     this._flashAdded = 0;
     this.sunLight.intensity = sun;
@@ -191,6 +201,12 @@ export class EnvironmentController {
     }
     this._setFogDensity(this.getConfig()?.rendering?.fog_density ?? 0.018);
     return base;
+  }
+
+  /** La lumière qui remonte du sol, selon les nuages et la neige. */
+  private _bounce() {
+    if (!this._baseGround) return;
+    this.hemiLight.groundColor.copy(this._baseGround).lerp(GREY_GROUND, this._grey * this._clarity).lerp(SNOW_GROUND, 0.8 * this.outdoor.snow.value * this._clarity);
   }
 
   private _setFogDensity(asked: number) {
@@ -245,12 +261,13 @@ export class EnvironmentController {
     this._cycle = null;
     this._night = false;
     this._clarity = 1;
-    this.outdoor.dark.value = this.outdoor.gold.value = 0;
+    this.outdoor.dark.value = this.outdoor.gold.value = this._gold = 0;
     this.outdoor.shine.value = 1.8;
     this.outdoor.lean.value.set(0, 0, 0);
     this.hemiLight.color.copy(tint);
     this.hemiLight.groundColor.copy(ground);
     this._baseHemiColor = tint.clone();
+    this._baseGround = ground.clone();
     this.sunLight.color.copy(beam);
     this._restSun();
     this.onSunMoved?.();
@@ -287,7 +304,7 @@ export class EnvironmentController {
     this._clarity = clarity(elevation);
     this.outdoor.shine.value = THREE.MathUtils.lerp(0.6, 2.3, this._clarity);
     this.outdoor.dark.value = 1 - ease(-7, 5, elevation);
-    this.outdoor.gold.value = goldAt(elevation);
+    this.outdoor.gold.value = this._gold = goldAt(elevation);
     // La force vient de l'heure, les réglages la multiplient.
     this.hemiLight.intensity = day.sky * userAmbientIntensity;
     this.hemiLight.color.copy(day.tint);
@@ -297,8 +314,9 @@ export class EnvironmentController {
     this.sunLight.color.copy(day.beam);
     // Gardés comme base : la météo assombrit à partir d'eux, sans écraser la
     // nuit ou l'heure dorée.
-    this._cycle = { hemi: day.sky, sun: day.sun };
+    this._cycle = { hemi: day.sky, sun: day.sun, clouds: onClouds(elevation) };
     this._baseHemiColor = this.hemiLight.color.clone();
+    this._baseGround = this.hemiLight.groundColor.clone();
     if (this._weatherType !== 'none') {
       const color = this.sunLight.color.clone();
       this._applyAtmosphere(this._weatherType);
@@ -322,7 +340,7 @@ export class EnvironmentController {
   remember(): () => void {
     const sun = this.sunLight, hemi = this.hemiLight;
     const pos = sun.position.clone(), sunColor = sun.color.clone(), sky = hemi.color.clone(), ground = hemi.groundColor.clone();
-    const base = this._baseHemiColor?.clone() ?? null, cycle = this._cycle, night = this._night, bright = this._clarity;
+    const base = this._baseHemiColor?.clone() ?? null, baseGround = this._baseGround?.clone() ?? null, cycle = this._cycle, night = this._night, bright = this._clarity, gold = this._gold;
     const last = this._lastSky, weather = this._weatherState, cover = this._coverGoal;
     return () => {
       this.removeWeatherParticles();
@@ -331,6 +349,8 @@ export class EnvironmentController {
       hemi.color.copy(sky);
       hemi.groundColor.copy(ground);
       this._baseHemiColor = base;
+      this._baseGround = baseGround;
+      this._gold = gold;
       this._cycle = cycle;
       this._night = night;
       this._clarity = bright;
@@ -372,85 +392,83 @@ export class EnvironmentController {
     // assignations, jamais des multiplications cumulées.
     // La base : réglages × cycle du soleil. La météo l'assombrit.
     const { hemi, sun } = this._resetAtmosphere();
-    const dim = (h: number, s?: number) => {
-      this.hemiLight.intensity = hemi * h;
-      this._flashAdded = 0;
-      if (s !== undefined) this.sunLight.intensity = sun * s;
-    };
+    const veil = veiled(effect, hemi, sun, this._cycle?.clouds);
+    this.hemiLight.intensity = veil.sky;
+    this.sunLight.intensity = veil.sun;
+    this._flashAdded = 0;
+    // Un ciel couvert éclaire de partout : le sol renvoie la lumière, les murs à l'ombre ne tombent plus dans le noir, et rien n'est doré.
+    this._grey = veil.cover;
+    this._bounce();
+    this.outdoor.gold.value = this._gold * (1 - veil.cover);
     // La neige et le brouillard éclaircissent la nuit, ils n'en font pas un jour.
-    const tint = (hex: number) => this.hemiLight.color.lerp(new THREE.Color(hex), 0.2 + 0.8 * this._clarity);
+    const tint = (hex: number, atNight = 0.06) => this.hemiLight.color.lerp(new THREE.Color(hex), atNight + (1 - atNight) * this._clarity);
 
     switch (effect) {
       case 'none':
         break;
 
       case 'cloudy':
-        // Un ciel couvert reste clair : c'est la pluie qui assombrit.
-        dim(0.74, 0.15);
+        tint(0xe9edf2);
         if (fog) fog.color.setHex(0x8899aa);
         this._setFogDensity(baseDensity * 1.4);
         break;
 
       case 'exceptional':
-        dim(0.38, 0.25);
         if (fog) fog.color.setHex(0x1a0a00);
         this._setFogDensity(baseDensity * 3);
         break;
 
       case 'fog':
-        dim(0.52, 0.06);
-        tint(0xb8ccd8);
+        tint(0xe3eaf0, 0.2);
         if (fog) fog.color.setHex(0xa8b8c4);
-        this._setFogDensity(baseDensity * 1.4);
+        // Un brouillard se voit, même chez qui a réglé la brume au plus bas.
+        this._setFogDensity(Math.max(baseDensity * 1.9, 0.034));
         break;
 
       case 'wind':
-        dim(0.88);
         this._setFogDensity(baseDensity * 1.1);
         break;
 
       case 'rain':
-        dim(0.62, 0.12);
+        tint(0xdbe3ea);
         if (fog) fog.color.setHex(0x0a1020);
         this._setFogDensity(baseDensity * 1.5);
         break;
 
       case 'rain-heavy':
-        dim(0.5, 0.06);
+        tint(0xd2dbe4);
         if (fog) fog.color.setHex(0x060e18);
         this._setFogDensity(baseDensity * 2.0);
         break;
 
       case 'rain-storm':
-        dim(0.42, 0.05);
+        tint(0xc8d3df);
         if (fog) fog.color.setHex(0x070b12);
         this._setFogDensity(baseDensity * 2.5);
         this._lightningTimer = 2 + Math.random() * 4;
         break;
 
       case 'lightning-only':
-        dim(0.42, 0.06);
+        tint(0xc8d3df);
         if (fog) fog.color.setHex(0x09101a);
         this._setFogDensity(baseDensity * 2.2);
         this._lightningTimer = 2 + Math.random() * 5;
         break;
 
       case 'snow':
-        dim(0.8, 0.2);
-        tint(0xd0dff0);
+        tint(0xd0dff0, 0.2);
         if (fog) fog.color.setHex(0x1a2030);
         this._setFogDensity(baseDensity * 1.2);
         break;
 
       case 'snow-rain':
-        dim(0.64, 0.12);
-        tint(0xb0c8d8);
+        tint(0xc4d5e2, 0.2);
         if (fog) fog.color.setHex(0x0d1520);
         this._setFogDensity(baseDensity * 1.7);
         break;
 
       case 'hail':
-        dim(0.52, 0.08);
+        tint(0xd2dbe4);
         if (fog) fog.color.setHex(0x0a1020);
         this._setFogDensity(baseDensity * 1.9);
         break;
@@ -511,6 +529,7 @@ export class EnvironmentController {
     this._cover = c;
     this.outdoor.snow.value = c.snow;
     this.outdoor.wet.value = c.wet;
+    this._bounce();
     if (had !== c.snow > 0) this.onSnow?.();
     this.requestRender();
   }
@@ -952,7 +971,7 @@ export class EnvironmentController {
       }
       for (const part of [this._dome, this._stars, this._clouds]) part?.set(now);
       this.scene.background = skyUnder(now.look, elevation);
-      this._skyFog = skyHorizon(now.look, elevation, this.getConfig()?.rendering?.exposure ?? 1.4);
+      this._skyFog = skyHorizon(now.look, elevation);
       if (this.scene.fog) (this.scene.fog as THREE.FogExp2).color.copy(this._skyFog);
     } else if (elevation < -5) {
       this.sky.visible = false;
@@ -965,8 +984,8 @@ export class EnvironmentController {
       const fogHex = elevation > 20 ? 0x9fc8e8 : 0xb8a898;
       if (this.scene.fog) (this.scene.fog as THREE.FogExp2).color.setHex(fogHex);
     }
-    // Les flaques reflètent l'horizon.
-    if (this._skyFog) this.outdoor.sky.value.copy(this._skyFog);
+    // Les flaques reflètent l'horizon ; elles, l'exposition les éclaircit.
+    if (this._skyFog) this.outdoor.sky.value.copy(this._skyFog).multiplyScalar(THREE.MathUtils.lerp(1.2, 0.6, clarity(elevation)));
     else if (this.scene.fog) this.outdoor.sky.value.copy((this.scene.fog as THREE.FogExp2).color);
   }
 

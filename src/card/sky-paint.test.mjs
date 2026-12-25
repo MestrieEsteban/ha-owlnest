@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { skyMix, skyHorizon, skyUnder, skyLook, SkyDome, SkyStars } from './sky-paint.mjs';
 import * as THREE from 'three';
 
-const LOOKS = ['clear', 'clouds', 'overcast', 'studio'];
+const LOOKS = ['clear', 'clouds', 'overcast', 'mist', 'studio'];
 
 test('jour, crépuscule et nuit se partagent le ciel, sans rien laisser', () => {
   for (let el = -90; el <= 90; el += 0.5) {
@@ -29,10 +29,18 @@ test('aucun ciel ne change d’un coup : ni l’horizon, ni la brume', () => {
   }
 });
 
+test('en plein jour, la brume a exactement la couleur peinte à l’horizon', () => {
+  assert.equal(skyHorizon('clear', 40).getHexString(), 'b4d6f3');
+  assert.equal(skyHorizon('overcast', 40).getHexString(), 'c6ccd3');
+  assert.equal(skyHorizon('mist', 40).getHexString(), 'c6ccd2');
+});
+
 test('le ciel automatique suit la météo', () => {
   assert.equal(skyLook('auto', 'sunny'), 'clear');
   assert.equal(skyLook('auto', 'partlycloudy'), 'clouds');
   assert.equal(skyLook('auto', 'rainy'), 'overcast');
+  assert.equal(skyLook('auto', 'fog'), 'mist');
+  assert.equal(skyLook('clear', 'fog'), 'clear');
   assert.equal(skyLook('studio', 'rainy'), 'studio');
 });
 
@@ -58,5 +66,6 @@ test('des étoiles la nuit seulement, et jamais sous les nuages', () => {
   assert.equal(at('clear', -12), true);
   assert.equal(at('clear', 5), false);
   assert.equal(at('overcast', -12), false);
+  assert.equal(at('mist', -12), false);
   assert.equal(at('studio', -12), false);
 });

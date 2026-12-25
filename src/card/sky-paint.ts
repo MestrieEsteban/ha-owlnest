@@ -16,20 +16,23 @@ import { ease } from './daylight';
 /** Le réglage : `auto` suit la météo, `simple` est le dégradé physique d'origine (pas peint). */
 export type SkyStyle = 'auto' | 'clear' | 'clouds' | 'studio' | 'simple';
 /** Ce qu'on peint. */
-export type SkyLook = 'clear' | 'clouds' | 'overcast' | 'studio';
+export type SkyLook = 'clear' | 'clouds' | 'overcast' | 'mist' | 'studio';
 
 /**
  * Le ciel à peindre pour ce réglage et cette météo de Home Assistant. En
  * automatique : dégagé par beau temps, quelques nuages par temps variable (ou
- * sans météo connue), couvert dès qu'il pleut, neige ou qu'il y a du brouillard.
+ * sans météo connue), couvert dès qu'il pleut ou neige, tout blanc dans le brouillard.
  */
 export function skyLook(style: Exclude<SkyStyle, 'simple'>, weather: string): SkyLook {
   if (style !== 'auto') return style;
   if (weather === 'sunny' || weather === 'clear-night') return 'clear';
   if (!weather || weather === 'partlycloudy' || weather === 'windy' || weather === 'windy-variant') return 'clouds';
-  return 'overcast';
+  return weather === 'fog' ? 'mist' : 'overcast';
 }
 type SkyPhase = 'day' | 'dusk' | 'night';
+
+/** Ni soleil, ni lune, ni étoiles à travers ce ciel-là. */
+const veiled = (look: SkyLook) => look === 'overcast' || look === 'mist';
 
 /** Du zénith à l'horizon, puis sous l'horizon (là où le sol ne couvre pas). */
 interface Palette { top: string; mid: string; low: string; under: string }
@@ -40,9 +43,15 @@ const PALETTE: Record<SkyPhase, Palette> = {
 };
 /** Ciel couvert : des gris, sans étoiles. */
 const OVERCAST: Record<SkyPhase, Palette> = {
-  day: { top: '#76808d', mid: '#9ca6b2', low: '#c6ccd3', under: '#8e959c' },
+  day: { top: '#76808d', mid: '#9ca6b2', low: '#c6ccd3', under: '#a9b0b7' },
   dusk: { top: '#383d4c', mid: '#655f6c', low: '#a48d84', under: '#57505a' },
   night: { top: '#090c13', mid: '#111620', low: '#1b212d', under: '#0a0d14' },
+};
+/** Dans le brouillard, plus de nuages ni d'horizon : le même voile partout. */
+const MIST: Record<SkyPhase, Palette> = {
+  day: { top: '#aab2ba', mid: '#b9c0c7', low: '#c6ccd2', under: '#bcc2c9' },
+  dusk: { top: '#4f4c5a', mid: '#6d6670', low: '#8d7f82', under: '#7b7075' },
+  night: { top: '#0d1119', mid: '#141924', low: '#1d2430', under: '#171d27' },
 };
 const STUDIO: Palette = { top: '#0d1320', mid: '#17203a', low: '#26324a', under: '#0b1018' };
 
@@ -78,48 +87,21 @@ function mixed(inks: Record<SkyPhase, string | number>, mix: Record<SkyPhase, nu
   return out;
 }
 const ink = (style: SkyLook, part: keyof Palette, mix: Record<SkyPhase, number>) => {
-  const of = style === 'overcast' ? OVERCAST : PALETTE;
+  const of = style === 'overcast' ? OVERCAST : style === 'mist' ? MIST : PALETTE;
   return style === 'studio' ? mixed({ day: STUDIO[part], dusk: STUDIO[part], night: STUDIO[part] }, mix) : mixed({ day: of.day[part], dusk: of.dusk[part], night: of.night[part] }, mix);
 };
 const seen = (c: [number, number, number]) => new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
 
-/** La couleur de la brume : celle de l'horizon, pour que le sol lointain s'y fonde. */
-export function skyHorizon(style: SkyLook, elevation: number, exposure = 1.4): THREE.Color {
+/**
+ * La couleur de la brume : celle de l'horizon, telle que peinte, pour que le sol
+ * lointain s'y fonde. three.js mêle la brume après l'exposition et le rendu des
+ * couleurs : elle s'affiche comme on la donne, il n'y a rien à compenser.
+ */
+export function skyHorizon(style: SkyLook, elevation: number): THREE.Color {
   const mix = skyMix(elevation), shown = seen(ink(style, 'low', mix));
   // Au crépuscule, l'horizon flambe mais le sol est déjà dans l'ombre : une brume bleutée, sinon l'herbe vire au brun.
   if (style !== 'studio') shown.lerp(seen(ink(style, 'mid', mix)), 0.7 * mix.dusk);
-  return untoned(shown, exposure);
-}
-
-/** Le rendu ACES de three.js, tel qu'il l'applique à tout ce qui n'est pas le ciel. */
-function aces(r: number, g: number, b: number, exposure: number): [number, number, number] {
-  const k = exposure / 0.6;
-  r *= k; g *= k; b *= k;
-  const fit = (v: number) => (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
-  const x = fit(0.59719 * r + 0.35458 * g + 0.04823 * b);
-  const y = fit(0.076 * r + 0.90834 * g + 0.01566 * b);
-  const z = fit(0.0284 * r + 0.13383 * g + 0.83777 * b);
-  const sat = (v: number) => Math.min(1, Math.max(0, v));
-  return [sat(1.60475 * x - 0.53108 * y - 0.07367 * z), sat(-0.10208 * x + 1.10813 * y - 0.00605 * z), sat(-0.00327 * x - 0.07276 * y + 1.07602 * z)];
-}
-
-/**
- * La couleur à donner à la brume pour qu'elle s'affiche exactement comme
- * `shown`. Le ciel est dessiné tel que peint, mais la brume (donc le sol au
- * loin) passe par l'exposition et le rendu ACES : sans cette correction les
- * deux ne se rejoignent pas, et on voit une coupure nette à l'horizon, surtout
- * la nuit. Le rendu n'a pas d'inverse simple : on l'approche en quelques pas.
- */
-export function untoned(shown: THREE.Color, exposure: number): THREE.Color {
-  const want = [shown.r, shown.g, shown.b];
-  const x = [...want];
-  for (let i = 0; i < 40; i++) {
-    const got = aces(x[0], x[1], x[2], exposure);
-    for (let c = 0; c < 3; c++) x[c] = Math.max(0, x[c] * ((want[c] + 1e-4) / (got[c] + 1e-4)));
-  }
-  // Une teinte claire ou vive demande des valeurs très fortes : mêlées au sol à
-  // mi-distance, elles donnent une bande criarde (bleu de jour, orange au couchant). On glisse alors vers une simple atténuation.
-  return new THREE.Color().setRGB(x[0], x[1], x[2]).lerp(shown.clone().multiplyScalar(0.6), ease(0.15, 0.6, Math.max(x[0], x[1], x[2])));
+  return shown;
 }
 
 /** La couleur sous l'horizon, là où ni sol ni brume ne couvrent. */
@@ -233,9 +215,9 @@ export class SkyDome {
     // Bas, il rougit ; haut, il est presque blanc et son halo se resserre.
     u.uSunInk.value.set(1, THREE.MathUtils.lerp(0.62, 0.95, ease(0, 25, elevation)), THREE.MathUtils.lerp(0.3, 0.82, ease(0, 30, elevation)));
     u.uGlow.value = open * ease(-9, 1, elevation) * THREE.MathUtils.lerp(1, 0.6, ease(8, 35, elevation));
-    u.uDisc.value = look === 'overcast' ? 0 : Math.min(1, open * 1.2) * ease(-2, -0.5, elevation);
+    u.uDisc.value = veiled(look) ? 0 : Math.min(1, open * 1.2) * ease(-2, -0.5, elevation);
 
-    u.uMoonShow.value = moon && moon.y > -0.03 && look !== 'overcast' && look !== 'studio' ? mix.night + 0.85 * mix.dusk + 0.4 * mix.day : 0;
+    u.uMoonShow.value = moon && moon.y > -0.03 && !veiled(look) && look !== 'studio' ? mix.night + 0.85 * mix.dusk + 0.4 * mix.day : 0;
     if (moon) {
       const right = new THREE.Vector3(0, 1, 0).cross(moon).normalize().negate(), up = moon.clone().cross(right).negate();
       u.uMoon.value.copy(moon);
@@ -300,7 +282,7 @@ void main() {
   }
 
   set({ look, elevation, moon }: SkyMoment) {
-    const show = look === 'overcast' || look === 'studio' ? 0 : Math.pow(skyMix(elevation).night, 1.5);
+    const show = veiled(look) || look === 'studio' ? 0 : Math.pow(skyMix(elevation).night, 1.5);
     this.mesh.visible = show > 0.01;
     this.mesh.material.uniforms.uShow.value = show;
     if (moon) this.mesh.material.uniforms.uMoon.value.copy(moon); else this.mesh.material.uniforms.uMoon.value.set(0, 0, 0);
@@ -316,7 +298,7 @@ void main() {
 // ── Nuages ──────────────────────────────────────────────────────────────────
 
 /** Combien de nuages, leur taille, et leur teinte selon le moment. */
-const CLOUDS: Record<Exclude<SkyLook, 'studio'>, { count: number; size: number; tint: Record<SkyPhase, number> }> = {
+const CLOUDS: Record<Exclude<SkyLook, 'studio' | 'mist'>, { count: number; size: number; tint: Record<SkyPhase, number> }> = {
   clear: { count: 12, size: 0.8, tint: { day: 0xffffff, dusk: 0xffd9c2, night: 0x232c44 } },
   clouds: { count: 72, size: 1, tint: { day: 0xffffff, dusk: 0xffcfb4, night: 0x232c44 } },
   overcast: { count: 54, size: 1.6, tint: { day: 0xc3c9d1, dusk: 0x8f8088, night: 0x161b27 } },
@@ -360,7 +342,7 @@ export class SkyClouds {
   }
 
   set({ look, elevation }: SkyMoment) {
-    if (look === 'studio') { this.mesh.count = 0; this.key = ''; return; }
+    if (look === 'studio' || look === 'mist') { this.mesh.count = 0; this.key = ''; return; }
     const cfg = CLOUDS[look];
     this.mesh.material.color.copy(seen(mixed(cfg.tint, skyMix(elevation))));
     if (this.key === look) return;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clarity, daylightAt, ease, goldAt, moonlight } from './daylight.mjs';
+import { clarity, daylightAt, ease, goldAt, moonlight, onClouds, veiled } from './daylight.mjs';
 
 const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 /** Ce que reçoit un sol à plat, et un mur face au soleil. */
@@ -34,6 +34,27 @@ for (const [name, real] of [['flatteur', false], ['réaliste', true]]) {
     assert.equal(daylightAt(0, real).sun, 0, 'à l’horizon, il n’éclaire plus');
   });
 }
+
+/** Ce que reçoit un sol à plat par ce temps-là, avec les réglages d'origine. */
+const under = (weather, h, real) => { const d = daylightAt(h, real), v = veiled(weather, d.sky * 0.7, d.sun * 0.8, onClouds(h)); return v.sky + v.sun * Math.max(0, Math.sin((h * Math.PI) / 180)); };
+
+test('un jour gris reste un jour, dans les deux modes', () => {
+  for (const real of [false, true]) for (const h of [1, 4, 8, 12, 19, 35, 60]) {
+    const clear = under('none', h, real), says = (w) => `${w}, ${h}°, ${real ? 'réaliste' : 'flatteur'}`;
+    for (const w of ['cloudy', 'fog']) assert.ok(under(w, h, real) > 0.55 * clear, says(w));
+    for (const w of ['snow', 'rain', 'snow-rain']) assert.ok(under(w, h, real) > 0.48 * clear, says(w));
+    for (const w of ['cloudy', 'fog', 'snow', 'rain', 'rain-heavy', 'hail', 'rain-storm']) assert.ok(under(w, h, real) < clear, says(w));
+    // Plus il pleut, plus il fait sombre.
+    const [cloud, rain, heavy, storm] = ['cloudy', 'rain', 'rain-heavy', 'rain-storm'].map((w) => under(w, h, real));
+    assert.ok(cloud > rain && rain > heavy && heavy > storm, `${h}°`);
+  }
+});
+
+test('par ciel dégagé la lumière ne change pas, et les nuages n’éclairent pas la nuit', () => {
+  assert.deepEqual(veiled('none', 0.7, 0.8), { sky: 0.7, sun: 0.8, cover: 0 });
+  assert.equal(onClouds(-5), 0);
+  for (const w of ['cloudy', 'fog', 'rain', 'snow', 'wind']) assert.ok(veiled(w, 1, 0.42, onClouds(-20)).sky < 1, w);
+});
 
 test('la lune prend le relais une fois la nuit tombée, selon sa phase et sa hauteur', () => {
   assert.equal(moonlight(30, 40, 1), 0, 'de jour, elle n’éclaire pas');

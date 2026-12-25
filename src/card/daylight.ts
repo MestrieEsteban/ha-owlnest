@@ -64,6 +64,33 @@ export const MOONBEAM = 0xa9c1f2;
 export const moonlight = (sunElevation: number, moonElevation: number, lit: number): number =>
   0.42 * lit * lit * ease(1, 22, moonElevation) * (1 - ease(-11, -6, sunElevation));
 
+/**
+ * Ce que le temps fait à la lumière : la part que garde le ciel, celle que garde
+ * le soleil, et ce que le ciel rend du soleil arrêté. Les nuages ne mangent pas
+ * la lumière, ils l'étalent : sans ce retour, un jour gris ressemblait à une
+ * nuit, surtout en mode réaliste où le ciel compte peu.
+ */
+const VEILS: Record<string, [sky: number, sun: number, back: number]> = {
+  wind: [0.88, 1, 0],
+  cloudy: [0.76, 0.14, 0.38],
+  fog: [0.72, 0.05, 0.38],
+  snow: [0.8, 0.2, 0.14],
+  'snow-rain': [0.68, 0.1, 0.3],
+  rain: [0.66, 0.1, 0.34],
+  hail: [0.58, 0.07, 0.28],
+  'rain-heavy': [0.56, 0.06, 0.28],
+  'rain-storm': [0.46, 0.05, 0.18],
+  'lightning-only': [0.46, 0.06, 0.18],
+  exceptional: [0.38, 0.25, 0.12],
+};
+/** Ce que les nuages attrapent du soleil, de 0 à 1 : au ras de l'horizon il les éclaire par la tranche, la nuit plus du tout. */
+export const onClouds = (elevation: number): number => ease(-2, 18, elevation);
+/** `caught` : voir `onClouds`. `cover` : la part du soleil arrêtée, de 0 (ciel dégagé) à 1. */
+export function veiled(weather: string, sky: number, sun: number, caught = 1): { sky: number; sun: number; cover: number } {
+  const v = VEILS[weather];
+  return v ? { sky: sky * v[0] + sun * (1 - v[1]) * v[2] * caught, sun: sun * v[1], cover: 1 - v[1] } : { sky, sun, cover: 0 };
+}
+
 /** Ce qu'un soleil bas ajoute de vert à l'herbe : beaucoup au ras du sol, encore un peu l'hiver à midi, rien l'été ni la nuit. */
 export const goldAt = (elevation: number): number => ease(-3, 3, elevation) * (0.55 * (1 - ease(18, 42, elevation)) + 0.45 * (1 - ease(4, 14, elevation)));
 

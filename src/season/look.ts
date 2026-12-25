@@ -48,7 +48,7 @@ if (owlSnow > 0.002 || owlWet > 0.002) {
   float owlLies = smoothstep(owlPatch - 0.12, owlPatch + 0.12, owlSnow * 1.3 - 0.15) * smoothstep(0.3, 0.7, vOwlUp);
   float owlDamp = owlWet * smoothstep(0.6, 0.95, vOwlUp) * (1.0 - owlLies);
   float owlPuddle = smoothstep(0.66, 0.72, owlNoise(vOwlPlace.xz * 0.7 + 3.0) * 0.8 + owlNoise(vOwlPlace.xz * 2.6) * 0.2);
-  diffuseColor.rgb *= 1.0 - owlDamp * (0.3 + 0.35 * owlPuddle);
+  diffuseColor.rgb *= 1.0 - owlDamp * (0.14 + 0.45 * owlPuddle);
   owlPool = owlDamp * owlPuddle;
   // Plus claire que nature : sous un ciel gris, une neige fidèle paraît sale à l'écran.
   // Entre les plaques, l'herbe est poudrée : sans ce voile, une neige qui fond faisait des taches sombres.
