@@ -819,7 +819,7 @@ export class Ha3dFloorplan extends HTMLElement {
     // Un plan ouvert avant que la 3D ne soit là : le beau temps l'attendait.
     if (!this._fair && this._fairFor.size) this._syncFair();
     // Un soir de neige le temps de décorer, la nuit le temps d'essayer une ambiance.
-    if (this._fair || this._xmasMode || this._moods) return;
+    if (this._fair || this._xmasMode || this._moodSky) return;
     // Le 1er décembre et le 7 janvier passent aussi sur un écran resté allumé.
     if (this._christmas ? !inSeason(new Date()) : this._xmasDue()) this._syncChristmas();
     if (this._sim?.isActive) this._sim.applySimulation();
@@ -1284,6 +1284,8 @@ export class Ha3dFloorplan extends HTMLElement {
   // ── Essayer une ambiance (voir moods/moods.ts) ──────────────────────────
 
   private _moods: Moods | null = null;
+  /** Une ambiance tient le ciel. Dit avant même qu'elle soit ouverte : sa première lampe rafraîchit la carte, et le soleil revenait. */
+  private _moodSky = false;
 
   /** Les lampes posées dans la maison, avec leur place : dans la pièce demandée, ou dans toute la maison. */
   private _moodLamps(room: string | null): MoodLamp[] {
@@ -1310,6 +1312,7 @@ export class Ha3dFloorplan extends HTMLElement {
     this._ui?.setMode(true);
     this._skyBack = this._env.remember();
     this._talkFrom = this._viewNow();
+    this._moodSky = true;
     this._moods = new Moods({
       root,
       rooms: () => {
@@ -1334,6 +1337,7 @@ export class Ha3dFloorplan extends HTMLElement {
     const moods = this._moods;
     if (!moods) return;
     this._moods = null;
+    this._moodSky = false;
     moods.dispose();
     this._skyBack?.();
     this._skyBack = null;
