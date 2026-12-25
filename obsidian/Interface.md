@@ -126,4 +126,8 @@ Retour d'Esteban : « j'ai rien compris », le sapin « on peut pas le mettre pa
 
 « Règles » s'appelle « Réactions », avec des idées prêtes : voir [[Regles]]. Le menu Explorer ne montre que ce qui marche dans la maison : voir [[Explorer la maison]].
 
+**Une couleur par famille** (`src/ui/hues.ts`), demandée par Esteban : « tous les menus se ressemblent ». Maison ambre, appareils vert, apparence rose, temps indigo, IA violet, technique gris. Elle ne porte que l'icône, mêlée à 18 % de la couleur du texte pour rester lisible sur les thèmes clairs. Le bleu reste celui des boutons et du choix en cours. Dans le plan : ambre pour les murs, turquoise pour ce qui les perce, rose pour les meubles.
+
+**« Scène » n'existe plus dans les textes** : ce sont « Mes maisons », avec un menu à trois points au lieu de cinq signes. Ouvrants et Effets disparaissent sans appareil.
+
 **La barre du bas a des noms** : Explorer, Parler, Murs, Modifier, Plus. Neuf icônes muettes ne se devinaient pas, et neuf icônes nommées ne tiennent pas sur un téléphone. Le reste (`more` sur `DockButton`) est dans « Plus ». Une vue verrouillée remet son bouton « Débloquer » dans la barre, sinon personne ne saurait pourquoi la maison ne bouge plus. Barre : 288 px de large, 56 de haut, à toutes les tailles.

@@ -75,7 +75,7 @@ export const EDITOR_STYLES = `
 .ow-home-t { margin: 0; padding: 0 10px 8px; font: 700 15px ${FONT}; color: var(--ow-text); }
 .ow-home-row { width: calc(100% - 8px); margin: 1px 4px; border: 0; background: transparent; color: var(--ow-text); font-family: ${FONT}; text-align: left; min-height: 48px; }
 .ow-dev.ow-home-row .ow-nm b, .ow-dev.ow-home-row .ow-nm span { white-space: normal; line-height: 1.35; }
-.ow-home-row > svg { color: var(--ow-muted); flex: none; }
+.ow-hue.ow-home-row > svg { color: var(--ow-muted); flex: none; }
 .ow-home-rooms { margin: 12px 10px 0; padding-top: 12px; border-top: 1px solid var(--ow-line); font-size: 13px; }
 .ow-home-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .ow-home-all { display: flex; align-items: flex-start; gap: 10px; margin: 14px 10px 0; padding-top: 12px; border-top: 1px solid var(--ow-line); font-size: 13px; cursor: pointer; }
@@ -126,6 +126,7 @@ export const EDITOR_STYLES = `
 .ow-dev.ow-off { opacity: .45; }
 .ow-tile { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex-shrink: 0;
   background: color-mix(in srgb, var(--tint, #64748b) 17%, var(--ow-chrome2)); color: var(--tint, var(--ow-muted)); }
+.ow-tile.ow-mark { width: 30px; height: 30px; border-radius: 9px; }
 .ow-tile.ow-lit { background: var(--tint, #fbbf24); color: #17120a; box-shadow: 0 0 14px color-mix(in srgb, var(--tint, #fbbf24) 45%, transparent); }
 .ow-dev .ow-nm { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ow-dev .ow-nm b { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -158,7 +159,7 @@ export const EDITOR_STYLES = `
 .ow-card-h { display: flex; align-items: center; gap: 8px; padding: 11px 12px; font-size: 13.5px; color: var(--ow-text); list-style: none; }
 .ow-card-h::-webkit-details-marker { display: none; }
 details.ow-card > .ow-card-h { cursor: pointer; }
-.ow-card-h svg { color: var(--ow-acc); }
+.ow-card-h svg { color: var(--tint, var(--ow-acc)); }
 .ow-digest { flex: 1; min-width: 0; text-align: right; font-size: 12px; color: var(--ow-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ow-chev { width: 8px; height: 8px; border-right: 2px solid var(--ow-muted); border-bottom: 2px solid var(--ow-muted); transform: rotate(-45deg); transition: transform .15s; margin: 0 4px; flex-shrink: 0; }
 details[open] > .ow-card-h .ow-chev { transform: rotate(45deg); }

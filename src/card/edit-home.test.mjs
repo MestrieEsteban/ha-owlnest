@@ -16,8 +16,12 @@ test('sans plan dessiné, pas de meubles à poser', () => {
   assert.deepEqual(go({ plan: false }), ['plan', 'anchors', 'weather', 'ai']);
 });
 
-test('toutes les options : rien ne manque, et rien n\'est caché faute d\'appareil', () => {
-  assert.deepEqual(go({ all: true, devices: false }), ['plan', 'furniture', 'anchors', 'weather', 'parts', 'effects', 'rules', 'camera', 'settings', 'ai']);
+test('toutes les options : rien ne manque', () => {
+  assert.deepEqual(go({ all: true }), ['plan', 'furniture', 'anchors', 'weather', 'parts', 'effects', 'rules', 'camera', 'settings', 'ai']);
+});
+
+test('toutes les options sans appareil : ouvrants et effets n\'ont rien à suivre', () => {
+  assert.deepEqual(go({ all: true, devices: false }), ['plan', 'furniture', 'anchors', 'weather', 'rules', 'camera', 'settings', 'ai']);
 });
 
 test('une nouvelle maison commence simplement', () => {

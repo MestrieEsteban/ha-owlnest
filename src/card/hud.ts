@@ -10,6 +10,7 @@
 import { t, tn, getLang, type StringKey } from '../i18n';
 import { enableMouseDragScroll } from '../ui/drag-scroll';
 import { icon, iconHtml } from '../ui/icons';
+import { paintHue } from '../ui/hues';
 import { deviceTint } from '../ui/device-tint';
 import {
   ACCENTS, IDLE_STEPS, MODULES, SKINS, SLOTS, applyTheme, uiPrefs,
@@ -402,6 +403,7 @@ export class CardHud {
       btn.type = 'button';
       btn.className = 'ow-ib ow-db';
       btn.dataset.dock = b.id;
+      paintHue(btn, b.id);
       btn.classList.toggle('ow-on', !!b.active?.());
       btn.classList.toggle('ow-alert', !!b.alert?.());
       const label = b.label();

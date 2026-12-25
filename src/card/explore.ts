@@ -4,6 +4,7 @@
  */
 import { t, type StringKey } from '../i18n';
 import { icon } from '../ui/icons';
+import { paintHue } from '../ui/hues';
 
 export interface ExploreItem {
   id: string;
@@ -28,6 +29,7 @@ export function exploreMenu(items: ExploreItem[], done: () => void): HTMLDivElem
     b.type = 'button';
     b.className = `ow-menu-item${x.on ? ' ow-on' : ''}`;
     b.dataset.explore = x.id;
+    paintHue(b, x.id);
     b.setAttribute('role', x.on === undefined ? 'menuitem' : 'menuitemcheckbox');
     if (x.on !== undefined) b.setAttribute('aria-checked', String(x.on));
     const tile = document.createElement('span');

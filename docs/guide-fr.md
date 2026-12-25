@@ -463,7 +463,7 @@ Les vues caméra vous permettent de sauvegarder des points de vue et de naviguer
 
 ### Utilisation
 
-1. Crayon → **Afficher toutes les options** → onglet **Caméra**
+1. Crayon → **Afficher toutes les options** → onglet **Vues**
 2. Positionnez la caméra où vous voulez
 3. Cliquez **Capturer la vue** et donnez un nom
 4. La vue apparaît dans la barre de navigation en bas de la scène
@@ -578,6 +578,8 @@ La neige qui tombe reste : elle blanchit le jardin, le toit, le haut des murs et
 ## Rendu et apparence
 
 Tous les paramètres de rendu se configurent dans l'éditeur, onglets **Apparence** et **Réglages**. Cochez d'abord **Afficher toutes les options**.
+
+**Réglages → Mes maisons** garde plusieurs maisons, par exemple un chalet. Les trois points d'une maison servent à la renommer, la dupliquer ou la télécharger.
 
 | Paramètre | Description | Défaut |
 |---|---|---|

@@ -7,6 +7,7 @@
  */
 import { t, type StringKey } from '../i18n';
 import { icon } from '../ui/icons';
+import { paintHue } from '../ui/hues';
 import { placeable } from '../plan/auto-place';
 import type { SceneSettings } from '../types';
 
@@ -32,8 +33,10 @@ export function homeRows(f: HomeFacts): HomeRow[] {
   if (f.devices || f.all) rows.push({ go: 'anchors', icon: 'bulb', label: 'tabDevices', hint: 'homeDevicesHint' });
   rows.push({ go: 'weather', icon: 'brush', label: 'tabLook', hint: 'homeLookHint' });
   if (f.all) rows.push(
-    { go: 'parts', icon: 'door', label: 'tabParts', hint: 'homePartsHint' },
-    { go: 'effects', icon: 'sparkle', label: 'tabEffects', hint: 'homeEffectsHint' },
+    ...(f.devices ? [
+      { go: 'parts', icon: 'door', label: 'tabParts', hint: 'homePartsHint' },
+      { go: 'effects', icon: 'eye', label: 'tabEffects', hint: 'homeEffectsHint' },
+    ] as HomeRow[] : []),
     { go: 'rules', icon: 'bolt', label: 'tabRules', hint: 'homeRulesHint' },
     { go: 'camera', icon: 'camera', label: 'tabCamera', hint: 'homeCameraHint' },
     { go: 'settings', icon: 'gear', label: 'tabSettings', hint: 'homeSettingsHint' },
@@ -147,6 +150,7 @@ export class EditHome {
   private line(ic: string, label: string, hint: string, onClick: () => void, id: string): HTMLButtonElement {
     const b = button('ow-dev ow-home-row', onClick);
     b.dataset.go = id;
+    paintHue(b, id);
     const tile = document.createElement('span');
     tile.className = 'ow-tile';
     tile.append(icon(ic, 18));

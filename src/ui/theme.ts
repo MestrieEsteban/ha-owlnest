@@ -261,8 +261,10 @@ export const STYLES = `
 
 /* Explorer : les autres façons de regarder sa maison */
 .ow-explore { width: min(330px, calc(100% - 24px)); max-height: calc(100% - 80px); overflow-y: auto; }
-.ow-explore-tile { flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; color: var(--ow-text); background: var(--ow-chrome2); }
-.ow-menu-item:hover .ow-explore-tile { background: var(--ow-line); }
+.ow-explore-tile { flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; color: var(--ow-text); background: color-mix(in srgb, var(--tint, #64748b) 17%, var(--ow-chrome2)); }
+/* Une couleur par famille (voir hues.ts), adoucie vers le texte pour rester lisible sur les thèmes clairs. */
+.ow-hue svg { color: color-mix(in srgb, var(--tint) 82%, var(--ow-text)); }
+.ow-hue.ow-on:not(.ow-menu-item) svg { color: inherit; }
 
 /* La barre d'un mode (revoir la journée, visiter…) : tout le bas de la carte */
 .ow-mode { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 30; margin: 0 auto; max-width: 980px; pointer-events: auto;

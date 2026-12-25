@@ -12,6 +12,7 @@ import { t, tn, setLang, type StringKey } from '../i18n';
 import { groundStyleOf } from './environment';
 import { ownSky } from './own-sky';
 import { icon } from '../ui/icons';
+import { hueOf, paintHue } from '../ui/hues';
 import { entityIconName } from '../ui/entity-icon';
 import { Tour, type TourStep } from '../ui/tour';
 import { EDITOR_STYLES, BAR_H, BAR_H_PHONE, PANEL_W } from '../ui/editor-styles';
@@ -132,20 +133,29 @@ export interface SetupStep {
 }
 
 /** Les onglets de l'éditeur avec toutes les options, dans l'ordre. Le plan ouvre son propre éditeur. */
-export function editorTabs(withPlan: boolean): { id: string; icon: string; label: string }[] {
+export function editorTabs(withPlan: boolean, devices = true): { id: string; icon: string; label: string }[] {
   return [
     { id: 'home', icon: 'home', label: t('editTitle') },
     ...(withPlan ? [{ id: 'plan', icon: 'plan', label: t('tabPlan') }] : []),
     { id: 'ai', icon: 'ai', label: t('tabAi') },
     { id: 'anchors', icon: 'bulb', label: t('tabDevices') },
     ...(CARDS_ENABLED ? [{ id: 'cards', icon: 'layout', label: t('tabCards') }] : []),
-    ...(PARTS_ENABLED ? [{ id: 'parts', icon: 'door', label: t('tabParts') }] : []),
-    { id: 'effects', icon: 'sparkle', label: t('tabEffects') },
+    ...(PARTS_ENABLED && devices ? [{ id: 'parts', icon: 'door', label: t('tabParts') }] : []),
+    ...(devices ? [{ id: 'effects', icon: 'eye', label: t('tabEffects') }] : []),
     { id: 'rules', icon: 'bolt', label: t('tabRules') },
     { id: 'camera', icon: 'camera', label: t('tabCamera') },
     { id: 'weather', icon: 'brush', label: t('tabLook') },
     { id: 'settings', icon: 'gear', label: t('tabSettings') },
   ];
+}
+
+/** L'icône d'un onglet devant son titre, dans sa couleur : on sait où l'on est. */
+function tabMark(name: string, id: string): HTMLElement {
+  const tile = document.createElement('span');
+  tile.className = 'ow-tile ow-mark';
+  tile.style.setProperty('--tint', hueOf(id));
+  tile.append(icon(name, 17));
+  return tile;
 }
 
 /** Largeur du panneau pendant l'édition d'une règle : une phrase a besoin de place. */
@@ -650,7 +660,7 @@ export class EditPanel {
     this._panelOpen = true;
   }
 
-  private _tabs() { return editorTabs(!!this.onDrawPlan); }
+  private _tabs() { return editorTabs(!!this.onDrawPlan, this.homeApi?.facts().devices ?? true); }
 
   showToolbar() {
     // L'ancienne barre du bas n'a plus de rôle en édition.
@@ -711,6 +721,7 @@ export class EditPanel {
       b.type = 'button';
       b.className = 'ow-tab';
       b.dataset.tab = tab.id;
+      paintHue(b, tab.id);
       b.setAttribute('aria-label', tab.label);
       b.setAttribute('role', 'tab');
       b.title = tab.label;
@@ -1211,6 +1222,7 @@ export class EditPanel {
     for (const id of TAB_IDS) {
       const pane = document.createElement('div');
       pane.dataset.pane = id;
+      pane.style.setProperty('--tint', hueOf(id));
       pane.style.cssText = 'flex-direction:column;flex:1;min-height:0;overflow:hidden;display:none;';
       tabPanes.set(id, pane);
       listView.appendChild(pane);
@@ -1248,6 +1260,8 @@ export class EditPanel {
       row.className = 'ow-ph-t';
       const b = document.createElement('b');
       b.textContent = title;
+      const id = pane.dataset.pane ?? '', mark = editorTabs(false).find((x) => x.id === id)?.icon;
+      if (mark) row.append(tabMark(mark, id));
       row.appendChild(b);
       if (count) {
         const n = document.createElement('span');
@@ -1317,7 +1331,7 @@ export class EditPanel {
       row.className = 'ow-ph-t';
       const b = document.createElement('b');
       b.textContent = t('tabDevices');
-      row.appendChild(b);
+      row.append(tabMark('bulb', 'anchors'), b);
       if (anchors.size) {
         const n = document.createElement('span');
         n.className = 'ow-n';
@@ -1475,7 +1489,6 @@ export class EditPanel {
 
     buildTabHeader(cardsPane, t('tabCards'), t('tabCardsDesc'), {
       label: t('addCard'),
-      badge: 'BETA',
       onClick: () => this._showCardTemplatePicker(cardsScroll),
     }, cards.length);
 
@@ -1536,7 +1549,6 @@ export class EditPanel {
     partsPane.style.cssText += ';overflow:hidden;';
     buildTabHeader(partsPane, t('tabParts'), t('tabPartsDesc'), {
       label: t('addPart'),
-      badge: 'BETA',
       onClick: () => this._startPartPick(),
     }, partsCount);
     const partsBody = document.createElement('div');
@@ -1946,7 +1958,8 @@ export class EditPanel {
 
     // Importer son plan : le même chemin que le glisser-déposer sur la carte,
     // pour qui ne pense pas à glisser ou n'a pas de souris (tablette).
-    if (this.onDrawPlan) {
+    // Déjà dessinée, la maison se modifie depuis l'accueil et l'onglet Plan.
+    if (this.onDrawPlan && !this.homeApi?.facts().plan) {
       const draw = document.createElement('button');
       draw.type = 'button';
       draw.className = 'ow-btn ow-primary';
@@ -2080,23 +2093,10 @@ export class EditPanel {
           text.appendChild(sub);
           row.appendChild(text);
 
-          const iconBtn = (glyph: string, title: string, color: string, onClick?: () => void) => {
-            const el = document.createElement('span');
-            el.setAttribute('role', 'button');
-            el.style.cssText = `flex-shrink:0;color:${color};cursor:pointer;font-size:13px;line-height:1;padding:3px 3px;`;
-            el.textContent = glyph;
-            el.title = title;
-            if (onClick) {
-              el.addEventListener('click', (e) => {
-                // Sans cela, le clic remonterait à la ligne et chargerait la scène.
-                e.stopPropagation();
-                onClick();
-              });
-            }
-            return el;
-          };
+          const items: [string, string, () => void, boolean?][] = [];
+          const item = (ic: string, label: string, run: () => void, danger = false) => { items.push([ic, label, run, danger]); };
 
-          row.appendChild(iconBtn('✎', t('cfgSceneRename'), '#94a3b8', () => {
+          item('pencil', t('cfgSceneRename'), () => {
             this._openScenePrompt({
               title: t('cfgSceneRename'),
               value: sum.id,
@@ -2119,9 +2119,9 @@ export class EditPanel {
                 else refresh();
               },
             });
-          }));
+          });
 
-          row.appendChild(iconBtn('↓', t('cfgSceneExport'), '#94a3b8', () => {
+          item('download', t('cfgSceneExport'), () => {
             const hass = this.getHass();
             if (!hass) return;
             readScene(hass, sum.id)
@@ -2137,35 +2137,27 @@ export class EditPanel {
                 showNote('');
               })
               .catch(() => showNote(t('cfgSceneExportError')));
-          }));
+          });
 
-          row.appendChild(iconBtn('⧉', t('cfgSceneDuplicate'), '#94a3b8', () => {
+          item('copy', t('cfgSceneDuplicate'), () => {
             const hass = this.getHass();
             if (!hass) return;
             duplicateScene(hass, sum.id)
               .then(() => { showNote(''); refresh(); })
               .catch(() => showNote(t('cfgSceneDuplicateError')));
-          }));
+          });
 
           // La scène ouverte se recharge : après un redémarrage de Home
           // Assistant, ou pour abandonner ce qui s'affiche et relire le serveur.
           if (isActive) {
-            row.appendChild(iconBtn('↻', t('cfgSceneReload'), '#7dd3fc', () => {
+            item('rotr', t('cfgSceneReload'), () => {
               this.onSceneSettingsChange?.({ scene_id: sum.id } as SceneSettings, true);
-            }));
+            });
           }
 
-          const del = iconBtn('×', t('cfgSceneDelete'), 'rgba(248,113,113,0.5)');
-          del.style.fontSize = '14px';
-          // La scène ouverte n'est pas supprimable : la carte se retrouverait
-          // sans rien à afficher, et l'utilisateur sans moyen de revenir.
-          if (isActive) {
-            del.style.opacity = '0.2';
-            del.style.cursor = 'default';
-            del.title = t('cfgSceneDeleteActive');
-          } else {
-            del.addEventListener('click', (e) => {
-              e.stopPropagation();
+          // La maison ouverte ne se supprime pas : la carte n'aurait plus rien à montrer.
+          if (!isActive) {
+            item('trash', t('cfgSceneDelete'), () => {
               this._openScenePrompt({
                 title: t('cfgSceneDelete'),
                 message: t('cfgSceneConfirm').replace('{id}', sum.id),
@@ -2183,9 +2175,35 @@ export class EditPanel {
                   refresh();
                 },
               });
-            });
+            }, true);
           }
-          row.appendChild(del);
+          const more = document.createElement('span');
+          more.className = 'ow-ib';
+          more.tabIndex = 0;
+          more.dataset.act = 'home-more';
+          more.setAttribute('role', 'button');
+          more.setAttribute('aria-label', t('dockMoreTitle'));
+          more.title = t('dockMoreTitle');
+          more.append(icon('more', 18));
+          const open = (e: Event) => {
+            // Sans cela, le geste remonterait à la ligne et ouvrirait la maison.
+            e.stopPropagation();
+            e.preventDefault();
+            this._openPopmenu(more, (menu) => {
+              for (const [ic, label, run, danger] of items) {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'ow-mi';
+                if (danger) b.style.color = '#f87171';
+                b.append(icon(ic, 16), document.createTextNode(label));
+                b.addEventListener('click', () => { this._closePopmenu(); run(); });
+                menu.append(b);
+              }
+            });
+          };
+          more.addEventListener('click', open);
+          more.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') open(e); });
+          row.appendChild(more);
           list.appendChild(row);
         }
       };
@@ -2231,7 +2249,9 @@ export class EditPanel {
 
       const importBtn = document.createElement('button');
       importBtn.textContent = t('cfgSceneImport');
-      importBtn.style.cssText = 'width:100%;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.12);border-radius:7px;color:#cbd5e1;padding:7px 10px;font-size:11px;font-family:inherit;cursor:pointer;margin-bottom:8px;';
+      importBtn.type = 'button';
+      importBtn.className = 'ow-btn';
+      importBtn.style.cssText = 'width:100%;margin-bottom:8px;';
       importBtn.addEventListener('click', () => {
         const input = document.createElement('input');
         input.type = 'file';
@@ -5458,7 +5478,7 @@ export class EditPanel {
         const tile = document.createElement('span');
         tile.className = 'ow-tile';
         const st = part.entity ? hass?.states[part.entity] : undefined;
-        tile.style.setProperty('--tint', part.entity ? deviceTint(part.entity, st?.attributes ?? {}) : '#34d399');
+        tile.style.setProperty('--tint', part.entity ? deviceTint(part.entity, st?.attributes ?? {}) : hueOf('parts'));
         const paintTile = (s2: typeof st) => {
           let frac = 0;
           if (s2) {
@@ -6956,55 +6976,51 @@ export class EditPanel {
     const hass = this.getHass();
     if (effects.length === 0) {
       const empty = document.createElement('div');
-      empty.style.cssText = 'padding:16px 14px;font-size:11px;color:#64748b;line-height:1.55;';
-      empty.innerHTML = t('effectsEmpty');
+      empty.className = 'ow-empty';
+      empty.append(Object.assign(document.createElement('b'), { textContent: t('effectsEmptyTitle') }), document.createTextNode(t('effectsEmpty')));
       pane.appendChild(empty);
       return;
     }
     for (const effect of effects) {
       const row = document.createElement('div');
-      row.style.cssText = [
-        'display:flex', 'align-items:center', 'gap:8px', 'padding:8px 12px',
-        'border-bottom:1px solid rgba(255,255,255,0.06)', 'cursor:pointer',
-      ].join(';');
-      const kind = effect.kind === 'visibility' ? t('effectKindVisibility') : t('effectKindMaterial');
+      row.className = 'ow-dev ow-react';
+      row.tabIndex = 0;
+      row.setAttribute('role', 'button');
       const friendly = hass?.states[effect.entity]?.attributes?.friendly_name;
-      const title = effect.label
-        || (typeof friendly === 'string' && friendly)
-        || effect.entity
-        || effect.node
-        || effect.mesh;
-      const left = document.createElement('div');
-      left.style.cssText = 'flex:1;min-width:0;';
-      const nTargets = effectTargets(effect).length;
-      left.innerHTML =
-        `<div style="font-size:11px;font-weight:600;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${title}</div>` +
-        `<div style="font-size:9px;color:#64748b;margin-top:2px;">${kind}` +
-        (nTargets > 1 ? ` · ${tn('effectTargetsN', nTargets)}` : '') +
-        (effect.entity ? ` · ${effect.entity}` : '') +
-        (effect.kind === 'material' && effect.color
-          ? ` · <span style="color:${effect.color}">●</span>` : '') +
-        `</div>`;
+      const device = (typeof friendly === 'string' && friendly) || effect.entity;
+      const tile = document.createElement('span');
+      tile.className = 'ow-tile';
+      if (effect.kind === 'material' && effect.color) tile.style.setProperty('--tint', effect.color);
+      tile.append(icon(effect.kind === 'visibility' ? 'eye' : 'brush', 18));
+      const col = document.createElement('span');
+      col.className = 'ow-nm';
+      const n = effectTargets(effect).length;
+      col.append(
+        Object.assign(document.createElement('b'), { textContent: effect.label || device || effect.node || effect.mesh }),
+        Object.assign(document.createElement('span'), { textContent: [effect.kind === 'visibility' ? t('effectKindVisibility') : t('effectKindMaterial'), n > 1 ? tn('effectTargetsN', n) : '', effect.label ? device : ''].filter(Boolean).join(' · ') }),
+      );
       const del = document.createElement('button');
-      del.textContent = '×';
+      del.type = 'button';
+      del.className = 'ow-ib';
       del.title = t('effectDelete');
-      del.style.cssText = 'flex-shrink:0;width:24px;height:24px;border-radius:6px;border:1px solid rgba(255,255,255,0.1);background:transparent;color:#94a3b8;cursor:pointer;font-size:14px;';
+      del.setAttribute('aria-label', t('effectDelete'));
+      del.append(icon('trash', 16));
       let armed = false;
       del.addEventListener('click', (e) => {
         e.stopPropagation();
         if (!armed) {
           armed = true;
-          del.textContent = '!';
           del.style.color = '#f87171';
           del.title = t('effectDeleteConfirm');
-          setTimeout(() => { armed = false; del.textContent = '×'; del.style.color = '#94a3b8'; del.title = t('effectDelete'); }, 3000);
+          setTimeout(() => { armed = false; del.style.color = ''; del.title = t('effectDelete'); }, 3000);
           return;
         }
         if (this._effectModalId === effect.id) this._discardEffectModal?.();
         const next = (this.getEffects?.() ?? []).filter((x) => x.id !== effect.id);
         this.saveEffects?.(next).then(() => this._fillEffectsList(pane));
       });
-      row.append(left, del);
+      row.append(tile, col, del);
+      row.addEventListener('keydown', (e) => { if (e.target === row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this._openEffectModal(effect, null); } });
       row.addEventListener('click', () => this._openEffectModal(effect, null));
       pane.appendChild(row);
     }

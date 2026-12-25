@@ -66,6 +66,7 @@ import { EnvironmentController, groundStyleOf } from './card/environment';
 import { SimulationPanel } from './card/simulation';
 import { ViewManager } from './card/view-manager';
 import { exploreMenu, type ExploreItem } from './card/explore';
+import { paintHue } from './ui/hues';
 import { Visit } from './walk/visit';
 import { compileReady } from './gpu-ready';
 import { Autos } from './auto/autos';
@@ -1123,8 +1124,8 @@ export class Ha3dFloorplan extends HTMLElement {
     return items.filter((x): x is ExploreItem => !!x);
   }
 
-  /** Au moins un appareil, connu de Home Assistant ou déjà posé dans la maison. */
-  private _someDevice(): boolean { return hasDevices(this._hass?.states) || this.anchors.size > 0; }
+  /** Au moins un appareil, connu de Home Assistant ou déjà relié dans la maison. */
+  private _someDevice(): boolean { const sc = this._scene; return hasDevices(this._hass?.states) || this.anchors.size > 0 || !!sc?.effects?.length || !!sc?.parts?.some((p) => !!p.entity); }
 
   /** Un seul mode à la fois ; l'édition les ferme tous. */
   private _leaveModes() {
@@ -2386,7 +2387,7 @@ export class Ha3dFloorplan extends HTMLElement {
       importFurniture: async (files) => (await importModel(this._hass as unknown as UploadHass, files, () => {})).url,
       importSh3d: () => pickFiles((files) => void this._importModel(files)),
       north: { facing: () => this._effectiveConfig.rendering?.house_orientation ?? 0, dial: (turned) => this._northDial(turned) },
-      navTabs: showsAll(this._scene) ? editorTabs(true) : undefined,
+      navTabs: showsAll(this._scene) ? editorTabs(true, this._someDevice()) : undefined,
       onNavTab: leaveTo,
       // Sans maison à montrer, l'accueil n'a rien à proposer.
       onHome: () => leaveTo('home'),
@@ -4586,6 +4587,7 @@ export class Ha3dFloorplan extends HTMLElement {
       item.type = 'button';
       item.className = `ow-menu-item${b.active?.() ? ' ow-on' : ''}`;
       item.dataset.more = b.id;
+      paintHue(item, b.id);
       item.setAttribute('role', 'menuitem');
       item.append(b.text ? document.createTextNode(b.text) : uiIcon(b.icon, 20), Object.assign(document.createElement('strong'), { textContent: b.label() }));
       item.addEventListener('click', (e) => { e.stopPropagation(); this._closeWallMenu(); b.onClick(item); });
@@ -5052,7 +5054,7 @@ export class Ha3dFloorplan extends HTMLElement {
     });
     this._editPanel.onDrawPlan = (tool, find) => this.openPlanEditor(tool && { tool, find });
     this._editPanel.homeApi = {
-      facts: () => ({ all: showsAll(this._scene), draws: true, plan: !!this._plan && !this._isDemo, devices: hasDevices(this._hass?.states) || !!this._editor?.anchors.size }),
+      facts: () => ({ all: showsAll(this._scene), draws: true, plan: !!this._plan && !this._isDemo, devices: this._someDevice() || !!this._editor?.anchors.size }),
       rooms: () => this._rooms(),
       light: (room) => {
         if (room && !this._editMarks && this.scene && this.camera && this.canvas) this._editMarks = this._newMarks(this.overlayContainer!, this.scene, this.camera, this.canvas);

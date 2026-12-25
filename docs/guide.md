@@ -463,7 +463,7 @@ Camera views let you save viewpoints and navigate between them with smooth anima
 
 ### Usage
 
-1. Pencil → **Show all options** → **Camera** tab
+1. Pencil → **Show all options** → **Views** tab
 2. Position the camera where you want
 3. Click **Capture view** and give it a name
 4. The view appears in the navigation bar at the bottom of the scene
@@ -578,6 +578,8 @@ Fallen snow stays: it covers the garden, the roof, the top of the walls and the 
 ## Rendering and appearance
 
 All rendering settings are in the editor, in the **Look** and **Settings** tabs. Tick **Show all options** first.
+
+**Settings → My homes** keeps several homes, a cottage for instance. The three dots of a home let you rename, duplicate or download it.
 
 | Setting | Description | Default |
 |---|---|---|

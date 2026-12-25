@@ -14,6 +14,7 @@
 
 import { t, getLang, type StringKey } from '../i18n';
 import { icon } from '../ui/icons';
+import { hueOf } from '../ui/hues';
 import { Tour, type TourStep } from '../ui/tour';
 import type { PlanDoc, PlanOpening, OpeningKind, PlanWall, FloorMaterial, FacadeMaterial, DoorStyle, WindowStyle, PlanItem, PlanStair, StairShape } from './types';
 import { OPENING_DEFAULTS, PLAN_COLORS } from './types';
@@ -216,6 +217,13 @@ const TOOLS: { tool: Tool; icon: string; label: StringKey; key: string }[] = [
   { tool: 'furniture', icon: 'sofa', label: 'planToolFurniture', key: 'n' },
   { tool: 'erase', icon: 'erase', label: 'planToolErase', key: 'e' },
 ];
+
+/** Une teinte par sorte d'outil : ce qui fait les murs, ce qui les perce, ce qu'on pose. */
+const TOOL_HUE: Partial<Record<Tool, string>> = {
+  room: '#f59e0b', wall: '#f59e0b', boundary: '#f59e0b',
+  door: '#2dd4bf', window: '#2dd4bf', slider: '#2dd4bf', passage: '#2dd4bf', stairs: '#2dd4bf',
+  furniture: '#f472b6',
+};
 
 const MATERIAL_LABEL: Record<FloorMaterial, StringKey> = {
   plain: 'planMatPlain', wood: 'planMatWood', tiles: 'planMatTiles', concrete: 'planMatConcrete', carpet: 'planMatCarpet',
@@ -477,7 +485,9 @@ export class PlanEditor {
         b.setAttribute('role', 'tab');
         b.setAttribute('aria-selected', String(on));
         b.title = tab.label;
-        b.append(icon(tab.icon, 16), el('span', '', tab.label));
+        const mark = icon(tab.icon, 16);
+        if (!on) mark.style.color = hueOf(tab.id);
+        b.append(mark, el('span', '', tab.label));
         if (!on) b.addEventListener('click', () => opts.onNavTab?.(tab.id));
         title.append(b);
       }
@@ -814,7 +824,9 @@ export class PlanEditor {
       ].join(';'));
       b.title = `${t(label)} (${key.toUpperCase()})`;
       b.dataset.tool = tool;
-      b.append(icon(ic, 24), el('span', '', t(label)));
+      const mark = icon(ic, 24);
+      if (!on && TOOL_HUE[tool]) mark.style.color = TOOL_HUE[tool]!;
+      b.append(mark, el('span', '', t(label)));
       b.addEventListener('click', () => this.setTool(tool));
       if (tool === 'door' || tool === 'furniture' || tool === 'erase') this.rail.append(el('div', `height:1px;background:${C.line};margin:4px 6px;`));
       this.rail.append(b);
