@@ -265,7 +265,8 @@ export class Life {
     if (id === 'climate.bedroom') return this.heating(from, to, live);
     const domain = id.split('.')[0], words = WORDS[domain] ?? ['on', 'off'];
     if (!['light', 'switch', 'binary_sensor', 'media_player', 'person', 'cover', 'vacuum'].includes(domain)) return live ? [row(from, live.state, live.attributes)] : [];
-    const at = (t: number) => row(t, words[Number(!this.lit(id, t))], this.look(id, this.lit(id, t), live)), out = [at(from)];
+    // Vu une seconde plus tard : à l'instant pile, un arrondi suffirait à perdre le changement.
+    const at = (t: number) => { const lit = this.lit(id, t + 1000); return row(t, words[Number(!lit)], this.look(id, lit, live)); }, out = [at(from)];
     for (let start = midnight(from); start < to; start = midnight(start, 1)) for (const [a, b] of this.spans(id, start)) for (const h of [a, b]) {
       const t = start + h * HOUR;
       if (t > from && t < to) out.push(at(t));
