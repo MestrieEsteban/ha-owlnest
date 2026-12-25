@@ -128,6 +128,7 @@ export class CardHud {
       host.appendChild(el);
       this.slots.set(s, el);
     }
+    this.fitter?.observe(host);
     this.render();
   }
 
@@ -373,6 +374,14 @@ export class CardHud {
       const w = this.roomsEl?.parentElement === own ? Math.max(0, ...Array.from(other.children, (c) => (c as HTMLElement).offsetWidth)) : 0;
       own.style.maxWidth = w && this.host.clientWidth - w > 150 ? `calc(100% - ${w + 36}px)` : '';
     }
+    // Un module au milieu qui toucherait ceux des coins passe au-dessus d'eux (en haut : au-dessous).
+    for (const [mid, corners, edge] of [['bc', ['bl', 'br'], 'bottom'], ['tc', ['tl', 'tr'], 'top']] as const) {
+      const own = this.slots.get(mid);
+      if (!own) continue;
+      const reach = this.host.clientWidth / 2 - 20 - own.offsetWidth / 2;
+      const hit = own.children.length ? corners.map((k) => this.slots.get(k)!).filter((c) => c?.children.length && c.offsetWidth > reach) : [];
+      own.style[edge] = hit.length ? `${20 + Math.max(...hit.map((c) => c.offsetHeight))}px` : '';
+    }
   }
 
   private renderDock() {
@@ -553,8 +562,8 @@ export class CardHud {
     if (this.helloEl || this.hidden) return;
     const el = document.createElement('div');
     el.className = 'ow-surface ow-pill';
-    // Dans une place libre, pour ne jamais recouvrir un module (en bas au centre d'abord).
-    const free = (['bc', 'tc', 'bl', 'tl', 'tr', 'br'] as Slot[]).map((k) => this.slots.get(k)).find((c) => c && !c.children.length);
+    // Dans une place libre, en bas au centre d'abord ; sinon par-dessus le module qui l'occupe.
+    const slot = (['bc', 'tc', 'bl', 'tl', 'tr', 'br'] as Slot[]).map((k) => this.slots.get(k)).find((c) => c && !c.children.length) ?? this.slots.get('bc')!;
     el.innerHTML = `<span>${t('uiHello')}</span>`;
     const go = document.createElement('button');
     go.type = 'button';
@@ -570,7 +579,10 @@ export class CardHud {
     x.append(icon('close', 15));
     x.addEventListener('click', (e) => { e.stopPropagation(); this.hideHello(true); });
     el.append(go, x);
-    if (free) { el.style.position = 'static'; el.style.transform = 'none'; free.appendChild(el); } else { el.style.top = '12px'; this.host.appendChild(el); }
+    el.style.position = 'static';
+    el.style.transform = 'none';
+    slot.appendChild(el);
+    this.fitter?.observe(el);
     this.helloEl = el;
   }
 
