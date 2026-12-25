@@ -92,6 +92,12 @@ class Palette {
  */
 const AO_DEPTH = 0.35;
 const AO_HEIGHT = 1.2;
+/**
+ * Un mur est coupé à ces hauteurs pour que l'ombre reste à son pied. Avec ses
+ * seuls bords, elle s'étirait sur toute la hauteur, mais pas sous une fenêtre :
+ * l'allège se voyait comme un rectangle plus clair.
+ */
+const AO_CUTS = [0.3, 0.7, AO_HEIGHT];
 const aoAt = (y: number) => {
   const t = Math.min(1, Math.max(0, y / AO_HEIGHT));
   return 1 - AO_DEPTH * (1 - t) * (1 - t);
@@ -124,8 +130,12 @@ function prismFaces(poly: readonly Pt[], y0: number, y1: number, side: (p: Pt, q
     // deux morceaux d'un même mur se raccordent, puisque u se mesure dans la scène.
     const e = norm(sub(q, p));
     const up = dot(p, e), uq = dot(q, e);
-    push(b, p, y0, up, y0); push(b, p, y1, up, y1); push(b, q, y1, uq, y1);
-    push(b, p, y0, up, y0); push(b, q, y1, uq, y1); push(b, q, y0, uq, y0);
+    const rows = ao ? [y0, ...AO_CUTS.filter((y) => y > y0 + 0.01 && y < y1 - 0.01), y1] : [y0, y1];
+    for (let r = 0; r + 1 < rows.length; r++) {
+      const lo = rows[r], hi = rows[r + 1];
+      push(b, p, lo, up, lo); push(b, p, hi, up, hi); push(b, q, hi, uq, hi);
+      push(b, p, lo, up, lo); push(b, q, hi, uq, hi); push(b, q, lo, uq, lo);
+    }
   }
   const out = new Map<number, THREE.BufferGeometry>();
   for (const [g, b] of groups) {
@@ -243,7 +253,7 @@ function buildWall(
       if (poly.length < 3 || Math.abs(area(poly)) < 1e-6) continue;
       const corner = stopA > 1e-3 && cuts[seg + 1] <= stopA + 1e-3 ? 1 : stopB < L - 1e-3 && cuts[seg] >= stopB - 1e-3 ? 2 : 0;
       for (const [g, geo] of prismFaces(poly, p.y0, p.y1, split, uvMeters, true)) {
-        tagWall(geo, index, false, corner);
+        tagWall(geo, index, false, corner, n);
         group.add(mesh(`wall_${index}_${k}${g ? `_${g}` : ''}${seg ? `.${seg}` : ''}`, geo, mats[g]));
       }
       // Le soubassement : au pied de chaque morceau qui touche le sol, côté dehors.

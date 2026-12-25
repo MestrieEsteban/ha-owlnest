@@ -75,17 +75,26 @@ const ITEM_BASE = 10000;
  * passait en pointillés clairs. Bien moins que l'épaisseur d'une cloison.
  */
 const TIGHT = 0.04;
+/**
+ * Ajouté au code d'un chant : une face qui coupe le mur, presque toujours
+ * cachée entre deux morceaux. Rapproché de la lampe comme les grandes faces, il
+ * dépassait devant elles et traçait un trait d'ombre à chaque raccord.
+ */
+const EDGE = 0.125;
 export const wallItemCode = (wall: number) => ITEM_BASE + wall + 1;
 
 /**
  * Marque une géométrie comme appartenant au mur n° `index`.
  * `opening` : une porte ou une fenêtre de ce mur (code négatif).
  * `corner` : le morceau d'angle au départ (1) ou à l'arrivée (2) du mur.
+ * `across` : la direction qui traverse le mur ; elle dit quelles faces sont des chants.
  */
-export function tagWall(geo: THREE.BufferGeometry, index: number, opening = false, corner: 0 | 1 | 2 = 0) {
+export function tagWall(geo: THREE.BufferGeometry, index: number, opening = false, corner: 0 | 1 | 2 = 0, across?: { x: number; y: number }) {
   const n = geo.getAttribute('position')?.count ?? 0;
-  const v = opening ? -(index + 1) : index + 1 + corner * 0.25;
-  geo.setAttribute(WALL_ATTR, new THREE.BufferAttribute(new Float32Array(n).fill(v), 1));
+  const codes = new Float32Array(n).fill(opening ? -(index + 1) : index + 1 + corner * 0.25);
+  const normal = across && geo.getAttribute('normal');
+  if (normal) for (let i = 0; i < n; i++) if (Math.abs(normal.getY(i)) < 0.5 && Math.abs(normal.getX(i) * across.x + normal.getZ(i) * across.y) < 0.95) codes[i] += EDGE;
+  geo.setAttribute(WALL_ATTR, new THREE.BufferAttribute(codes, 1));
 }
 
 /** La géométrie porte-t-elle des murs ? Seuls eux ont un voile en vue fantôme. */
@@ -417,7 +426,7 @@ export class LowWalls {
 
   /**
    * `main` : la scène ; `depth` : le calcul des ombres ; `ghost` : le voile.
-   * Nature d'un sommet (`vOwlnestKind`) : 1 mur, 2 porte ou fenêtre, 3 meuble accroché.
+   * Nature d'un sommet (`vOwlnestKind`) : 1 mur (1,25 : son chant), 2 porte ou fenêtre, 3 meuble accroché.
    */
   private inject(shader: THREE.WebGLProgramParametersWithUniforms, pass: 'main' | 'depth' | 'ghost') {
     shader.uniforms.owlnestLowTex = { value: this.texture };
@@ -439,7 +448,9 @@ vOwlnestKind = ${WALL_ATTR} > ${ITEM_BASE}.0 ? 3.0 : ${WALL_ATTR} < 0.0 ? 2.0 : 
 float owlnestCode = vOwlnestKind > 2.5 ? ${WALL_ATTR} - ${ITEM_BASE}.0 : abs(${WALL_ATTR});
 float owlnestIndex = floor(owlnestCode + 0.01) - 1.0;
 // Morceau d'angle : 1 au départ du mur, 2 à l'arrivée (fraction 0,25 ou 0,5 du code).
-float owlnestCorner = vOwlnestKind < 1.5 ? floor((owlnestCode - floor(owlnestCode + 0.01)) * 4.0 + 0.5) : 0.0;
+float owlnestPart = (owlnestCode - floor(owlnestCode + 0.01)) * 4.0;
+float owlnestCorner = vOwlnestKind < 1.5 ? floor(owlnestPart + 0.01) : 0.0;
+if (vOwlnestKind > 0.5 && vOwlnestKind < 1.5 && owlnestPart - owlnestCorner > 0.25) vOwlnestKind = 1.25;
 if (owlnestIndex >= 0.0) {
   vec4 owlnestState = texelFetch(owlnestLowTex, ivec2(int(owlnestIndex + 0.5), 0), 0);
   float owlnestLow = owlnestState.r;
@@ -455,9 +466,9 @@ if (owlnestIndex >= 0.0) {
 vOwlnestY = (modelMatrix * vec4(transformed, 1.0)).y;`);
     if (pass === 'depth') {
       // Le soleil et les projecteurs lisent la profondeur, une ampoule la distance.
-      if (shader.fragmentShader.includes('referencePosition')) shader.fragmentShader = shader.fragmentShader.replace('length( vWorldPosition - referencePosition )', `( length( vWorldPosition - referencePosition ) - (vOwlnestKind > 0.5 && vOwlnestKind < 1.5 ? ${TIGHT} : 0.0) )`);
+      if (shader.fragmentShader.includes('referencePosition')) shader.fragmentShader = shader.fragmentShader.replace('length( vWorldPosition - referencePosition )', `( length( vWorldPosition - referencePosition ) - (vOwlnestKind > 0.5 && vOwlnestKind < 1.1 ? ${TIGHT} : 0.0) )`);
       else shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-if (vOwlnestKind > 0.5 && vOwlnestKind < 1.5 && gl_Position.w > 0.05) {
+if (vOwlnestKind > 0.5 && vOwlnestKind < 1.1 && gl_Position.w > 0.05) {
   vec4 owlnestNear = projectionMatrix * (mvPosition + vec4(0.0, 0.0, ${TIGHT}, 0.0));
   gl_Position.z = owlnestNear.z / owlnestNear.w * gl_Position.w;
 }`);

@@ -83,7 +83,7 @@ test('construction : chaque bout d’angle est un morceau à part, marqué', () 
     const a = o.geometry?.getAttribute(WALL_ATTR);
     if (!a) return;
     const v = a.getX(0);
-    if (v > 0) corners.add(Math.round((v - Math.floor(v + 0.01)) * 4));
+    if (v > 0) corners.add(Math.floor((v - Math.floor(v + 0.01)) * 4 + 0.01));
   });
   assert.deepEqual([...corners].sort(), [0, 1, 2], 'des morceaux ordinaires, des angles de départ et d’arrivée');
 });
@@ -154,4 +154,21 @@ test('vue fantôme : un voile sur les murs seulement, affiché dans cette vue', 
   assert.equal(ghostOf(wall).visible, true);
   lw.instrument(root);
   assert.equal(wall.children.length, 1, 'pas de second voile');
+});
+
+test('les chants d’un mur sont marqués à part, sans changer son numéro ni son angle', () => {
+  const geo = new THREE.BoxGeometry(4, 2.5, 0.15);
+  tagWall(geo, 6, false, 2, { x: 0, y: 1 });
+  const codes = geo.getAttribute(WALL_ATTR), normal = geo.getAttribute('normal'), seen = new Set();
+  for (let i = 0; i < codes.count; i++) {
+    const edge = Math.abs(normal.getX(i)) > 0.5;
+    assert.equal(codes.getX(i), 7.5 + (edge ? 0.125 : 0));
+    seen.add(edge);
+  }
+  assert.equal(seen.size, 2);
+  // Ce que lit le shader : le mur, l'angle, le chant.
+  for (const [code, corner, edge] of [[7, 0, false], [7.125, 0, true], [7.25, 1, false], [7.375, 1, true], [7.5, 2, false], [7.625, 2, true]]) {
+    const part = (code - Math.floor(code + 0.01)) * 4, c = Math.floor(part + 0.01);
+    assert.deepEqual([Math.floor(code + 0.01) - 1, c, part - c > 0.25], [6, corner, edge]);
+  }
 });
