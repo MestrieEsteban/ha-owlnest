@@ -7,6 +7,7 @@
 - [Floors and stairs](#floors-and-stairs)
 - [Look](#look)
 - [Importing your floor plan](#importing-your-floor-plan)
+- [Exploring your home](#exploring-your-home)
 - [Scene navigation](#scene-navigation)
 - [Anchors](#anchors)
 - [Openings](#openings)
@@ -35,6 +36,8 @@ Then check one measurement: change the width of a single room, and the whole hom
 ### Your devices come along
 
 Owlnest looks at the area of each device in Home Assistant and puts it where you would look for it: the TV on its stand, the coffee machine in the kitchen, a shutter in front of its window, temperatures in their rooms. A door or a window with a sensor is linked to it, so it opens in 3D when it opens for real. Switch **My devices** off to start with lights only.
+
+The machines Home Assistant knows of are drawn with the rest: a radiator in each heated room, under the window if it fits, the washer and the dryer, the bedroom TV, the fireplace, the aquarium.
 
 If your home already has devices on it, they follow their room when you draw it again or ask for a change, and so do your saved viewpoints and door sensors.
 
@@ -79,6 +82,24 @@ Click **Draw my home** on the card, or open the editor with the pencil and choos
 Everything is saved as you draw; **Ctrl+Z** and **Ctrl+Y** undo and redo.
 
 > Name your rooms like your Home Assistant areas: in **Devices**, **Place the devices of each room** then puts every light, sensor and switch of an area in the plan room of the same name.
+
+### Shutters, blinds and curtains
+
+A shutter, blind or curtain from Home Assistant, placed in a room, covers the nearest window and moves in 3D with the real one, at the right height. Owlnest knows roller shutters, slatted blinds, fabric blinds, curtains and awnings.
+
+One motor for three windows, or a window that should stay bare? Tap the window in the plan, then choose in **Shutter, blind or curtains**: **Automatic**, a given device, or **None**.
+
+Some motors never tell where they are. Owlnest then shows the last order that went through Home Assistant. An order given with the remote of the shutter is unknown to it.
+
+### Devices come alive
+
+The TV shows the artwork of the film and lights up the room, the laundry turns in the machine, the radiator glows when it heats, the robot vacuum does its round. Nothing to set: a device placed on its piece of furniture, or kept in the same area of Home Assistant, brings it to life. Touch the furniture to open the details of the device. That touch does not control anything.
+
+- A piece of furniture follows the wrong device? Tap it in the plan and change **Comes alive with**.
+- To stop everything, switch **Living devices** off in **Look → House**.
+- When in doubt, nothing moves. A plug that is always on does not tell that the washer is running; its "running" sensor or its power does.
+- The round of the robot is plausible, not exact: Home Assistant tells that it is working, sometimes in which room, never at which spot.
+- Nothing moves on a modest tablet, to keep it smooth.
 
 ---
 
@@ -143,6 +164,69 @@ If the scene already has openings, the card asks: **Keep mine**, **Add the new o
 ### Importing again
 
 Drop your plan again after editing it in Sweet Home 3D: anchors, rules, cards and camera views are kept, and the camera frames the new model. Importing over the demo house starts from a clean scene. An imported plan takes precedence over the card's `model_url`.
+
+---
+
+## Exploring your home
+
+The compass button in the toolbar opens **Explore**: other ways to look at your home and to live with it. You can try all of them in the [online demo](https://mestrieesteban.github.io/ha-owlnest/?lang=en) before installing anything. The views that need walls and rooms require a home drawn as a plan: an imported `.glb` model has no walkthrough, invisible view, Christmas or 3D print.
+
+### Walk through it
+
+The camera comes down to the front door, the door opens and you are home, at eye level. Tap the floor to walk, a door to go through it, a staircase to take it. Arrow keys work too. Your devices stay live: you switch the living room on from the living room. **Guided tour** goes around by itself, and the camera next to it makes a video of it.
+
+### Relive the day
+
+The last 24 hours of your home in one minute: lamps come on, doors open, the sun crosses the sky, and each event shows up at its time. Drag along the time bar to reach a precise moment, or go back to previous days. Owlnest reads the history of Home Assistant, which keeps ten days by default. You can turn it into a video of about 25 seconds. Nothing is controlled meanwhile: this is the past.
+
+### See tomorrow
+
+The same time bar, past the present moment: the next 24 hours, then the whole day of tomorrow. Owlnest gathers what is already known: your automations that start at a given time or with the sun, the weather forecast, and your habits of the last eight days. The living room lights up around 6 pm, the shutters come down at sunset, the snow in the forecast covers the garden.
+
+For each event, the bar tells where it comes from: "usually", or the name of the automation. An amber triangle marks the automations. Your Saturday is not your Monday, and Owlnest knows it.
+
+This is a forecast: nothing is controlled. It needs at least two days of history, and when in doubt nothing moves.
+
+### Talk to your home
+
+The speech bubble in the toolbar opens a field. Type or say what you want, and the house shows it.
+
+- **Ask**: "Where is it the coldest?", "What is on?", "Will it rain?", "Is everything ok?", "I'm leaving".
+- **Tell**: "Turn off the kitchen", "Close the bedroom shutters", "Set the office to 19 degrees". **Undo** puts everything back.
+- **Create an automation**: "When the front door opens, turn on the entrance", "Every evening at 10 pm, turn everything off". The sentence becomes an automation, and you read it before choosing **Create**.
+- **Move around**: "Show the bedroom", "Show me yesterday", "What will happen tonight?", "A cosy mood in the living room".
+
+The card understands these sentences by itself, without any AI and without sending anything. It only acts when it understood every word. Otherwise the sentence goes to the assistant you chose in Home Assistant. Unlocking a door or opening the garage always asks for confirmation.
+
+Browsers only give the microphone to https pages. Without https, the field works with the keyboard.
+
+### Light moods
+
+Cozy, Cinema, Reading, Sunset: the house lights up in 3D and your real lamps do not change. Pick a room, set the brightness, tap a lamp to leave it out. **Turn it on for real** sends the mood to your lamps, **Save** makes it a Home Assistant scene. You can preview your existing scenes in the same way.
+
+### Automations
+
+Your automations become arcs of light, from what triggers them to what they control. When one of them runs, a spark travels along its arc. Tap a device to see its automations, pause them or run them.
+
+To create one, draw a line between two devices, or tap one and then the other. The sun, a time, comings and goings and your phone are at the top of the screen. The sentence writes itself: "When Front door opens, turn on Terrace wall light". Adjust it, choose **Try it** to see what it will do, then **Create**. It is a real automation, which you can open afterwards in the Home Assistant editor. **Ideas** suggests the ones you are missing, based on your devices. Creating one requires an administrator account.
+
+### See the invisible
+
+Heat, humidity, air, energy, presence, openings: each room takes the colour of what it measures. Drag along the curve of the last 24 hours and the house follows. One sentence sums it up: the room that loses its heat the fastest, the one to air out, what your home uses when nothing is running. Only the views you have sensors for are shown, and the sensors are sorted by their area in Home Assistant.
+
+### Worth a look, and standby
+
+**Worth a look** shows up at the top of the card when something deserves a glance: a water leak, a window open in the rain or just before it, a light left on when everybody is out, a low battery. When snow is on its way, **Watch it** shows it ahead of time. Tap the line to go there, or its button to sort it out. When everything is fine, nothing is shown.
+
+For a wall tablet, pick a delay in **Customize the card → Standby**. The house turns slowly, with the time and the weather in large. A touch wakes it up, or a motion sensor if you choose one. That first touch does not control anything.
+
+### Christmas at home
+
+From December 1 to January 6: string lights on the walls, a tree, a wreath on the door, and a snowman if it has really snowed at your place. The tree and the lights can follow your real plugs. Tap the floor to move the tree.
+
+### 3D print your home
+
+A file ready for your 3D printer, with one piece per floor and the roof, to stack. Choose the size, your build plate, with or without furniture, full or low walls. **Download** gives a 3MF to open in Bambu Studio, PrusaSlicer or Cura; STL files are available too. Nothing needs supports. The weight shown is an estimate, your slicer will tell the real one.
 
 ---
 
@@ -435,7 +519,7 @@ Owlnest can synchronize ambient lighting and weather effects with your Home Assi
 
 ### Sun
 
-Set `sun_entity: sun.sun` to have sunlight follow the real sun position.
+Set `sun_entity: sun.sun` to have sunlight follow the real sun position. In the morning and in the evening the walls turn golden and the shadows get longer, then the light turns blue little by little until night. In winter, a low sun stays warm all afternoon.
 
 | Mode | Description |
 |---|---|
@@ -454,13 +538,15 @@ Set `weather_entity: weather.home` for dynamic visual effects:
 |---|---|
 | Sunny / Clear night | No effect |
 | Cloudy | Dimmed light, light haze |
-| Rain | Rain particles |
+| Rain | Rain particles, wet ground and puddles |
 | Pouring | Heavy rain |
 | Thunderstorm | Rain + lightning flashes |
-| Snow | Snow particles |
+| Snow | Snow particles, and the snow settles outside |
 | Fog | Dense fog |
 | Hail | Hail particles |
 | Wind | Wind effect |
+
+Fallen snow stays: it covers the garden, the roof, the top of the walls and the window sills, lasts as long as it freezes and melts when it gets milder. For this, Owlnest reads the last four days of your weather entity. At night, a lit window throws its light on the snow or the grass.
 
 
 <p align="center">

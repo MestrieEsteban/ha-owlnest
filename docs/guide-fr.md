@@ -7,6 +7,7 @@
 - [Étages et escaliers](#étages-et-escaliers)
 - [Apparence](#apparence)
 - [Importer votre plan](#importer-votre-plan)
+- [Explorer sa maison](#explorer-sa-maison)
 - [Navigation dans la scène](#navigation-dans-la-scène)
 - [Ancres](#ancres)
 - [Ouvrants](#ouvrants)
@@ -35,6 +36,8 @@ Vérifiez ensuite une mesure : changez la largeur d'une seule pièce, toute la m
 ### Vos appareils viennent avec
 
 Owlnest regarde dans quelle pièce Home Assistant range chaque appareil, et le pose là où vous iriez le chercher : la télé sur son meuble, la machine à café dans la cuisine, un volet devant sa fenêtre, les températures dans leurs pièces. Une porte ou une fenêtre qui a un capteur est reliée à lui : elle s'ouvre en 3D quand elle s'ouvre en vrai. Décochez **Mes appareils** pour commencer avec les lampes seules.
+
+Les machines que Home Assistant connaît sont dessinées avec le reste : un radiateur dans chaque pièce chauffée, sous la fenêtre s'il y a la place, le lave-linge et le sèche-linge, la télé de la chambre, la cheminée, l'aquarium.
 
 Si des appareils sont déjà posés dans votre maison, ils suivent leur pièce quand vous la redessinez ou demandez un changement. Vos vues enregistrées et vos capteurs de porte aussi.
 
@@ -79,6 +82,24 @@ Cliquez sur **Dessiner mon logement** sur la carte, ou ouvrez l'éditeur avec le
 Tout est enregistré au fur et à mesure ; **Ctrl+Z** et **Ctrl+Y** annulent et rétablissent.
 
 > Nommez vos pièces comme vos pièces de Home Assistant : dans **Appareils**, **Poser les appareils de chaque pièce** place alors les lampes, capteurs et prises de chaque pièce dans la pièce du plan du même nom.
+
+### Volets, stores et rideaux
+
+Un volet, un store ou un rideau de Home Assistant, posé dans une pièce, habille la fenêtre la plus proche et bouge en 3D avec le vrai, à la bonne hauteur. Owlnest reconnaît les volets roulants, les stores à lames, les stores en toile, les rideaux et les stores bannes.
+
+Un seul moteur pour trois fenêtres, ou une fenêtre qui doit rester nue ? Touchez la fenêtre dans le plan, puis choisissez dans **Volet, store ou rideaux** : **Automatique**, un appareil précis, ou **Aucun**.
+
+Certains moteurs ne disent jamais où ils en sont. Owlnest montre alors le dernier ordre passé par Home Assistant. Un ordre donné avec la télécommande du volet lui échappe.
+
+### Les appareils prennent vie
+
+La télé montre l'affiche du film et éclaire la pièce, le linge tourne dans la machine, le radiateur rougeoie quand il chauffe, le robot aspirateur fait sa tournée. Rien à régler : un appareil posé sur son meuble, ou rangé dans la même pièce de Home Assistant, lui donne vie. Touchez le meuble pour ouvrir le détail de l'appareil. Ce toucher ne commande rien.
+
+- Un meuble suit le mauvais appareil ? Touchez-le dans le plan et changez **S'anime avec**.
+- Pour tout arrêter, éteignez **Appareils vivants** dans **Apparence → Maison**.
+- Dans le doute, rien ne bouge. Une prise toujours allumée ne dit pas que le lave-linge tourne ; son capteur « en marche » ou sa consommation, si.
+- La tournée du robot est vraisemblable, pas exacte : Home Assistant dit qu'il travaille, parfois dans quelle pièce, jamais à quel endroit.
+- Rien ne s'anime sur une tablette modeste, pour la garder fluide.
 
 ---
 
@@ -143,6 +164,69 @@ Si la scène a déjà des ouvrants, la carte demande : **Garder les miens**, **A
 ### Importer à nouveau
 
 Glissez à nouveau votre plan après l'avoir retouché dans Sweet Home 3D : ancres, règles, cartes et vues caméra sont gardées, et la caméra cadre le nouveau modèle. Importer par-dessus la maison de démo repart d'une scène vierge. Un plan importé passe devant le `model_url` de la carte.
+
+---
+
+## Explorer sa maison
+
+Le bouton boussole de la barre d'outils ouvre **Explorer** : d'autres façons de regarder votre maison et d'y vivre. Tout s'essaie dans la [démo en ligne](https://mestrieesteban.github.io/ha-owlnest/?lang=fr), sans rien installer. Les vues qui ont besoin de murs et de pièces demandent une maison dessinée comme un plan ; un modèle `.glb` importé n'a pas la visite, l'invisible, Noël ni l'impression.
+
+### Visiter à pied
+
+La caméra descend devant la porte d'entrée, la porte s'ouvre et vous êtes chez vous, à hauteur d'yeux. Touchez le sol pour avancer, une porte pour la franchir, un escalier pour le prendre. Les flèches du clavier marchent aussi. Vos appareils restent actifs : vous allumez le salon depuis le salon. **Visite guidée** fait le tour toute seule, et la caméra à côté en fait une vidéo.
+
+### Revoir la journée
+
+Les dernières 24 heures de votre maison en une minute : les lampes s'allument, les portes s'ouvrent, le soleil traverse le ciel, et chaque événement s'affiche à son heure. Glissez sur la barre du temps pour aller à un moment précis, ou remontez aux jours précédents. Owlnest lit l'historique de Home Assistant, qui garde dix jours par défaut. Vous pouvez en faire une vidéo d'environ 25 secondes. Rien n'est commandé pendant ce temps : c'est le passé.
+
+### Voir demain
+
+La même barre du temps, au-delà de maintenant : les prochaines 24 heures, puis toute la journée de demain. Owlnest réunit ce qui se sait déjà : vos automatisations qui partent à une heure précise ou avec le soleil, la météo annoncée, et vos habitudes des huit derniers jours. Le salon s'allume vers 18 h, les volets descendent au coucher du soleil, la neige annoncée blanchit le jardin.
+
+Pour chaque événement, la barre dit d'où il vient : « d'habitude », ou le nom de l'automatisation. Un triangle orange marque celles-ci. Votre samedi ne ressemble pas à votre lundi, et Owlnest en tient compte.
+
+C'est une prévision : rien n'est commandé. Il lui faut au moins deux jours d'historique, et dans le doute rien ne bouge.
+
+### Parler à sa maison
+
+La bulle de la barre d'outils ouvre un champ. Écrivez ou dites ce que vous voulez, la maison vous le montre.
+
+- **Demander** : « Où fait-il le plus froid ? », « Qu'est-ce qui est allumé ? », « Il va pleuvoir ? », « Tout va bien ? », « Je pars ».
+- **Commander** : « Éteins la cuisine », « Ferme les volets de la chambre », « Mets 19 degrés dans le bureau ». **Annuler** remet tout comme avant.
+- **Créer une automatisation** : « Quand la porte d'entrée s'ouvre, allume l'entrée », « Tous les soirs à 22 h, éteins tout ». La phrase devient une automatisation que vous relisez avant de choisir **Créer**.
+- **Se déplacer** : « Montre la chambre », « Montre-moi hier », « Que va-t-il se passer cette nuit ? », « Une ambiance cosy dans le salon ».
+
+La carte comprend ces phrases toute seule, sans IA et sans rien envoyer. Elle n'agit que si elle a compris chaque mot. Sinon, la phrase part chez l'assistant que vous avez choisi dans Home Assistant. Déverrouiller une porte ou ouvrir le garage demande toujours une confirmation.
+
+Le navigateur ne donne le micro qu'aux pages en https. Sans https, le champ marche au clavier.
+
+### Ambiances
+
+Cosy, Cinéma, Lecture, Coucher de soleil : la maison s'éclaire en 3D et vos vraies lampes ne bougent pas. Choisissez une pièce, réglez l'intensité, touchez une lampe pour la laisser en dehors. **Allumer pour de vrai** envoie l'ambiance à vos lampes, **Enregistrer** en fait une scène de Home Assistant. Vos scènes existantes s'essaient de la même façon.
+
+### Automatisations
+
+Vos automatisations deviennent des arcs de lumière, de ce qui les déclenche vers ce qu'elles commandent. Quand l'une d'elles agit, une étincelle parcourt son arc. Touchez un appareil pour voir les siennes, les mettre en pause ou les lancer.
+
+Pour en créer une, reliez deux appareils d'un trait, ou touchez l'un puis l'autre. Le soleil, une heure, les allées et venues et votre téléphone sont en haut de l'écran. La phrase s'écrit : « Quand Porte d'entrée s'ouvre, allumer Applique de la terrasse ». Ajustez-la, choisissez **Essayer** pour voir ce qu'elle fera, puis **Créer**. C'est une vraie automatisation, que vous pouvez ensuite ouvrir dans l'éditeur de Home Assistant. **Idées** propose celles qui manquent, d'après vos appareils. La création demande un compte administrateur.
+
+### Voir l'invisible
+
+Chaleur, humidité, air, énergie, présence, ouvertures : chaque pièce prend la couleur de ce qu'elle mesure. Glissez sur la courbe des 24 dernières heures, la maison suit. Une phrase dit ce qu'il faut retenir : la pièce qui perd le plus vite sa chaleur, celle à aérer, ce que la maison consomme quand rien ne tourne. Seules apparaissent les vues pour lesquelles vous avez des capteurs, rangés par pièce dans Home Assistant.
+
+### À voir, et la veille
+
+**À voir** apparaît en haut de la carte quand quelque chose mérite un coup d'œil : une fuite d'eau, une fenêtre ouverte sous la pluie ou juste avant, une lampe restée allumée alors que tout le monde est parti, une pile faible. Quand la neige est annoncée, **Regarder** vous la montre à l'avance. Touchez la ligne pour y aller, ou son bouton pour régler la question. Quand tout va bien, rien ne s'affiche.
+
+Pour une tablette au mur, choisissez une durée dans **Personnaliser la carte → Mode veille**. La maison tourne lentement, l'heure et la météo s'affichent en grand. Un doigt la réveille, ou un détecteur de mouvement si vous en choisissez un. Ce premier toucher ne commande rien.
+
+### Noël à la maison
+
+Du 1er décembre au 6 janvier : guirlandes sur les façades, sapin, couronne sur la porte, et un bonhomme de neige s'il a vraiment neigé chez vous. Le sapin et les guirlandes peuvent suivre vos vraies prises. Touchez le sol pour déplacer le sapin.
+
+### Imprimer sa maison en 3D
+
+Un fichier prêt pour votre imprimante 3D, avec un morceau par étage et le toit, à empiler. Choisissez la taille, votre plateau, avec ou sans les meubles, murs entiers ou bas. **Télécharger** donne un 3MF à ouvrir dans Bambu Studio, PrusaSlicer ou Cura ; des fichiers STL sont disponibles aussi. Rien ne demande de support. Le poids annoncé est une estimation, votre logiciel d'impression donnera le vrai.
 
 ---
 
@@ -435,7 +519,7 @@ Owlnest peut synchroniser l'éclairage ambiant et les effets météo avec vos en
 
 ### Soleil
 
-Configurez `sun_entity: sun.sun` pour que la lumière du soleil suive la position réelle.
+Configurez `sun_entity: sun.sun` pour que la lumière du soleil suive la position réelle. Le matin et le soir, les murs se dorent et les ombres s'allongent, puis la lumière bleuit peu à peu jusqu'à la nuit. En hiver, le soleil bas reste chaud tout l'après-midi.
 
 | Mode | Description |
 |---|---|
@@ -454,13 +538,15 @@ Configurez `weather_entity: weather.maison` pour des effets visuels dynamiques :
 |---|---|
 | Ensoleillé / Nuit claire | Aucun effet |
 | Nuageux | Lumière tamisée, brume légère |
-| Pluie | Particules de pluie |
+| Pluie | Particules de pluie, sol mouillé et flaques |
 | Pluie forte | Pluie dense |
 | Orage | Pluie + éclairs |
-| Neige | Particules de neige |
+| Neige | Particules de neige, et la neige s'accumule dehors |
 | Brouillard | Brouillard dense |
 | Grêle | Particules de grêle |
 | Vent | Effet de vent |
+
+La neige qui tombe reste : elle blanchit le jardin, le toit, le haut des murs et les appuis de fenêtre, tient tant qu'il gèle et fond avec le redoux. Owlnest relit pour cela les quatre derniers jours de votre entité météo. La nuit, une fenêtre éclairée pose sa lumière sur la neige ou sur l'herbe.
 
 
 <p align="center">

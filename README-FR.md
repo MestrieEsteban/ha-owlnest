@@ -65,14 +65,40 @@ Une maison de démo est fournie pour essayer la carte avec vos propres lumières
 | Import | Déposez un fichier Sweet Home 3D (`.sh3d`, ou son export OBJ) ou un `.glb` sur la carte. Portes et fenêtres sont trouvées et réglées pour vous. |
 | Lumières | Allumage, intensité et couleur synchronisés avec les entités `light.*`. |
 | Portes et fenêtres | Battant, coulissant, oscillo-battant, déroulant, ou lecture des animations du GLB. |
+| Volets, stores et rideaux | Le volet descend devant la bonne fenêtre en même temps que le vrai. Rien à régler. |
+| Appareils vivants | La télé montre l'affiche du film et éclaire la pièce, le linge tourne, le radiateur rougeoie, le robot fait sa tournée. |
 | Capteurs | Valeurs affichées à l'endroit où vous placez les ancres. |
 | Commandes | Clic sur une ancre pour piloter l'appareil, appui long pour ouvrir ses détails. L'action dépend du type d'entité. |
 | Règles | Déplacement de la caméra, mise en évidence d'une ancre ou message selon l'état d'une entité. |
-| Météo et soleil | Éclairage lié à `sun.sun`, pluie, neige, brouillard et orages liés à votre entité météo. |
+| Météo et soleil | La lumière suit le soleil de chez vous, de l'aube à l'heure dorée. Pluie, neige qui tient au sol, brouillard et orages viennent de votre entité météo. |
+| À voir et veille | Une fenêtre ouverte avant la pluie, une lampe oubliée, une pile faible : la carte vous le signale. Sur une tablette au mur, la veille affiche l'heure et la météo. |
 | Murs | Murs debout avec le toit, coupés, fantômes ou baissés. |
 | Navigation | Souris, tactile, une barre des pièces pour aller dans une pièce, et des points de vue enregistrés. |
 
 Les ancres prennent en charge `light`, `switch`, `sensor`, `binary_sensor`, `cover`, `climate` et `media_player`. L'interface est disponible en français et en anglais.
+
+## Explorer sa maison
+
+<p align="center">
+  <img src="assets/explore-fr.webp" alt="Six vues de la même maison : le salon à pied, demain à 18 h, une ambiance de coucher de soleil, la chaleur de chaque pièce, les automatisations en arcs de lumière et la maison prête à imprimer en 3D" width="800" />
+</p>
+
+Le bouton boussole de la carte ouvre d'autres façons de regarder votre maison et d'y vivre. Elles s'essaient dans la démo, sans rien installer.
+
+| Vue | Ce qu'elle fait | |
+|---|---|---|
+| **Visiter à pied** | La porte s'ouvre et vous marchez chez vous, à hauteur d'yeux. | [Essayer](https://mestrieesteban.github.io/ha-owlnest/?lang=fr&show=visit) |
+| **Revoir la journée** | Les dernières 24 heures en une minute, soleil compris. | [Essayer](https://mestrieesteban.github.io/ha-owlnest/?lang=fr&show=replay) |
+| **Voir demain** | Vos automatisations, la météo annoncée et vos habitudes, avant l'heure. | [Essayer](https://mestrieesteban.github.io/ha-owlnest/?lang=fr&show=tomorrow) |
+| **Parler à sa maison** | « Où fait-il le plus froid ? », « Ferme les volets ». Sans IA et sans rien envoyer. | [Essayer](https://mestrieesteban.github.io/ha-owlnest/?lang=fr&show=talk) |
+| **Ambiances** | Une lumière s'essaie en 3D avant de s'allumer pour de vrai. | [Essayer](https://mestrieesteban.github.io/ha-owlnest/?lang=fr&show=moods) |
+| **Automatisations** | Des arcs de lumière montrent qui déclenche quoi. Reliez deux appareils pour en créer une. | [Essayer](https://mestrieesteban.github.io/ha-owlnest/?lang=fr&show=autos) |
+| **Voir l'invisible** | Chaleur, humidité, air, énergie et présence, pièce par pièce, sur 24 heures. | [Essayer](https://mestrieesteban.github.io/ha-owlnest/?lang=fr&show=layers) |
+| **Appareils vivants** | Un film au salon, la nuit, volets fermés. | [Essayer](https://mestrieesteban.github.io/ha-owlnest/?lang=fr&show=alive) |
+| **Imprimer en 3D** | Un fichier prêt pour votre imprimante, étage par étage. | [Essayer](https://mestrieesteban.github.io/ha-owlnest/?lang=fr&show=print) |
+| **Noël à la maison** | Guirlandes, sapin et couronne, du 1er décembre au 6 janvier. | [Essayer](https://mestrieesteban.github.io/ha-owlnest/?lang=fr&show=christmas) |
+
+[Le guide de chaque vue →](docs/guide-fr.md#explorer-sa-maison)
 
 ## En action
 
@@ -235,6 +261,7 @@ Un plan importé depuis la carte passe devant `model_url`.
 | Ajouter des étages et des escaliers | [Étages et escaliers](docs/guide-fr.md#étages-et-escaliers) |
 | Choisir un style, un toit, un jardin et un ciel | [Apparence](docs/guide-fr.md#apparence) |
 | Importer un plan Sweet Home 3D ou un GLB | [Importer votre plan](docs/guide-fr.md#importer-votre-plan) |
+| Visiter, revoir une journée, voir demain, parler à sa maison, imprimer | [Explorer sa maison](docs/guide-fr.md#explorer-sa-maison) |
 | Naviguer à la souris ou au tactile | [Navigation dans la scène](docs/guide-fr.md#navigation-dans-la-scène) |
 | Configurer les appareils, les étiquettes et leur visibilité | [Ancres](docs/guide-fr.md#ancres) |
 | Animer les portes, les volets ou les animations du GLB | [Ouvrants](docs/guide-fr.md#ouvrants) |

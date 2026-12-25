@@ -65,14 +65,40 @@ A demo house is included so you can try the card with your own lights before mak
 | Import | Drop a Sweet Home 3D file (`.sh3d`, or its OBJ export) or a `.glb` on the card. Doors and windows are found and set up for you. |
 | Lights | On/off, brightness and colour synchronized with `light.*` entities. |
 | Doors and windows | Swinging, sliding, tilt-and-turn, extending, or playback of animations in the GLB. |
+| Shutters, blinds and curtains | The shutter comes down in front of the right window together with the real one. Nothing to set. |
+| Living devices | The TV shows the artwork of the film and lights up the room, the laundry turns, the radiator glows, the robot vacuum does its round. |
 | Sensors | Values displayed wherever you place their anchors. |
 | Controls | Tap an anchor to control the device, hold it to open its details. The action depends on the entity type. |
 | Rules | Move the camera, highlight an anchor or show a message based on an entity's state. |
-| Weather and sun | Lighting from `sun.sun`; rain, snow, fog and storms from your weather entity. |
+| Weather and sun | The light follows the sun of your place, from dawn to golden hour. Rain, snow that settles on the ground, fog and storms come from your weather entity. |
+| Worth a look, and standby | A window left open before the rain, a forgotten light, a low battery: the card tells you. On a wall tablet, standby shows the time and the weather. |
 | Walls | Walls up with the roof, cutaway, ghost walls or walls down. |
 | Navigation | Mouse, touch, a rooms bar to fly to a room, and saved viewpoints. |
 
 Anchors support `light`, `switch`, `sensor`, `binary_sensor`, `cover`, `climate` and `media_player`. The interface is available in English and French.
+
+## Explore your home
+
+<p align="center">
+  <img src="assets/explore.webp" alt="Six views of the same house: walking in the living room, tomorrow at 6 pm, a sunset mood, the heat of each room, automations as arcs of light, and the house ready to be 3D printed" width="800" />
+</p>
+
+The compass button of the card opens other ways to look at your home and to live with it. You can try them in the demo before installing anything.
+
+| View | What it does | |
+|---|---|---|
+| **Walk through it** | The front door opens and you walk in your home, at eye level. | [Try it](https://mestrieesteban.github.io/ha-owlnest/?lang=en&show=visit) |
+| **Relive the day** | The last 24 hours in one minute, sun included. | [Try it](https://mestrieesteban.github.io/ha-owlnest/?lang=en&show=replay) |
+| **See tomorrow** | Your automations, the forecast and your habits, ahead of time. | [Try it](https://mestrieesteban.github.io/ha-owlnest/?lang=en&show=tomorrow) |
+| **Talk to your home** | "Where is it the coldest?", "Close the shutters". Without any AI, and nothing is sent. | [Try it](https://mestrieesteban.github.io/ha-owlnest/?lang=en&show=talk) |
+| **Light moods** | Try a light in 3D before turning it on for real. | [Try it](https://mestrieesteban.github.io/ha-owlnest/?lang=en&show=moods) |
+| **Automations** | Arcs of light show what triggers what. Link two devices to create one. | [Try it](https://mestrieesteban.github.io/ha-owlnest/?lang=en&show=autos) |
+| **See the invisible** | Heat, humidity, air, energy and presence, room by room, over 24 hours. | [Try it](https://mestrieesteban.github.io/ha-owlnest/?lang=en&show=layers) |
+| **Living devices** | A film in the living room, at night, shutters closed. | [Try it](https://mestrieesteban.github.io/ha-owlnest/?lang=en&show=alive) |
+| **3D print** | A file ready for your printer, floor by floor. | [Try it](https://mestrieesteban.github.io/ha-owlnest/?lang=en&show=print) |
+| **Christmas at home** | String lights, a tree and a wreath, from December 1 to January 6. | [Try it](https://mestrieesteban.github.io/ha-owlnest/?lang=en&show=christmas) |
+
+[The guide of each view →](docs/guide.md#exploring-your-home)
 
 ## In action
 
@@ -235,6 +261,7 @@ A plan imported from the card takes precedence over `model_url`.
 | Add floors and stairs | [Floors and stairs](docs/guide.md#floors-and-stairs) |
 | Pick a style, a roof, a garden and a sky | [Look](docs/guide.md#look) |
 | Import a Sweet Home 3D plan or a GLB | [Importing your floor plan](docs/guide.md#importing-your-floor-plan) |
+| Walk in, relive a day, see tomorrow, talk to your home, print it | [Exploring your home](docs/guide.md#exploring-your-home) |
 | Navigate with mouse or touch | [Scene navigation](docs/guide.md#scene-navigation) |
 | Configure devices, labels and visibility | [Anchors](docs/guide.md#anchors) |
 | Animate doors, shutters or GLB animations | [Openings](docs/guide.md#openings) |
