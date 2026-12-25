@@ -241,7 +241,7 @@ function play(what: 'film' | 'robot' | 'laundry' | 'shutters' | null) {
 /** Ouvre une des façons de regarder la maison : celles d'« Explorer », la conversation, ou la télé qui s'allume. */
 function explore(id: string) {
   if (id === 'alive') { setHour(22.4); play('film'); look('tv'); }
-  else if (id === 'talk') card._openTalk(); else card._exploreItems().find((x) => x.id === id)?.run();
+  else if (id === 'talk') card._openTalk(); else card._exploreItems().find((x) => x.id === (id === 'tomorrow' ? 'ahead' : id))?.run();
 }
 
 // ── Visite ───────────────────────────────────────────────────────────────

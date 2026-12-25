@@ -166,6 +166,7 @@ export function scenario(ctx: ScenarioContext, shared: boolean): TourStep[] {
       choices: () => [
         { icon: 'mdi-walk', label: { en: 'Walk in', fr: 'Entrer' }, run: () => ctx.explore('visit') },
         { icon: 'mdi-history', label: { en: 'Yesterday', fr: 'Hier' }, run: () => ctx.explore('replay') },
+        { icon: 'mdi-clock-fast', label: { en: 'Tomorrow', fr: 'Demain' }, run: () => ctx.explore('tomorrow') },
         { icon: 'mdi-message-text-outline', label: { en: 'Talk', fr: 'Parler' }, run: () => ctx.explore('talk') },
         { icon: 'mdi-lightbulb-on-outline', label: { en: 'Moods', fr: 'Ambiances' }, run: () => ctx.explore('moods') },
         { icon: 'mdi-thermometer', label: { en: 'Heat', fr: 'Chaleur' }, run: () => ctx.explore('layers') },
