@@ -126,7 +126,7 @@ Retour d'Esteban : « j'ai rien compris », le sapin « on peut pas le mettre pa
 
 « Règles » s'appelle « Réactions », avec des idées prêtes : voir [[Regles]]. Le menu Explorer ne montre que ce qui marche dans la maison : voir [[Explorer la maison]].
 
-**Une couleur par famille** (`src/ui/hues.ts`), demandée par Esteban : « tous les menus se ressemblent ». Maison ambre, appareils vert, apparence rose, temps indigo, IA violet, technique gris. Elle ne porte que l'icône, mêlée à 18 % de la couleur du texte pour rester lisible sur les thèmes clairs. Le bleu reste celui des boutons et du choix en cours. Dans le plan : ambre pour les murs, turquoise pour ce qui les perce, rose pour les meubles.
+**Une couleur par famille** (`src/ui/hues.ts`), demandée par Esteban : « tous les menus se ressemblent ». Maison ambre, appareils vert, apparence rose, temps indigo, IA violet, technique gris. Elle ne porte que l'icône, mêlée à 18 % de la couleur du texte pour rester lisible sur les thèmes clairs. Le bleu reste celui des boutons et du choix en cours. La liste de « Modifier » et les onglets suivent le même ordre, famille par famille (`homeRows`, `editorTabs`). Dans le plan : ambre pour les murs, turquoise pour ce qui les perce, rose pour les meubles.
 
 **« Scène » n'existe plus dans les textes** : ce sont « Mes maisons », avec un menu à trois points au lieu de cinq signes. Ouvrants et Effets disparaissent sans appareil.
 

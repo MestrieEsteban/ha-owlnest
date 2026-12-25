@@ -74,6 +74,7 @@ export const EDITOR_STYLES = `
 .ow-home { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 6px 16px; display: flex; flex-direction: column; }
 .ow-home-t { margin: 0; padding: 0 10px 8px; font: 700 15px ${FONT}; color: var(--ow-text); }
 .ow-home-row { width: calc(100% - 8px); margin: 1px 4px; border: 0; background: transparent; color: var(--ow-text); font-family: ${FONT}; text-align: left; min-height: 48px; }
+.ow-home-row.ow-next { margin-top: 14px; }
 .ow-dev.ow-home-row .ow-nm b, .ow-dev.ow-home-row .ow-nm span { white-space: normal; line-height: 1.35; }
 .ow-hue.ow-home-row > svg { color: var(--ow-muted); flex: none; }
 .ow-home-rooms { margin: 12px 10px 0; padding-top: 12px; border-top: 1px solid var(--ow-line); font-size: 13px; }

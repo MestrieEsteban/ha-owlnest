@@ -7,7 +7,7 @@
  */
 import { t, type StringKey } from '../i18n';
 import { icon } from '../ui/icons';
-import { paintHue } from '../ui/hues';
+import { familyOf, paintHue } from '../ui/hues';
 import { placeable } from '../plan/auto-place';
 import type { SceneSettings } from '../types';
 
@@ -25,23 +25,20 @@ export interface HomeFacts {
 }
 
 export function homeRows(f: HomeFacts): HomeRow[] {
-  const rows: HomeRow[] = [];
+  const rows: HomeRow[] = [], all = f.all, linked = f.all && f.devices;
+  // Par famille, dans l'ordre des onglets : la maison, ce qui est connecté, ce qui se voit, l'IA, les réglages.
   if (f.draws) rows.push(f.plan
     ? { go: 'plan', icon: 'plan', label: 'homeWalls', hint: 'homeWallsHint' }
     : { go: 'plan', icon: 'plan', label: 'homeDraw', hint: 'homeDrawHint' });
   if (f.draws && f.plan) rows.push({ go: 'furniture', icon: 'sofa', label: 'homeFurniture', hint: 'homeFurnitureHint' });
-  if (f.devices || f.all) rows.push({ go: 'anchors', icon: 'bulb', label: 'tabDevices', hint: 'homeDevicesHint' });
+  if (linked) rows.push({ go: 'parts', icon: 'door', label: 'tabParts', hint: 'homePartsHint' });
+  if (f.devices || all) rows.push({ go: 'anchors', icon: 'bulb', label: 'tabDevices', hint: 'homeDevicesHint' });
+  if (all) rows.push({ go: 'rules', icon: 'bolt', label: 'tabRules', hint: 'homeRulesHint' });
   rows.push({ go: 'weather', icon: 'brush', label: 'tabLook', hint: 'homeLookHint' });
-  if (f.all) rows.push(
-    ...(f.devices ? [
-      { go: 'parts', icon: 'door', label: 'tabParts', hint: 'homePartsHint' },
-      { go: 'effects', icon: 'eye', label: 'tabEffects', hint: 'homeEffectsHint' },
-    ] as HomeRow[] : []),
-    { go: 'rules', icon: 'bolt', label: 'tabRules', hint: 'homeRulesHint' },
-    { go: 'camera', icon: 'camera', label: 'tabCamera', hint: 'homeCameraHint' },
-    { go: 'settings', icon: 'gear', label: 'tabSettings', hint: 'homeSettingsHint' },
-  );
+  if (linked) rows.push({ go: 'effects', icon: 'eye', label: 'tabEffects', hint: 'homeEffectsHint' });
+  if (all) rows.push({ go: 'camera', icon: 'camera', label: 'tabCamera', hint: 'homeCameraHint' });
   if (f.draws) rows.push({ go: 'ai', icon: 'ai', label: 'tabAi', hint: 'homeAiHint' });
+  if (all) rows.push({ go: 'settings', icon: 'gear', label: 'tabSettings', hint: 'homeSettingsHint' });
   return rows;
 }
 
@@ -108,7 +105,14 @@ export class EditHome {
 
   private houseView(f: HomeFacts, rooms: HomeRoom[]): HTMLElement[] {
     const list = div('ow-home-list');
-    for (const r of homeRows(f)) list.append(this.line(r.icon, t(r.label), t(r.hint), () => this.opts.go(r.go), r.go));
+    let last: string | null = null;
+    for (const r of homeRows(f)) {
+      const row = this.line(r.icon, t(r.label), t(r.hint), () => this.opts.go(r.go), r.go), family = familyOf(r.go);
+      // La liste courte n'a presque qu'une ligne par famille : l'espace n'y dirait rien.
+      if (f.all && last && family !== last) row.classList.add('ow-next');
+      last = family;
+      list.append(row);
+    }
     const out = [heading(t('editTitle')), list];
     if (rooms.length) {
       const box = div('ow-home-rooms');

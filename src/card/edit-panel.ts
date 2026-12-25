@@ -137,14 +137,14 @@ export function editorTabs(withPlan: boolean, devices = true): { id: string; ico
   return [
     { id: 'home', icon: 'home', label: t('editTitle') },
     ...(withPlan ? [{ id: 'plan', icon: 'plan', label: t('tabPlan') }] : []),
-    { id: 'ai', icon: 'ai', label: t('tabAi') },
-    { id: 'anchors', icon: 'bulb', label: t('tabDevices') },
-    ...(CARDS_ENABLED ? [{ id: 'cards', icon: 'layout', label: t('tabCards') }] : []),
     ...(PARTS_ENABLED && devices ? [{ id: 'parts', icon: 'door', label: t('tabParts') }] : []),
-    ...(devices ? [{ id: 'effects', icon: 'eye', label: t('tabEffects') }] : []),
+    { id: 'anchors', icon: 'bulb', label: t('tabDevices') },
     { id: 'rules', icon: 'bolt', label: t('tabRules') },
-    { id: 'camera', icon: 'camera', label: t('tabCamera') },
     { id: 'weather', icon: 'brush', label: t('tabLook') },
+    ...(devices ? [{ id: 'effects', icon: 'eye', label: t('tabEffects') }] : []),
+    { id: 'camera', icon: 'camera', label: t('tabCamera') },
+    ...(CARDS_ENABLED ? [{ id: 'cards', icon: 'layout', label: t('tabCards') }] : []),
+    { id: 'ai', icon: 'ai', label: t('tabAi') },
     { id: 'settings', icon: 'gear', label: t('tabSettings') },
   ];
 }
