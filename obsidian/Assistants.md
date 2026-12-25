@@ -31,8 +31,27 @@ Assistant → serveur MCP de Home Assistant (`/api/mcp`) → outils de l'intégr
 
 ## Ce que la personne doit avoir
 
-Une adresse en https joignable de l'extérieur (Home Assistant Cloud, ou son domaine) : Claude et ChatGPT répondent depuis leurs serveurs. Le guide « Avec mon abonnement Claude ou ChatGPT » coche tout seul les étapes déjà faites (`assistantAddress`, `assistantDoor`).
+Une adresse en https joignable de l'extérieur (Home Assistant Cloud, ou son domaine) : Claude et ChatGPT répondent depuis leurs serveurs. Le guide « Avec mon abonnement Claude ou ChatGPT » coche tout seul les étapes déjà faites (`assistantAddress`, `AssistantDoor`).
+
+Et un serveur MCP **qui partage Owlnest**, ce qui n'est pas la même chose qu'un serveur MCP :
+
+> [!warning] « C'est fait », alors que l'assistant ne voyait rien
+> Trouvé au premier essai sur une vraie installation. Le guide cochait l'étape dès que l'intégration `mcp_server` était chargée. Or un serveur ajouté avant Owlnest ne donne que ce qui était coché ce jour-là : Claude se serait relié sans erreur, puis n'aurait trouvé aucune maison.
+
+| Home Assistant | Ce que partage le serveur | Changer d'avis |
+|---|---|---|
+| jusqu'à 2026.9 | ce qu'on choisit en l'ajoutant, Assist par défaut | le supprimer et l'ajouter à nouveau |
+| depuis 2026.10 | tout, pour un nouveau serveur ; un ancien garde sa liste | son formulaire de réglages |
+
+`AssistantDoor` lit ce formulaire (ouvert, lu, refermé sans enregistrer, une seule fois tant que l'entrée n'a pas changé), et le bouton « Ajouter Owlnest » le renvoie avec une case de plus. Sans formulaire, le titre de l'entrée fait foi : Home Assistant y écrit ce qu'elle partage. Dans le doute, l'étape reste cochée : on n'arrête personne sur une supposition.
+
+## Essayé sur un vrai Home Assistant (2026.12.3, le 25 décembre 2026)
+
+- Le serveur MCP montre nos trois outils avec leur titre, leurs champs et la mention « lecture seule » au bon endroit. `get_home_plan` rend la maison en 91 ms, 7 Ko.
+- Cocher Owlnest ne renomme aucun autre outil : un préfixe n'apparaît que si deux jeux d'outils portent le même nom. Les droits d'accès ne changent pas non plus.
+- **Le texte d'accueil (`PROMPT`) n'est pas donné à la connexion.** Tout ce que l'assistant doit savoir tient donc dans la description des outils et dans la réponse de `get_home_plan`.
 
 ## Jamais essayé
 
-La connexion d'un vrai Claude ou ChatGPT à un vrai Home Assistant : Docker ne démarre pas sur la machine de dev. Le banc fait tourner le vrai code Python derrière un faux serveur, avec les types de Home Assistant remplacés par des doublures. **À faire avant de publier.**
+- Un vrai Claude ou ChatGPT qui se relie par internet, avec la connexion à Home Assistant, puis dessine. **À faire avant de publier.**
+- `draw_home_plan` et `place_lights_on_plan` sur un vrai Home Assistant. Le banc fait tourner le vrai code Python derrière un faux serveur, avec les types de Home Assistant remplacés par des doublures.
