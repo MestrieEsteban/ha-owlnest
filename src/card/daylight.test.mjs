@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clarity, daylightAt, ease, moonlight } from './daylight.mjs';
+import { clarity, daylightAt, ease, goldAt, moonlight } from './daylight.mjs';
 
 const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 /** Ce que reçoit un sol à plat, et un mur face au soleil. */
@@ -39,6 +39,13 @@ test('la lune prend le relais une fois la nuit tombée, selon sa phase et sa hau
   assert.equal(moonlight(30, 40, 1), 0, 'de jour, elle n’éclaire pas');
   assert.equal(moonlight(-20, -5, 1), 0, 'couchée non plus');
   assert.ok(moonlight(-20, 40, 1) > 2 * moonlight(-20, 40, 0.5) && moonlight(-20, 40, 0.5) > 0);
+});
+
+test('le vert de l’herbe suit le soleil sans à-coup, et s’efface la nuit et l’été', () => {
+  assert.equal(goldAt(-5), 0);
+  assert.equal(goldAt(50), 0);
+  assert.equal(goldAt(3.5), 1);
+  for (let h = 4; h <= 45; h += 0.5) assert.ok(goldAt(h) <= goldAt(h - 0.5) + 1e-9 && goldAt(h - 0.5) - goldAt(h) < 0.06, `${h}°`);
 });
 
 test('la clarté du dehors, de la nuit au plein jour', () => {

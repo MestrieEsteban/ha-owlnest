@@ -8,7 +8,7 @@ import { coverOf, noted, readSky, settled, type Cover, type Sky as SkyNote } fro
 import { OutdoorLook } from '../season/look';
 import { SkyDome, SkyClouds, SkyStars, skyHorizon, skyUnder, skyLook, type SkyMoment } from './sky-paint';
 import { moonAt, towards, type SunPlace } from '../replay/sun';
-import { MOONBEAM, clarity, daylightAt, ease, moonlight } from './daylight';
+import { MOONBEAM, clarity, daylightAt, ease, goldAt, moonlight } from './daylight';
 
 /** Sans choix : une pelouse qui se fond dans l'horizon, plutôt qu'un carré dont on finit par voir le bord. */
 export function groundStyleOf(r: { ground_style?: GroundStyle; ground_scale?: number } | undefined): GroundStyle {
@@ -267,7 +267,7 @@ export class EnvironmentController {
     this._clarity = clarity(elevation);
     this.outdoor.shine.value = THREE.MathUtils.lerp(0.6, 2.3, this._clarity);
     this.outdoor.dark.value = 1 - ease(-7, 5, elevation);
-    this.outdoor.gold.value = (1 - ease(6, 26, elevation)) * ease(-3, 3, elevation);
+    this.outdoor.gold.value = goldAt(elevation);
     // La force vient de l'heure, les réglages la multiplient.
     this.hemiLight.intensity = day.sky * userAmbientIntensity;
     this.hemiLight.color.copy(day.tint);

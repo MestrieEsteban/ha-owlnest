@@ -29,9 +29,9 @@ const SHOWCASE: Row[] = [
   [0, 1.28, 0xb4aac6, 0x272846, 0, 0xff9a50],
   [3, 1.08, 0xcfc2ca, 0x20223a, 0.62, 0xffab64],
   [7, 0.96, 0xe4d8d2, 0x1c1d32, 0.9, 0xffc07d],
-  [12, 0.92, 0xf2e6da, 0x1a1a2e, 0.92, 0xffd49c],
-  [20, 0.96, 0xfaf0e0, 0x1a1a2e, 0.86, 0xffe4b8],
-  [32, 1, 0xfff4e0, 0x1a1a2e, 0.82, 0xfff0cc],
+  [12, 0.95, 0xeee6e2, 0x1c1d32, 1, 0xffd6a8],
+  [20, 1, 0xf4eeea, 0x1c1d32, 1, 0xffe8cc],
+  [32, 1, 0xfcf3e6, 0x1a1a2e, 0.9, 0xfff0d8],
   [60, 1, 0xfff4e0, 0x1a1a2e, 1, 0xfff4c2],
 ];
 /** Réaliste : moins de ciel, des ombres franches. La nuit reste lisible : un tableau de bord se regarde aussi le soir. */
@@ -41,9 +41,9 @@ const REALISTIC: Row[] = [
   [0, 0.86, 0xaaa0ba, 0x20223c, 0, 0xff9a50],
   [3, 0.7, 0xc4b6bc, 0x1c1e34, 0.5, 0xffab64],
   [7, 0.62, 0xd8cbc4, 0x1a1b30, 0.78, 0xffc07d],
-  [12, 0.6, 0xe4d8ca, 0x1a1a2e, 0.86, 0xffd49c],
-  [20, 0.63, 0xece2d3, 0x1a1a2e, 0.84, 0xffe4bc],
-  [32, 0.65, 0xf0ebe1, 0x1a1a2e, 0.84, 0xfff0d8],
+  [12, 0.61, 0xe0d8d2, 0x1a1a2e, 0.94, 0xffd6a8],
+  [20, 0.64, 0xeae4de, 0x1a1a2e, 0.98, 0xffe8cc],
+  [32, 0.65, 0xf0ebe3, 0x1a1a2e, 0.92, 0xfff0d8],
   [50, 0.65, 0xf0ece4, 0x1a1a2e, 1, 0xfff0d8],
 ];
 
@@ -63,6 +63,9 @@ export const MOONBEAM = 0xa9c1f2;
 /** `lit` : la part éclairée de la lune, de 0 (nouvelle) à 1 (pleine). */
 export const moonlight = (sunElevation: number, moonElevation: number, lit: number): number =>
   0.42 * lit * lit * ease(1, 22, moonElevation) * (1 - ease(-11, -6, sunElevation));
+
+/** Ce qu'un soleil bas ajoute de vert à l'herbe : beaucoup au ras du sol, encore un peu l'hiver à midi, rien l'été ni la nuit. */
+export const goldAt = (elevation: number): number => ease(-3, 3, elevation) * (0.55 * (1 - ease(18, 42, elevation)) + 0.45 * (1 - ease(4, 14, elevation)));
 
 /** La clarté du dehors : 0 la nuit, 1 en plein jour. */
 export const clarity = (elevation: number): number => ease(-7, 10, elevation);
