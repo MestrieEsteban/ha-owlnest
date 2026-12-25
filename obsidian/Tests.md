@@ -4,7 +4,7 @@ tags: [atelier]
 
 # Tests
 
-**623 tests côté carte (`npm test`), 33 côté intégration (`python -m unittest discover checks`), zéro dépendance ajoutée.** Compte du 24 décembre 2026.
+**860 tests côté carte (`npm test`), 47 côté intégration (`python -m unittest discover checks`), zéro dépendance ajoutée.** Compte du 25 décembre 2026.
 
 ## Le montage
 

@@ -10,6 +10,15 @@ tags: [demo]
 
 Tourner, allumer la lampe de chevet, ouvrir la porte (règle + caméra), aller dans une pièce, changer le ciel, puis « Et la vôtre ? » : le visiteur écrit une phrase, sa maison se construit, il repart avec son lien. Une adresse avec `#home=` montre la maison de quelqu'un d'autre.
 
+## Une vie de quatre jours (25 décembre 2026)
+
+La maison simulée a un passé : quatre jours d'historique, des automatisations qui se déclenchent vraiment, une météo, de quoi remplir chaque vue de [[Explorer la maison]]. **Une minute y dure une seconde.** On lance un film, le robot, le linge ou les volets, et on regarde.
+
+Une adresse mène droit à une vue : `?show=visit`, `replay`, `tomorrow`, `talk`, `moods`, `autos`, `layers`, `alive`, `print`, `christmas`. `?show=none` ouvre la maison sans visite, c'est ce qu'il faut pour la piloter depuis un essai.
+
+> [!warning] Une étape ne compte que ce que fait le visiteur
+> Une lampe allumée par une automatisation de la démo validait « allumez la lampe ». L'étape écoute maintenant l'ordre, pas l'état.
+
 ## Ce qui était cassé
 
 - **La visite s'arrêtait à l'étape 6** : elle cherchait les boutons de l'ancien éditeur d'après leur texte (`⊕ 🚪 ⚡`). Viser des attributs (`data-…`), jamais un libellé.

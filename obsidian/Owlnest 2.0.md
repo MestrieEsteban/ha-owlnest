@@ -50,9 +50,17 @@ Même carte blanche (« au réveil je veux être impressionné, ne te limite pas
 - [x] **Moins net pendant qu'on tourne**, seulement si l'appareil peine.
 - [x] Une carte neuve mène droit à la création ; téléphones mieux rangés.
 
+La nuit suivante (« je veux que tu y ailles à fond ») :
+
+- [x] **Dix façons de regarder sa maison.** Voir [[Explorer la maison]] et [[Voir demain]].
+- [x] **Volets, télé, linge, robot** qui vivent en 3D avec les vrais. Voir [[Volets et appareils vivants]].
+- [x] **La lumière** : heure dorée, heure bleue, neige qui tient, fenêtres qui éclairent le jardin. Voir [[La lumiere du jour]].
+- [x] **La démo** a quatre jours de vie et mène droit à chaque vue. Voir [[La demo en ligne]].
+- [x] **La carte arrive compressée.** Voir [[Performance]].
+
 ## La suite, dans l'ordre
 
-1. Relire tout le parcours sur le vrai Home Assistant d'Esteban (rien n'y a encore été essayé).
+1. Vivre quelques jours avec, sur le vrai Home Assistant d'Esteban.
 2. Les vérifications listées dans [[Chantiers ouverts]] avant de publier la 2.1.
 
 ## Plus tard

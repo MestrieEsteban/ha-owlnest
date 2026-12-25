@@ -20,6 +20,10 @@ Ce dossier est un **second cerveau**, pas une documentation d'API. On y consigne
 - [[Creer sa maison]] — ses pièces, une phrase, une photo ou une conversation deviennent une maison meublée.
 - [[Partager sa maison]] — toute une maison dans un lien, à ouvrir en ligne ou à coller dans une carte.
 - [[La demo en ligne]] — la vraie carte sur un Home Assistant simulé : on visite, puis on dessine la sienne.
+- [[Explorer la maison]] — visiter, revoir la journée, parler, ambiances, automatisations, invisible, impression 3D, Noël.
+- [[Voir demain]] — habitudes, météo et automatisations, jouées avant l'heure.
+- [[Volets et appareils vivants]] — ce qui bouge en 3D avec le vrai.
+- [[La lumiere du jour]] — l'heure dorée, l'heure bleue, la neige la nuit.
 - [[Assistants]] — Claude ou ChatGPT dessine à travers Home Assistant (MCP).
 - [[Import sh3d]] — un fichier Sweet Home 3D devenu plan modifiable, et la compatibilité avec l'ancien import OBJ.
 - [[Vues des murs]] — murs coupés, fantômes, bas, comme dans les Sims : les règles et les essais écartés.
@@ -29,7 +33,7 @@ Ce dossier est un **second cerveau**, pas une documentation d'API. On y consigne
 ## L'atelier
 
 - [[Boucle de dev]] — pousser vers Home Assistant automatiquement.
-- [[Tests]] — plus de 600 tests, sans framework ni dépendance ajoutée.
+- [[Tests]] — plus de 850 tests, sans framework ni dépendance ajoutée.
 - [[Bancs de test]] — vérifier soi-même au lieu de demander à l'utilisateur de regarder.
 
 ## Mémoire des erreurs

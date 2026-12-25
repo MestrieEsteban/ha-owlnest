@@ -17,12 +17,22 @@ tags: [backlog]
 
 ## À vérifier avant de publier la 2.1 (24 décembre 2026)
 
-Tout a été essayé sur les bancs, rien dans la vraie vie :
+La 2.1 est installée sur une vraie maison depuis le 25 décembre. Lecture des appareils, de l'historique, de la météo et des automatisations : vérifiée. Reste à essayer en vrai :
 
 - **Un vrai Claude ou ChatGPT relié à un vrai Home Assistant.** Voir [[Assistants]].
 - **Une vraie photo de plan lue par une vraie IA.** Voir [[Creer sa maison]].
 - **Une vraie tablette** : netteté adaptative, lampes, construction. Voir [[Performance]].
 - **Le premier dessin sous Linux** (issue 31) : demander à la personne qui l'a ouverte de réessayer.
+- **Une impression 3D** : vérifiée dans Bambu Studio, jamais imprimée.
+- **Une ambiance et une automatisation créées depuis la carte** sur de vraies lampes.
+
+## Limites connues des nouvelles vues
+
+Elles sont écrites avec chaque vue : [[Explorer la maison]], [[Voir demain]], [[Volets et appareils vivants]], [[La lumiere du jour]]. Et trois à part :
+
+- Les liens de partage ne s'ouvrent qu'une fois la nouvelle démo publiée (push sur `main`).
+- Annuler après « Je la garde » rend l'ancien plan, pas la place qu'avaient les appareils.
+- Plusieurs fenêtres dans une pièce : leurs capteurs sont attribués dans l'ordre. À corriger à la main s'il se trompe.
 
 ## Améliorations identifiées
 

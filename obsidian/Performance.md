@@ -66,7 +66,7 @@ Coûts mesurés :
 
 ## Poids du bundle
 
-~1,20 Mo, 278 Ko gzip. Dominé par `three`.
+1,20 Mo et 278 Ko compressé au début du projet, 3,4 Mo et 979 Ko le 25 décembre 2026. Voir plus bas.
 
 ## À surveiller
 
@@ -121,6 +121,23 @@ Règle : **hors de `LampStage`, ne jamais ajouter, retirer ou masquer une lumiè
 `sharpness.ts` mesure le rythme pendant que la vue bouge. S'il est trop lent, la résolution baisse par crans (80, 65, 50 %) et revient à l'arrêt, au bout de 220 ms. Si baisser n'a rien changé (trop d'objets, processeur lent), on rend la netteté et on n'y revient pas. Les images d'une construction ne comptent pas.
 
 Mesuré sur un rendu sans carte graphique (SwiftShader, 960 × 520) : 17,3 → **29,7** images par seconde en qualité haute, 18,2 → 24,3 en basse. **Pas encore mesuré sur une vraie tablette.**
+
+## Les nouvelles vues (25 décembre 2026)
+
+| | |
+|---|---|
+| carte, compressée | 671 Ko en 2.0.2, **979 Ko** maintenant |
+| chargement et démarrage, processeur ralenti six fois | 148 → 166 ms |
+| tous les volets de la démo | un appel de dessin |
+| appareils vivants | un appel par étage |
+
+Le poids est assumé : rien n'est chargé à part, une carte en morceaux casse à la première mise à jour mal rafraîchie. Le démarrage, lui, a peu bougé, parce que rien de tout ça ne s'exécute avant qu'on l'ouvre.
+
+> [!important] Home Assistant ne compresse pas les fichiers d'une intégration
+> Mesuré le 25 décembre 2026 sur une vraie installation : la carte partait **en entier** (2,8 Mo) à chaque première visite, même quand le navigateur accepte le gzip. HACS dépose une copie `.gz` à côté des cartes qu'il installe, pas à côté des nôtres. `frontend.py` la fabrique maintenant au démarrage (0,1 s) : 3,4 Mo deviennent moins d'un. La copie porte la somme de contrôle de l'original, vérifiée à chaque démarrage : une carte remplacée à la main n'est jamais cachée derrière l'ancienne.
+
+> [!danger] `renderer.compileAsync` peut attendre pour toujours
+> Si une matière est jetée pendant la compilation, la promesse ne se termine jamais. `compileReady` (`src/gpu-ready.ts`) l'attend sans s'y fier. À utiliser partout.
 
 ## Ce qui reste (issue 31)
 

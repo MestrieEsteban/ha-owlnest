@@ -151,6 +151,34 @@ Deux fausses pistes (les ombres, puis le nombre d'objets) avant la vraie cause :
 
 `floorViews(plan)[0]` est toujours le rez-de-chaussée, même avec une cave. Compter les niveaux par leur position dans la liste a donné « RDC : niveau -1 » à l'assistant qui lisait la maison. Voir [[Etages]].
 
+### L'image dessinée qui garde son ancienne taille
+
+Une étiquette qui s'élargissait gardait la valeur d'avant. Une `CanvasTexture` dont le dessin change de **taille** doit être jetée (`dispose()`) avant `needsUpdate` : sinon la carte graphique garde l'ancienne place et refuse la nouvelle en silence.
+
+### Une image de travers sur un trapèze
+
+La lumière d'une fenêtre sur le jardin est un trapèze. Interpoler les coordonnées sur deux triangles y dessine une cassure en diagonale. Passer les coordonnées multipliées par la largeur, et diviser dans le shader de fragment.
+
+### Le trait pointillé de lumière au coin des pièces sombres
+
+Les ombres sont dessinées avec les faces arrière. Au coin de deux murs, la face arrière est trop loin de l'arête et le soleil passe. Dessiner les deux faces fait pire : des points noirs partout. Corrigé en rapprochant les murs de 4 cm pendant le dessin des ombres (`TIGHT`).
+
+### Une matière changée après coup perd les murs bas
+
+Les murs bas sont branchés sur les matières au chargement. Une matière posée plus tard doit l'être aussi (`LowWalls.patch`), sinon son objet reste debout tout seul quand les murs descendent.
+
+### Tout enfant d'un étage est une pièce de la maison
+
+La construction fait apparaître les enfants d'un étage un par un. Une aide (volet, neige, écran) ajoutée là s'est mise à tomber du ciel. Marquer `userData.owlnestHelper`.
+
+### L'état lu pile sur une frontière
+
+À l'instant exact où un état change, un arrondi donnait l'ancien : la phrase annonçait 60 % quand la lampe passait à 80. Lire l'état **du moment montré**, pas celui recalculé depuis l'heure.
+
+### Des couleurs sombres qui prennent celle de la brume
+
+Voir [[La lumiere du jour]].
+
 ## Bugs de sémantique
 
 ### Le capteur qui laissait la porte béante
@@ -178,6 +206,10 @@ Une popup `<select>` native se dessine avec les couleurs du **système**, pas ce
 ### Le menu visible mais incliquable
 
 Le calque `overlayContainer` est en `pointer-events:none` pour laisser passer les gestes vers la scène ; **chaque élément cliquable posé dedans doit remettre `pointer-events:auto`**. Le menu des [[Vues des murs]] l'avait oublié : il s'affichait, les clics traversaient. Même oubli sur l'écran de choix de scène (`_showSetupOverlay`). Mon banc ne l'avait pas vu parce qu'il cliquait avec `element.click()`, qui ignore `pointer-events` : **tester un menu avec `page.mouse.click` aux coordonnées de l'élément.**
+
+### Une expression régulière qui empêche la carte de s'ouvrir
+
+Safari avant 16.4 ne connaît pas `(?<=…)`. Ce n'est pas la recherche qui échoue, c'est **le fichier entier** qui ne se lit plus : carte blanche sur un iPad un peu ancien. Jamais de regard en arrière dans `src/` ni `demo/`.
 
 ## Outillage
 
