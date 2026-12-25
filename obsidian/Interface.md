@@ -100,3 +100,18 @@ Retour d'Esteban après une journée d'ajouts : « il y a des options partout, l
 Dans le code : `_buildConfigTab(container, look)` dans `card/edit-panel.ts` construit les deux onglets avec les mêmes contrôles ; `HOUSE_STYLES` porte les styles ; `getPlanLook` / `setPlanLook` lisent et écrivent l'apparence sur le plan (façade et toit restent des données du plan, valables pour tous les niveaux), le reste est dans `rendering`. Sans plan (modèle importé), les styles et le groupe Maison n'apparaissent pas.
 
 Leçon : « tout mettre dans le plan » avait été demandé le matin et c'est ce qui a surchargé le plan. Dessiner et décorer sont deux moments différents. Avant d'ajouter un réglage, se demander s'il mérite d'être visible, ou s'il peut être couvert par un style tout fait.
+
+## Simple d'abord (25 décembre 2026)
+
+Retour d'Esteban : « des options un peu partout », il veut du « plug and play », assisté, avec un mode expert. Et : « tu as pris mon cas comme un cas de figure générique ». Mesuré avant : 9 onglets, 68 commandes dans Apparence.
+
+- **L'accueil de « Modifier »** (`src/card/edit-home.ts`) : Murs et pièces, Meubles, Appareils, Apparence, puis IA. Pas d'onglets ; chaque écran a une flèche de retour, l'éditeur de plan aussi (`onHome`).
+- **Une pièce touchée** (dans la 3D ou la liste) : la meubler, y ajouter un appareil, changer son nom et ses couleurs. `AnchorEditor.onEmptyTap` distingue la touche du geste qui tourne la maison (6 px). La pièce reste éclairée sans redessin continu (`RoomMarks.hold`).
+- **« Afficher toutes les options »** : `settings.show_all`. Sans choix, `showsAll` le déduit : règles, effets, vues enregistrées ou porte reliée à un capteur. Il ne va pas dans `settings.ui`, que « Réinitialiser » efface et dont la présence coche un premier pas.
+- **Sans appareil, on n'en parle pas** : `hasDevices` s'appuie sur `placeable`. Soleil, personnes et météo ne comptent pas.
+- Apparence passe de 68 à 43 commandes (dont 6 styles et les pastilles de couleur).
+- **Essayer sur trois maisons** : sans appareil, avec deux lampes, très équipée. Celle d'Esteban n'est pas le cas général.
+- Un meuble ajouté arrive au milieu de ce que rien ne couvre (`clear`), donc de la pièce choisie. Avant, le calcul du cadrage et celui de la pose différaient.
+- Téléphone : l'accueil et les fiches du plan se mettent en bas, la maison se cadre au-dessus.
+
+Reste à faire, dans cet ordre : Noël rangé dans les décorations (le sapin comme un meuble, jardin compris), « Règles » renommées et expliquées avec des exemples, le menu Explorer et les icônes du bas.

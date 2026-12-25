@@ -48,6 +48,7 @@ const ENTRIES = [
   'src/lamp-stage.ts',
   'src/sharpness.ts',
   'src/state-watch.ts',
+  'src/card/edit-home.ts',
   'src/card/daylight.ts',
   'src/card/sky-paint.ts',
   'src/card/north.ts',

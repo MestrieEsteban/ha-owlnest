@@ -49,7 +49,7 @@ Le lien contient les murs, les meubles et les noms des pièces. Rien de Home Ass
 
 ### Se servir d'une IA
 
-Tout est dans l'onglet **IA** de l'éditeur (le crayon), à côté d'**Appareils** : quatre façons de faire, chacune avec ses étapes en images, et ce qui est déjà en place porte la mention **Fait**.
+Touchez le crayon, puis **IA** : quatre façons de faire, chacune avec ses étapes en images, et ce qui est déjà en place porte la mention **Fait**.
 
 **Rien ne vous oblige à ouvrir votre maison sur internet.** Tout dépend de qui appelle qui :
 
@@ -99,7 +99,7 @@ Ce qu'il dessine n'est qu'une proposition : elle apparaît sur votre carte, et v
   <img src="../assets/draw.gif" alt="Partir d'un modèle, ajouter une fenêtre et pousser un mur pendant que la 3D suit" width="700" />
 </p>
 
-Cliquez sur **Dessiner mon logement** sur la carte, ou ouvrez l'éditeur avec le crayon et choisissez l'onglet **Plan**. Le plan est à gauche, la 3D à droite ; **Plan**, **Plan + 3D** et **3D** passent de l'un à l'autre.
+Cliquez sur **Dessiner mon logement** sur la carte, ou touchez le crayon puis **Murs et pièces**. Le plan est à gauche, la 3D à droite ; **Plan**, **Plan + 3D** et **3D** passent de l'un à l'autre.
 
 - **Pour commencer** : une page blanche, un modèle (studio, une ou deux chambres, maison, meublés), ou **Depuis une image** : chargez un plan ou une photo, réglez son échelle en mesurant une longueur connue, et dessinez par-dessus.
 - **Pièce** (R) : tirez un rectangle. **Mur** (M) : cliquez point après point, tapez une longueur au clavier si besoin, refermez sur un coin pour finir. **Limite** (L) : une ligne invisible qui sépare un espace ouvert en deux pièces (une cuisine ouverte et un salon).
@@ -155,7 +155,7 @@ La télé montre l'affiche du film et éclaire la pièce, le linge tourne dans l
   <img src="../assets/look.gif" alt="Essayer des styles de maison, puis la maison avec son toit sous un ciel nuageux" width="700" />
 </p>
 
-L'onglet **Apparence** rassemble tout ce qui se voit.
+Crayon → **Apparence** rassemble tout ce qui se voit. **Afficher toutes les options** y ajoute les réglages fins.
 
 - **Styles tout faits** : enduit clair, brique, bois, pierre, moderne, sombre. Un clic règle la façade, le soubassement, le toit, le jardin et la couleur du sol.
 - **Maison** : couleur et matière de la façade (lisse, enduit, brique, bois, pierre), un soubassement plus sombre, le toit (ouvert pour voir dedans, ou en pente) et sa couverture (tuiles, ardoise, zinc). Ces réglages appartiennent à la maison dessinée et valent pour tous les étages.
@@ -170,7 +170,7 @@ Le ciel est **Automatique** par défaut : dégagé par beau temps, quelques nuag
 
 [▶ Voir la vidéo de l'import](https://www.youtube.com/watch?v=4hBuNCvALFA) (2 min, en anglais).
 
-Glissez votre plan sur la carte, ou cliquez sur **Importer mon plan** (bandeau de la démo, ou haut de l'onglet **Config** de l'éditeur) et choisissez les fichiers. La carte accepte :
+Glissez votre plan sur la carte, ou cliquez sur **Importer mon plan** (bandeau de la démo, ou onglet **Réglages** de l'éditeur, avec toutes les options) et choisissez les fichiers. La carte accepte :
 
 - le dossier exporté par **Sweet Home 3D** (**Vue 3D → Exporter au format OBJ**), ses fichiers sélectionnés ensemble, ou un zip de ce dossier ;
 - un fichier `.glb`. Un `.gltf` ne s'importe pas tel quel : exportez plutôt un `.glb`.
@@ -367,7 +367,7 @@ Les ouvrants sont des pièces de votre modèle (portes, fenêtres, volets, porte
 
 ### Ajouter un ouvrant
 
-1. Mode édition → onglet **Ouvrants** → **+ Ouvrant**
+1. Crayon → **Afficher toutes les options** → onglet **Ouvrants** → **+ Ouvrant**
 2. Cliquez la porte, la fenêtre ou le volet sur le modèle
 3. Réglez-le dans le panneau qui s'ouvre, vérifiez le mouvement avec **Aperçu**, puis enregistrez la scène
 
@@ -437,7 +437,7 @@ Les effets teintent ou montrent / cachent des objets du modèle d'après une ent
 
 ### Ajouter un effet
 
-1. Mode édition → onglet **Effets** → **+ Effet**
+1. Crayon → **Afficher toutes les options** → onglet **Effets** → **+ Effet**
 2. Cliquez le premier objet sur le modèle (curseur en croix, comme pour les ouvrants). L'arborescence **Objet** permet de choisir un objet ou groupe Blender entier
 3. Optionnel : ajoutez d'autres cibles (ex. tous les radiateurs) avec **+ Cliquer un objet du modèle**, ou **Ctrl+clic** (**⌘+clic** sur Mac) dans l'arborescence **Objet**
 4. Choisissez le type, liez une entité. Tant que le panneau est ouvert, l'effet s'affiche **en direct** sur le modèle ; **Annuler** restaure l'état précédent
@@ -461,7 +461,7 @@ Les vues caméra vous permettent de sauvegarder des points de vue et de naviguer
 
 ### Utilisation
 
-1. Mode édition → onglet **Camera** (ou cliquez l'icône 📷 dans la barre d'outils)
+1. Crayon → **Afficher toutes les options** → onglet **Caméra**
 2. Positionnez la caméra où vous voulez
 3. Cliquez **Capturer la vue** et donnez un nom
 4. La vue apparaît dans la barre de navigation en bas de la scène
@@ -594,7 +594,7 @@ La neige qui tombe reste : elle blanchit le jardin, le toit, le haut des murs et
 
 ## Rendu et apparence
 
-Tous les paramètres de rendu se configurent dans l'onglet **Config** de l'éditeur.
+Tous les paramètres de rendu se configurent dans l'éditeur, onglets **Apparence** et **Réglages**. Cochez d'abord **Afficher toutes les options**.
 
 | Paramètre | Description | Défaut |
 |---|---|---|

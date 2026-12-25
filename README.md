@@ -225,7 +225,7 @@ You can also draw it before installing anything: the [online demo](https://mestr
 
 ### Or draw it yourself
 
-1. Open the plan with the pencil, then the **Plan** tab. Start from a template, a blank page or a picture to trace.
+1. Tap the pencil, then **Draw my home**. Start from a template, a blank page or a picture to trace.
 2. Draw rooms with one drag, add doors and windows on the walls, push walls to the right size.
 3. Add a floor or a basement from the floor bar, and stairs with the **Stairs** tool.
 4. Name the rooms like your Home Assistant areas, then in **Devices**, choose **Place the devices of each room**.

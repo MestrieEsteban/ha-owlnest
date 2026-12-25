@@ -121,6 +121,10 @@ export interface PlanEditorOptions {
    */
   navTabs?: { id: string; label: string; icon: string }[];
   onNavTab?: (id: string) => void;
+  /** Sans onglets : le bouton qui ramène à l'accueil de « Modifier ». */
+  onHome?: () => void;
+  /** Ce qu'on est venu faire : l'outil déjà pris, la pièce déjà choisie et cadrée. */
+  start?: { tool?: 'furniture'; room?: string };
   /**
    * Les niveaux du logement. L'éditeur ne dessine qu'un niveau à la fois : en
    * changer lui rend le plan de l'autre (`null` : rien n'a changé).
@@ -400,11 +404,15 @@ export class PlanEditor {
   /** Sur un téléphone, le conseil prend toute la largeur que laissent les boutons de zoom. */
   private placeHint() {
     const narrow = this.stage.getBoundingClientRect().width < 560, s = this.hintEl.style;
-    s.left = narrow ? '12px' : '50%';
+    // Le tiroir des meubles couvre la gauche : le message se centre dans ce qui reste.
+    const side = this.drawer ? DRAWER_W : 0;
+    s.left = narrow ? `${side + 12}px` : `calc(50% + ${side / 2}px)`;
     s.right = narrow ? '66px' : '';
     s.transform = narrow ? 'none' : 'translateX(-50%)';
-    s.maxWidth = narrow ? 'none' : 'calc(100% - 140px)';
-    s.borderRadius = narrow ? '14px' : '999px';
+    s.maxWidth = narrow ? 'none' : `calc(100% - ${side + 140}px)`;
+    s.borderRadius = narrow || side ? '14px' : '999px';
+    // Sur un téléphone, le tiroir ne laisse pas la place d'un message.
+    s.display = narrow && side ? 'none' : '';
   }
 
   /** Un autre niveau à dessiner : son plan, et un historique neuf (annuler ne traverse pas les étages). */
@@ -478,6 +486,15 @@ export class PlanEditor {
         // Le plus petit : la coche seule, plutôt qu'une troisième ligne de boutons.
         + ' @container (max-width: 356px) { .owp-top .owp-done { font-size: 0 !important; gap: 0 !important; } }';
       top.append(st);
+    } else if (opts.onHome) {
+      const home = this.pill(t('editTitle'), () => opts.onHome!(), false, 'back');
+      home.dataset.act = 'home';
+      title.replaceChildren(home);
+      title.classList.add('owp-home');
+      // Sur un téléphone : revenir et terminer en haut, le reste dessous. Deux lignes, pas trois.
+      const st = document.createElement('style');
+      st.textContent = '@container (max-width: 560px) { .owp-top .owp-home { order: -2; } .owp-top .owp-done { order: -1; margin-left: auto; } }';
+      top.append(st);
     }
     this.modeBar = el('div', `display:flex;background:${C.chrome2};border:1px solid ${C.line};border-radius:10px;padding:3px;gap:2px;flex-shrink:0;`);
     this.modeBar.className = 'owp-modes';
@@ -506,7 +523,7 @@ export class PlanEditor {
     zoom.append(
       this.stageButton('plus', () => this.zoomBy(1.25)),
       this.stageButton('minus', () => this.zoomBy(0.8)),
-      this.stageButton('fit', () => { this.fit(); this.render(); }),
+      this.stageButton('fit', () => { this.framed = null; this.fit(); this.render(); }),
     );
     this.bubble = el('div', [
       'position:absolute', 'z-index:2', 'top:12px', 'right:12px', 'width:250px', 'max-height:calc(100% - 24px)', 'overflow-y:auto',
@@ -548,8 +565,16 @@ export class PlanEditor {
     this.resize.observe(this.root);
     this.setMode(this.plan.walls.length ? 'split' : 'plan');
     this.renderFloorBar();
-    this.refresh();
+    const start = opts.start;
+    if (start?.room && this.plan.rooms.some((r) => r.id === start.room)) {
+      this.framed = start.room;
+      if (!start.tool) this.sel = { type: 'room', id: start.room };
+    }
+    if (start?.tool) this.setTool(start.tool);
+    else this.refresh();
   }
+  /** La pièce à cadrer à la place du plan entier, jusqu'à ce qu'on le redemande. */
+  private framed: string | null = null;
 
   // ── Cycle de vie ─────────────────────────────────────────────────────────
 
@@ -838,18 +863,26 @@ export class PlanEditor {
   private fit() {
     const { w, h } = this.box();
     let x0 = -6, x1 = 6, y0 = -4, y1 = 4;
-    if (this.plan.nodes.length) {
-      x0 = Math.min(...this.plan.nodes.map((n) => n.x)); x1 = Math.max(...this.plan.nodes.map((n) => n.x));
-      y0 = Math.min(...this.plan.nodes.map((n) => n.y)); y1 = Math.max(...this.plan.nodes.map((n) => n.y));
+    const room = this.framed ? this.plan.rooms.find((r) => r.id === this.framed) : null;
+    const pts: readonly Pt[] = (room && this.faceOf(room.seed)?.poly) || this.plan.nodes;
+    if (pts.length) {
+      x0 = Math.min(...pts.map((n) => n.x)); x1 = Math.max(...pts.map((n) => n.x));
+      y0 = Math.min(...pts.map((n) => n.y)); y1 = Math.max(...pts.map((n) => n.y));
     }
+    const air = pts === this.plan.nodes || !pts.length ? 2.5 : 1.4;
     // La bulle de réglages couvre la droite, le tiroir des meubles la gauche :
     // on cadre dans ce qui reste.
     // Sur un téléphone, la bulle est repliée : le plan prend toute la largeur.
-    const left = this.drawer ? DRAWER_W : 0;
-    const usable = Math.max(w - left - (w < 560 ? 0 : 280), (w - left) * 0.55);
-    this.view.scale = Math.max(12, Math.min(140, Math.min(usable / (x1 - x0 + 2.5), (h - 80) / (y1 - y0 + 2.5))));
+    const { left, usable } = this.clear(w);
+    this.view.scale = Math.max(12, Math.min(140, Math.min(usable / (x1 - x0 + air), (h - 80) / (y1 - y0 + air))));
     this.view.cx = (x0 + x1) / 2 - (left + usable / 2 - w / 2) / this.view.scale;
     this.view.cy = (y0 + y1) / 2;
+  }
+
+  /** La largeur de plan que rien ne couvre : ni le tiroir des meubles, ni la bulle de réglages. */
+  private clear(w: number) {
+    const left = this.drawer ? DRAWER_W : 0;
+    return { left, usable: Math.max(w - left - (w < 560 ? 0 : 280), (w - left) * 0.55) };
   }
 
   private zoomBy(k: number, at?: { clientX: number; clientY: number }) {
@@ -2223,12 +2256,14 @@ export class PlanEditor {
     this.commit();
     const { w, h } = this.box();
     // Le milieu de ce qui est visible, entre le tiroir et la bulle de réglages.
-    const left = this.drawer ? DRAWER_W : 0;
-    const at = this.toPlan({ clientX: this.box().left + left + (w - left - 270) / 2, clientY: this.box().top + h / 2 });
+    const { left, usable } = this.clear(w);
+    const at = this.toPlan({ clientX: this.box().left + left + usable / 2, clientY: this.box().top + h / 2 });
     const it: PlanItem = { id: newId('i'), model, x: round3(at.x), y: round3(at.y), rotation: 0, ...(name ? { name } : {}) };
     this.plan.items = [...(this.plan.items ?? []), it];
     this.sel = { type: 'item', id: it.id };
     this.changed();
+    // Sur un téléphone, le tiroir cache le plan : il se referme sur le meuble posé.
+    if (this.stage.getBoundingClientRect().width < 560 && this.root.getBoundingClientRect().width < 700) this.setTool('select');
   }
 
   private drawItem(svg: SVGElement, it: PlanItem, px: (n: number) => number) {
@@ -2265,7 +2300,7 @@ export class PlanEditor {
     if (this.tool !== 'furniture') {
       // Le tiroir se referme : le plan reprend la place qu'il avait.
       if (this.drawer) { this.view.cx += DRAWER_W / 2 / this.view.scale; this.render(); }
-      this.drawer?.remove(); this.drawer = null; return;
+      this.drawer?.remove(); this.drawer = null; this.placeHint(); return;
     }
     if (!this.drawer) {
       // Le tiroir couvre la gauche : le plan glisse d'autant vers la droite.
@@ -2275,6 +2310,7 @@ export class PlanEditor {
         `border-right:1px solid ${C.line}`, 'display:flex', 'flex-direction:column', 'z-index:3', 'box-shadow:6px 0 18px rgba(0,0,0,0.18)',
       ].join(';'));
       this.stage.append(this.drawer);
+      this.placeHint();
     }
     const box = this.drawer;
     box.innerHTML = '';
@@ -2775,6 +2811,12 @@ export class PlanEditor {
     this.bubble.style.width = '250px';
     this.bubble.style.padding = '14px';
     const sel = this.sel;
+    // Sur un téléphone, la fiche de ce qu'on a choisi se met en bas : le plan reste visible au-dessus.
+    const low = !!sel && this.stage.getBoundingClientRect().width < 560 && this.root.getBoundingClientRect().width < 700;
+    Object.assign(this.bubble.style, low
+      ? { top: 'auto', bottom: '8px', left: '8px', right: '8px', width: 'auto', maxHeight: '42%' }
+      : { top: '12px', bottom: '', left: '', right: '12px', maxHeight: 'calc(100% - 24px)' });
+    this.hintEl.style.visibility = low ? 'hidden' : '';
     if (sel?.type === 'room') return this.roomBubble(sel.id);
     if (sel?.type === 'wall') return this.wallBubble(sel.id);
     if (sel?.type === 'opening') return this.openingBubble(sel.id);

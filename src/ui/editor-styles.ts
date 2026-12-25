@@ -58,6 +58,9 @@ export const EDITOR_STYLES = `
 .ow-edbar.ow-phone .ow-edtitle { display: none; }
 .ow-edbar.ow-phone .ow-tabs { order: -1; flex: 1 0 100%; justify-content: space-between; }
 .ow-edbar.ow-phone .ow-edact { margin-left: auto; }
+/* Sans onglets, une seule ligne suffit partout. */
+@container (min-width: 760px) { .ow-simple .ow-edtitle span { display: inline; } }
+.ow-edbar.ow-phone.ow-simple { height: ${BAR_H}px; flex-wrap: nowrap; }
 .ow-ed-floors { position: absolute; left: 12px; top: calc(var(--ow-bar-h, ${BAR_H}px) + 12px); z-index: 14; pointer-events: auto; display: flex; gap: 2px;
   padding: 3px; border-radius: 11px; background: var(--ow-chrome); border: 1px solid var(--ow-line); box-shadow: var(--ow-shadow);
   max-width: calc(100% - var(--ow-dock, 0px) - 24px); overflow-x: auto; scrollbar-width: none; }
@@ -65,6 +68,25 @@ export const EDITOR_STYLES = `
 .ow-floor-tag { margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 600; vertical-align: 1px;
   background: var(--ow-chrome2); border: 1px solid var(--ow-line); color: var(--ow-muted); }
 .ow-edpanel.ow-phone { top: ${BAR_H_PHONE}px; width: 100%; }
+.ow-edpanel.ow-phone.ow-simple { top: ${BAR_H}px; }
+.ow-tab[data-tab="home"] span { display: none; }
+/* L'accueil de « Modifier ». Sur un téléphone, il laisse voir la maison : on peut y toucher une pièce. */
+.ow-home { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 6px 16px; display: flex; flex-direction: column; }
+.ow-home-t { margin: 0; padding: 0 10px 8px; font: 700 15px ${FONT}; color: var(--ow-text); }
+.ow-home-row { width: calc(100% - 8px); margin: 1px 4px; border: 0; background: transparent; color: var(--ow-text); font-family: ${FONT}; text-align: left; min-height: 48px; }
+.ow-dev.ow-home-row .ow-nm b, .ow-dev.ow-home-row .ow-nm span { white-space: normal; line-height: 1.35; }
+.ow-home-row > svg { color: var(--ow-muted); flex: none; }
+.ow-home-rooms { margin: 12px 10px 0; padding-top: 12px; border-top: 1px solid var(--ow-line); font-size: 13px; }
+.ow-home-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ow-home-all { display: flex; align-items: flex-start; gap: 10px; margin: 14px 10px 0; padding-top: 12px; border-top: 1px solid var(--ow-line); font-size: 13px; cursor: pointer; }
+.ow-home-all input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--ow-acc); cursor: pointer; }
+.ow-back { display: flex; align-items: center; gap: 6px; align-self: flex-start; margin: 8px 8px 0; padding: 8px; border: 0; border-radius: 9px; background: transparent;
+  color: var(--ow-acc); font: 600 12.5px ${FONT}; cursor: pointer; flex-shrink: 0; }
+.ow-back:hover { background: var(--ow-chrome2); }
+.ow-home > .ow-back { margin: -6px 0 6px 2px; }
+.ow-edpanel.ow-phone.ow-at-home { top: auto; max-height: 52%; border-left: 0; border-top: 1px solid var(--ow-line); border-radius: 14px 14px 0 0; transform: translateY(105%); }
+.ow-edpanel.ow-phone.ow-at-home.ow-panel-open { transform: none; }
+.ow-phone .ow-home-row { min-height: 44px; padding-block: 4px; }
 
 /*
  * Le contenu repris de l'ancien inspecteur était écrit pour un panneau de

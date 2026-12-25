@@ -49,7 +49,7 @@ The link holds the walls, the furniture and the names of the rooms. Nothing from
 
 ### Using an AI
 
-Everything is in the **AI** tab of the editor (the pencil), next to **Devices**: four ways, each with its steps in pictures, and what is already done is marked **Done**.
+Tap the pencil, then **AI**: four ways, each with its steps in pictures, and what is already done is marked **Done**.
 
 **You never have to open your home to the internet.** It depends on who calls whom:
 
@@ -99,7 +99,7 @@ What it draws is only a proposal: it shows up on your card, and you keep it or n
   <img src="../assets/draw.gif" alt="Starting from a template, adding a window and pushing a wall while the 3D follows" width="700" />
 </p>
 
-Click **Draw my home** on the card, or open the editor with the pencil and choose the **Plan** tab. The plan is on the left, the 3D on the right; **Plan**, **Plan + 3D** and **3D** switch between them.
+Click **Draw my home** on the card, or tap the pencil, then **Walls and rooms**. The plan is on the left, the 3D on the right; **Plan**, **Plan + 3D** and **3D** switch between them.
 
 - **Start**: a blank page, a template (studio, one or two bedrooms, house, furnished), or **From a picture**: load a plan or a photo, set its scale by measuring one known length, and draw on top.
 - **Room** (R): drag a rectangle. **Wall** (M): click point after point, type a length on the keyboard if you like, close on a corner to finish. **Boundary** (L): an invisible line that splits an open space into two rooms (an open kitchen and a living room).
@@ -155,7 +155,7 @@ The TV shows the artwork of the film and lights up the room, the laundry turns i
   <img src="../assets/look.gif" alt="Trying house styles, then the house with its roof under a cloudy sky" width="700" />
 </p>
 
-The **Look** tab gathers everything you see.
+Pencil → **Look** gathers everything you see. **Show all options** adds the fine settings.
 
 - **Ready-made styles**: light render, brick, timber, stone, modern, dark. One tap sets the facade, the plinth, the roof, the garden and the ground colour.
 - **House**: facade colour and material (smooth, render, brick, timber, stone), a darker plinth, the roof (open to see inside, or pitched) and its covering (clay tiles, slate, zinc). These belong to the drawn home and apply to every floor.
@@ -170,7 +170,7 @@ The sky is **Automatic** by default: clear in sunny weather, a few clouds when i
 
 [▶ Watch the import video](https://www.youtube.com/watch?v=4hBuNCvALFA) (2 min).
 
-Drop your plan onto the card, or click **Import my floor plan** (demo banner, or top of the editor's **Config** tab) and pick the files. The card accepts:
+Drop your plan onto the card, or click **Import my floor plan** (demo banner, or the editor's **Settings** tab, with all options shown) and pick the files. The card accepts:
 
 - the folder exported by **Sweet Home 3D** (**3D view → Export to OBJ format**), its files selected together, or a zip of it;
 - a `.glb` file. A `.gltf` cannot be imported as is: export a `.glb` instead.
@@ -367,7 +367,7 @@ Openings are pieces of your model (doors, windows, shutters, a dishwasher or ove
 
 ### Adding an opening
 
-1. Edit mode → **Openings** tab → **+ Opening**
+1. Pencil → **Show all options** → **Openings** tab → **+ Opening**
 2. Click the door, window or shutter on the model
 3. Configure it in the panel that opens, use **Preview** to check the movement, then save the scene
 
@@ -437,7 +437,7 @@ Effects tint or show/hide model objects from a Home Assistant entity, without mo
 
 ### Adding an effect
 
-1. Edit mode → **Effects** tab → **+ Effect**
+1. Pencil → **Show all options** → **Effects** tab → **+ Effect**
 2. Click the first object on the model (crosshair cursor, same as openings). Use the **Object** tree to pick a whole Blender object or group
 3. Optionally add more targets (e.g. every radiator): **+ Click an object on the model**, or **Ctrl+click** (**⌘+click** on Mac) rows in the **Object** tree
 4. Choose the type, link an entity. While the panel is open, the effect is shown **live** on the model; **Cancel** restores the previous state
@@ -461,7 +461,7 @@ Camera views let you save viewpoints and navigate between them with smooth anima
 
 ### Usage
 
-1. Edit mode → **Camera** tab (or click the 📷 icon in the toolbar)
+1. Pencil → **Show all options** → **Camera** tab
 2. Position the camera where you want
 3. Click **Capture view** and give it a name
 4. The view appears in the navigation bar at the bottom of the scene
@@ -594,7 +594,7 @@ Fallen snow stays: it covers the garden, the roof, the top of the walls and the 
 
 ## Rendering and appearance
 
-All rendering settings are configurable in the editor's **Config** tab.
+All rendering settings are in the editor, in the **Look** and **Settings** tabs. Tick **Show all options** first.
 
 | Setting | Description | Default |
 |---|---|---|

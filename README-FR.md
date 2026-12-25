@@ -225,7 +225,7 @@ Vous pouvez aussi la dessiner avant d'installer quoi que ce soit : la [démo en 
 
 ### Ou la dessiner vous-même
 
-1. Ouvrez le plan avec le crayon, puis l'onglet **Plan**. Partez d'un modèle, d'une page blanche ou d'une image à décalquer.
+1. Touchez le crayon, puis **Dessiner ma maison**. Partez d'un modèle, d'une page blanche ou d'une image à décalquer.
 2. Tracez les pièces d'un glissé, posez portes et fenêtres sur les murs, poussez les murs à la bonne taille.
 3. Ajoutez un étage ou un sous-sol depuis la barre des niveaux, et un escalier avec l'outil **Escalier**.
 4. Nommez les pièces comme vos pièces de Home Assistant, puis dans **Appareils**, choisissez **Poser les appareils de chaque pièce**.

@@ -49,6 +49,9 @@ export class RoomMarks {
     this.host.redraw();
   }
 
+  /** Laisse une pièce éclairée (`étage:pièce`), sans rien redessiner une fois allumée. `null` l'éteint. */
+  hold(room: string | null) { this.glow(room ? [room] : [], '#38bdf8', Infinity); }
+
   think(on: boolean) { this.thinking = on; this.clock = 0; if (on) this.ink = new THREE.Color('#38bdf8'); this.host.redraw(); }
 
   /** Des valeurs posées dans les pièces. */
@@ -97,7 +100,7 @@ export class RoomMarks {
       if (!r.mesh.visible) { r.mesh.visible = true; m.opacity = 0; }
       m.opacity = next;
       m.color.copy(this.ink);
-      moving = true;
+      if (left !== Infinity || Math.abs(next - goal) > 0.004) moving = true;
     });
     for (const r of this.rooms) if (r.label) followRoom(r.label, r.at, r.area, host.camera, host.canvas);
     if (moving) host.redraw();

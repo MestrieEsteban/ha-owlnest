@@ -27,6 +27,9 @@ export class AnchorEditor {
   onChanged: (() => void) | null = null;
   onToolChange: ((tool: EditorTool) => void) | null = null;
   onSelectionChange: ((key: string | null) => void) | null = null;
+  /** Une touche brève à côté de tout repère : dans une pièce, ou dehors. */
+  onEmptyTap: ((e: PointerEvent) => void) | null = null;
+  private _emptyDown: { x: number; y: number } | null = null;
   onDragStart: ((type: 'grab' | 'rotate' | 'gizmo') => void) | null = null;
   onDragEnd: (() => void) | null = null;
   /** Called by undo() when the anchor undo stack is empty — allows EditPanel to chain card/rule undo. */
@@ -756,6 +759,8 @@ export class AnchorEditor {
       return el;
     };
     const active = getDeepActive();
+    // Une fenêtre ouverte par-dessus gère ses touches : Échap la ferme, les flèches parcourent sa liste.
+    if (active?.closest('dialog[open]')) return;
     const inInput = active instanceof HTMLInputElement
       || active instanceof HTMLTextAreaElement
       || (active instanceof HTMLElement && active.isContentEditable);
@@ -894,6 +899,7 @@ export class AnchorEditor {
       this._clearGizmo(); this._clearRotGizmo();
       this._selectedKey = null;
       this.onSelectionChange?.(null);
+      this._emptyDown = { x: e.clientX, y: e.clientY };
     }
 
     // Add tool
@@ -1037,6 +1043,10 @@ export class AnchorEditor {
   };
 
   private _onPointerUp = (e: PointerEvent) => {
+    const down = this._emptyDown;
+    this._emptyDown = null;
+    // Tourner autour de la maison commence aussi par une touche dans le vide.
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) this.onEmptyTap?.(e);
     if (this._directDragKey) {
       // Tap without drag — just a selection, pointer was captured
       this._canvas.releasePointerCapture(e.pointerId);

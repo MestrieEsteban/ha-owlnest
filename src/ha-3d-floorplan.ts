@@ -101,6 +101,8 @@ import { LAYERS, cssAt, feeds, isOutside, layerOf, valuesNow, type LayerId, type
 import { Replay, TOMORROW } from './replay/replay';
 import { lookAhead } from './replay/tomorrow';
 import { EditPanel, editorTabs } from './card/edit-panel';
+import { hasDevices, showsAll } from './card/edit-home';
+import { BAR_H } from './ui/editor-styles';
 import { SceneCardRenderer } from './cards/renderer';
 import { PanelGizmo } from './panels/gizmo';
 import type { SceneCard, SceneCardType } from './cards/types';
@@ -1135,6 +1137,8 @@ export class Ha3dFloorplan extends HTMLElement {
 
   private _talk: Talk | null = null;
   private _marks: RoomMarks | null = null;
+  /** La pièce choisie dans l'accueil de « Modifier ». */
+  private _editMarks: RoomMarks | null = null;
   /** La vue d'avant la conversation, pour y revenir si personne n'a bougé entre-temps. */
   private _talkFrom: { pos: THREE.Vector3; target: THREE.Vector3; floor: number; moved: boolean } | null = null;
   /** D'où l'on regarde, pour y revenir. Le mode qu'on vient de quitter rend peut-être la vue en ce moment : c'est alors là qu'elle va. */
@@ -2201,7 +2205,7 @@ export class Ha3dFloorplan extends HTMLElement {
    * import. Par-dessus un modèle importé, le modèle est gardé dans la scène :
    * effacer toutes les pièces le fait revenir.
    */
-  openPlanEditor() {
+  openPlanEditor(start?: { tool?: 'furniture'; room?: string }) {
     const sceneId = this._getActiveSceneId();
     if (this._planEditor || !this.overlayContainer || !sceneId) return;
     this._leaveModes();
@@ -2244,6 +2248,13 @@ export class Ha3dFloorplan extends HTMLElement {
       const house: Record<string, unknown> = {};
       for (const key of HOUSE) { house[key] = level[key]; delete level[key]; }
       return { ...withFloorDoc(root, k, level as unknown as PlanDoc), ...house };
+    };
+    const leaveTo = (id: string) => {
+      // Le plein écran reste : l'éditeur de la maison prend le relais du plan.
+      this._setFullscreen('edit', true);
+      this._planEditor?.close();
+      if (this.modelLoaded && this._modelRoot) this._enterEditMode(id);
+      else this._setFullscreen('edit', false);
     };
     // Dessiner par-dessus la démo repart d'une scène vierge.
     const leaveDemo = (plan: PlanDoc) => {
@@ -2422,14 +2433,11 @@ export class Ha3dFloorplan extends HTMLElement {
       importFurniture: async (files) => (await importModel(this._hass as unknown as UploadHass, files, () => {})).url,
       importSh3d: () => pickFiles((files) => void this._importModel(files)),
       north: { facing: () => this._effectiveConfig.rendering?.house_orientation ?? 0, dial: (turned) => this._northDial(turned) },
-      navTabs: editorTabs(true),
-      onNavTab: (id) => {
-        // Le plein écran reste : l'éditeur de la maison prend le relais du plan.
-        this._setFullscreen('edit', true);
-        this._planEditor?.close();
-        if (this.modelLoaded && this._modelRoot) this._enterEditMode(id);
-        else this._setFullscreen('edit', false);
-      },
+      navTabs: showsAll(this._scene) ? editorTabs(true) : undefined,
+      onNavTab: leaveTo,
+      // Sans maison à montrer, l'accueil n'a rien à proposer.
+      onHome: () => leaveTo('home'),
+      start,
       onLayout: (covered, below) => {
         this._viewShift = covered;
         this._viewLift = below;
@@ -4472,6 +4480,18 @@ export class Ha3dFloorplan extends HTMLElement {
     const dbl = e.timeStamp - prev.t < DOUBLE_TAP && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 30;
     this._lastFloorTap = dbl ? { t: 0, x: 0, y: 0 } : { t: e.timeStamp, x: e.clientX, y: e.clientY };
     if (!dbl) return false;
+    const room = this._roomUnder(e);
+    const target = room && room.id !== this._ui?.activeRoomId ? room.id : null;
+    this._ui?.setActiveView(null);
+    this._ui?.setActiveRoom(target);
+    this._flyToRoom(target);
+    return true;
+  }
+
+  /** La pièce de l'étage montré sous le doigt. */
+  private _roomUnder(e: PointerEvent): RoomView | null {
+    const plan = this._plan;
+    if (!plan || !this.camera || !this.canvas) return null;
     const rect = this.canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(
       ((e.clientX - rect.left) / rect.width) * 2 - 1,
@@ -4481,14 +4501,31 @@ export class Ha3dFloorplan extends HTMLElement {
     ray.setFromCamera(ndc, this.camera);
     const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(this._groundY + this._floorLift()));
     const hit = new THREE.Vector3();
-    const room = ray.ray.intersectPlane(floor, hit)
-      ? roomOfPoint(this._rooms(), this._planOrigin(plan), hit.x, hit.z)
-      : null;
-    const target = room && room.id !== this._ui?.activeRoomId ? room.id : null;
-    this._ui?.setActiveView(null);
-    this._ui?.setActiveRoom(target);
-    this._flyToRoom(target);
-    return true;
+    return ray.ray.intersectPlane(floor, hit) ? roomOfPoint(this._rooms(), this._planOrigin(plan), hit.x, hit.z) : null;
+  }
+
+  /** Un appareil choisi pour cette pièce : posé dedans, là où il gêne le moins les autres. */
+  private _addDeviceTo(room: { id: string; name: string }) {
+    const hass = this._hass, plan = this._plan, editor = this._editor, view = this._rooms().find((r) => r.id === room.id);
+    if (!hass || !plan || !editor || !view || !this.overlayContainer) return;
+    const reg = cachedRegistry(), area = matchRooms([view], [...reg.areas.values()].flatMap((a) => [a.name, ...(a.aliases ?? [])].map((name) => ({ id: a.area_id, name })))).get(view.id);
+    const placed = new Set([...editor.anchors.values()].map((a) => a.entity).filter(Boolean));
+    openEntityPicker({
+      container: this.overlayContainer, hass, placed,
+      best: (id) => (area && areaOf(cachedRegistry(), id)?.area_id === area && placeable(id, hass.states[id]?.attributes ?? {}) ? 1 : 0),
+      onPick: (id) => {
+        const origin = this._planOrigin(plan), floor = this._groundY + this._floorLift();
+        const y = id.startsWith('light.') ? floor + ((this._activeDoc() ?? plan).wallHeight ?? 2.5) - 0.35 : floor + 1.4;
+        const taken = [...editor.anchors.values()].map((a) => ({ x: a.position.x + origin.x, y: a.position.z + origin.y }));
+        const free = (p: { x: number; y: number }) => Math.min(9, ...taken.map((q) => Math.hypot(p.x - q.x, p.y - q.y)));
+        const at = spreadPoints(view.poly, 9).sort((a, b) => free(b) - free(a))[0];
+        if (!at) return;
+        const name = displayName(cachedRegistry(), hass, id);
+        editor.addMany([{ entity: id, label: name, position: new THREE.Vector3(at.x - origin.x, y, at.y - origin.y) }]);
+        this._editPanel?.updateAnchorList();
+        this._showToast(t('homeDeviceAdded').replace('{name}', name).replace('{room}', room.name));
+      },
+    });
   }
 
   /** La caméra vole au-dessus d'une pièce ; `null` revient à toute la maison. */
@@ -5026,11 +5063,32 @@ export class Ha3dFloorplan extends HTMLElement {
     this._editPanel.setInitialTab(tab);
     // Le panneau ancré à droite : la 3D se recentre sur ce qui reste visible.
     this._editPanel.onDock = (px) => { this._viewShift = -px; this._applyViewShift(); };
+    this._editPanel.onSheet = (px) => {
+      if (this._editMode) { this._raiseView(px, px ? BAR_H : 0); return; }
+      this._liftTo = null;
+      this._viewLift = this._viewTop = 0;
+      this._applyViewShift();
+    };
     this._editPanel.onLightHostsChanged = () => this._refreshLightHosts();
     console.debug('[Owlnest] import:', {
       admin: this._hass?.user?.is_admin, scene: this._getActiveSceneId(), backendDown: this._backendDown,
     });
-    this._editPanel.onDrawPlan = () => this.openPlanEditor();
+    this._editPanel.onDrawPlan = (tool) => this.openPlanEditor(tool && { tool });
+    this._editPanel.homeApi = {
+      facts: () => ({ all: showsAll(this._scene), draws: true, plan: !!this._plan && !this._isDemo, devices: hasDevices(this._hass?.states) || !!this._editor?.anchors.size }),
+      rooms: () => this._rooms(),
+      light: (room) => {
+        if (room && !this._editMarks && this.scene && this.camera && this.canvas) this._editMarks = this._newMarks(this.overlayContainer!, this.scene, this.camera, this.canvas);
+        this._editMarks?.hold(room ? `${this._floorIndex()}:${room.id}` : null);
+      },
+      goRoom: (to, room) => {
+        if (to === 'device') this._addDeviceTo(room);
+        else this.openPlanEditor({ room: room.id, ...(to === 'furniture' ? { tool: to } : {}) });
+      },
+    };
+    this._editor.onEmptyTap = (e) => {
+      if (this._plan && !this._isDemo) this._editPanel?.pickRoom(this._roomUnder(e));
+    };
     this._editPanel.aiGuide = {
       hass: () => this._hass as unknown as AiHass | null,
       link: () => this._assistantLink(),
@@ -5207,6 +5265,8 @@ export class Ha3dFloorplan extends HTMLElement {
     this._editPanel?.markSaved();
 
     this._editor!.deactivate();
+    this._editMarks?.dispose();
+    this._editMarks = null;
     this._lampAnchorsToPlan(editable);
 
     this.anchors.forEach((entry) => {
@@ -6227,6 +6287,7 @@ export class Ha3dFloorplan extends HTMLElement {
     this._autos?.step(dt);
     this._layers?.step(dt);
     this._marks?.step(dt);
+    this._editMarks?.step(dt);
     this._idle?.step(dt);
     if (this._christmas && this.camera && this.renderer && this._christmas.step(dt, this.camera, this.renderer.domElement.height, this._quality.particleScale < 0.5 || this._calm)) this._dirty = true;
 

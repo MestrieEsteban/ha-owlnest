@@ -1,3 +1,4 @@
+import { EditHome, type EditHomeOptions, type HomeRoom } from './edit-home';
 import { AiGuide, type GuideApi } from '../ai/guide';
 import type { Hass, CardConfig, EditableAnchor, CameraView, SceneSettings } from '../types';
 import type { SceneCard, SceneCardType } from '../cards/types';
@@ -129,9 +130,10 @@ export interface SetupStep {
   done: boolean;
 }
 
-/** Les onglets de l'éditeur de la maison, dans l'ordre. Le plan ouvre son propre éditeur. */
+/** Les onglets de l'éditeur avec toutes les options, dans l'ordre. Le plan ouvre son propre éditeur. */
 export function editorTabs(withPlan: boolean): { id: string; icon: string; label: string }[] {
   return [
+    { id: 'home', icon: 'home', label: t('editTitle') },
     ...(withPlan ? [{ id: 'plan', icon: 'plan', label: t('tabPlan') }] : []),
     { id: 'ai', icon: 'ai', label: t('tabAi') },
     { id: 'anchors', icon: 'bulb', label: t('tabDevices') },
@@ -367,7 +369,17 @@ export class EditPanel {
   /** Remplace les ouvrants par ceux reconnus, capteurs gardés. */
   onReplaceDetectedOpenings?: () => Promise<void>;
   /** Ouvre l'éditeur de plan, pour dessiner son logement dans la carte. */
-  onDrawPlan?: () => void;
+  onDrawPlan?: (tool?: 'furniture') => void;
+  /** L'accueil de « Modifier » : la maison vue par l'éditeur, et ses pièces. */
+  homeApi?: Pick<EditHomeOptions, 'facts' | 'rooms' | 'goRoom' | 'light'>;
+  private _home: EditHome | null = null;
+  private get _all(): boolean { return this.homeApi?.facts().all ?? true; }
+  /** Une pièce touchée dans la maison : l'accueil montre ce qu'on peut en faire. */
+  pickRoom(room: HomeRoom | null) {
+    if (this._activeInspectorTab !== 'home' || !this._home) return;
+    this._home.pick(room);
+    if (room && this._narrow) this._setPanelOpen(true);
+  }
   /** Ce que l'onglet « IA » sait faire de cette maison. */
   aiGuide?: GuideApi;
   private _guide: AiGuide | null = null;
@@ -590,9 +602,20 @@ export class EditPanel {
   /** La 3D se décale de la largeur du panneau ancré à droite (0 : rien ne la couvre). */
   onDock?: (px: number) => void;
 
+  /** Hauteur que l'accueil couvre en bas de la carte, sur un téléphone : la maison se cadre au-dessus. */
+  onSheet?: (px: number) => void;
+  private _sheet = 0;
+  private _paintSheet() {
+    const p = this._panel;
+    const px = p && this._panelOpen && p.classList.contains('ow-phone') && p.classList.contains('ow-at-home') ? p.offsetHeight : 0;
+    if (px === this._sheet) return;
+    this._sheet = px;
+    this.onSheet?.(px);
+  }
+
   /** L'onglet à ouvrir en entrant, par exemple en revenant de l'éditeur de plan. */
-  setInitialTab(id?: string) {
-    if (!id || id === 'plan') return;
+  setInitialTab(id = 'home') {
+    if (id === 'plan') return;
     this._activeInspectorTab = id === 'config' ? 'settings' : id;
     // Sur un téléphone le panneau est replié : on a demandé cet onglet, il s'ouvre.
     this._panelOpen = true;
@@ -659,6 +682,7 @@ export class EditPanel {
       b.type = 'button';
       b.className = 'ow-tab';
       b.dataset.tab = tab.id;
+      b.setAttribute('aria-label', tab.label);
       b.setAttribute('role', 'tab');
       b.title = tab.label;
       const label = document.createElement('span');
@@ -709,7 +733,9 @@ export class EditPanel {
     steps.addEventListener('click', () => this._openSetupMenu(steps));
     act.append(save, steps, panelBtn, undo, redo, help, done);
 
-    bar.append(title, tabs, act);
+    // Sans toutes les options, l'accueil du panneau suffit : pas d'onglets.
+    if (this._all) bar.append(title, tabs, act);
+    else { act.style.marginLeft = 'auto'; bar.append(title, act); }
     this.overlayContainer.appendChild(bar);
     this._bar = bar;
     this._paintTabs();
@@ -721,7 +747,7 @@ export class EditPanel {
   private _paintSteps() {
     const btn = this._bar?.querySelector<HTMLButtonElement>('[data-act="steps"]');
     if (!btn) return;
-    const steps = this.getSetupSteps?.() ?? [];
+    const steps = this._steps();
     const done = steps.filter((s) => s.done).length;
     // `hidden` ne suffit pas : la classe impose un `display`.
     btn.style.display = !steps.length || done === steps.length ? 'none' : '';
@@ -739,9 +765,15 @@ export class EditPanel {
     btn.title = t('setupTitle');
   }
 
+  /** Les ouvrants et les vues ne font partie des premiers pas qu'avec toutes les options ; les appareils, que s'il y en a. */
+  private _steps(): SetupStep[] {
+    const f = this.homeApi?.facts();
+    return (this.getSetupSteps?.() ?? []).filter((s) => !f || f.all || (s.id !== 'opening' && s.id !== 'view' && (s.id !== 'device' || f.devices)));
+  }
+
   /** La liste des premiers pas : chaque étape cochée ou à faire, et où la faire. */
   private _openSetupMenu(btn: HTMLElement) {
-    const steps = this.getSetupSteps?.() ?? [];
+    const steps = this._steps();
     const LABEL: Record<SetupStep['id'], [StringKey, StringKey, string]> = {
       plan: ['setupPlan', 'setupPlanHint', 'plan'],
       device: ['setupDevice', 'setupDeviceHint', 'bulb'],
@@ -805,7 +837,7 @@ export class EditPanel {
   }
 
   private _paintTabs() {
-    const active = this._activeInspectorTab ?? 'anchors';
+    const active = this._activeInspectorTab ?? 'home';
     this._bar?.querySelectorAll<HTMLButtonElement>('.ow-tab').forEach((b) => {
       const on = b.dataset.tab === active;
       b.classList.toggle('ow-on', on);
@@ -829,21 +861,25 @@ export class EditPanel {
       if (!narrow) this._panelOpen = false;
     }
     // Un téléphone : les onglets prennent toute une ligne, la barre double de hauteur.
-    const phone = this.cardContainer.clientWidth < 560;
+    const phone = this.cardContainer.clientWidth < 560, simple = !this._all;
+    this._bar?.classList.toggle('ow-simple', simple);
+    this._panel?.classList.toggle('ow-simple', simple);
     this._bar?.classList.toggle('ow-narrow', narrow);
     this._bar?.classList.toggle('ow-phone', phone);
     this._panel?.classList.toggle('ow-narrow', narrow);
     this._panel?.classList.toggle('ow-phone', phone);
-    this.cardContainer.style.setProperty('--ow-bar-h', `${phone ? BAR_H_PHONE : BAR_H}px`);
+    this.cardContainer.style.setProperty('--ow-bar-h', `${phone && !simple ? BAR_H_PHONE : BAR_H}px`);
     this._panel?.classList.toggle('ow-panel-open', this._panelOpen);
     if (this._panel) this._panel.style.width = narrow ? '' : `${this._panelW}px`;
     this.cardContainer.style.setProperty('--ow-dock', `${narrow ? 0 : this._panelW}px`);
     this.onDock?.(narrow ? 0 : this._panelW);
+    this._paintSheet();
   }
 
   private _setPanelOpen(on: boolean) {
     this._panelOpen = on;
     this._panel?.classList.toggle('ow-panel-open', on);
+    this._paintSheet();
   }
 
   private _closePopmenu() {
@@ -960,14 +996,21 @@ export class EditPanel {
     this._helloEl?.remove();
     this._helloEl = null;
     try { localStorage.setItem(EDITOR_TOUR_KEY, '1'); } catch { /* stockage bloqué */ }
-    const tab = this._activeInspectorTab ?? 'anchors';
+    const tab = this._activeInspectorTab ?? 'home';
     const pane = () => this._panel?.querySelector<HTMLElement>(`[data-pane="${tab}"]`);
     const inPane = (sel: string) => () => pane()?.querySelector<HTMLElement>(sel) ?? pane();
     if (this._narrow) this._setPanelOpen(true);
     const steps: TourStep[] = [];
-    if (tab === 'anchors') {
+    if (tab === 'home') {
+      steps.push({ target: inPane('.ow-home-list'), title: 'homeTourTitle', text: 'homeTourText', anim: 'plan' });
+      if (pane()?.querySelector('.ow-home-rooms')) steps.push({ target: inPane('.ow-home-rooms'), title: 'tourHomeRoomsTitle', text: 'tourHomeRoomsText', anim: 'tap' });
       steps.push(
-        { target: () => this._bar?.querySelector('.ow-tabs'), title: 'tourEdTabsTitle', text: 'tourEdTabsText', anim: 'gear' },
+        { target: inPane('.ow-home-all'), title: 'tourHomeAllTitle', text: 'tourHomeAllText', anim: 'gear' },
+        { target: () => this._bar?.querySelector('[data-act="done"]'), title: 'tourEdDoneTitle', text: 'tourEdDoneText', anim: 'full' },
+      );
+    } else if (tab === 'anchors') {
+      steps.push(
+        ...(this._all ? [{ target: () => this._bar?.querySelector<HTMLElement>('.ow-tabs'), title: 'tourEdTabsTitle', text: 'tourEdTabsText', anim: 'gear' } as TourStep] : []),
         { target: inPane('.ow-acts'), title: 'tourEdAddTitle', text: 'tourEdAddText', anim: 'add' },
         { target: inPane('.ow-list'), title: 'tourEdListTitle', text: 'tourEdListText', anim: 'tap' },
         { target: () => this._bar?.querySelector('[data-act="help"]'), title: 'tourEdHelpTitle', text: 'tourEdHelpText', anim: 'gear' },
@@ -986,7 +1029,7 @@ export class EditPanel {
     } else {
       steps.push({ target: pane, title: 'tourEdTabsTitle', text: 'tourEdTabsText', anim: 'gear' });
     }
-    if (this.onDrawPlan && tab === 'anchors') {
+    if (this.onDrawPlan && this._all && tab === 'anchors') {
       steps.splice(1, 0, { target: () => this._bar?.querySelector('[data-tab="plan"]'), title: 'tourEdPlanTitle', text: 'tourEdPlanText', anim: 'plan' });
     }
     this._tour.start(steps);
@@ -995,6 +1038,8 @@ export class EditPanel {
   hideToolbar() {
     this._guide?.stop();
     this._guide = null;
+    this.homeApi?.light(null);
+    this._home = null;
     this._panel?.querySelector('#owlnest-rule-modal')?.remove();
     this._panelW = PANEL_W;
     this._stopLive?.();
@@ -1015,6 +1060,7 @@ export class EditPanel {
     this._widthObs = null;
     this._panel?.remove();
     this._panel = null;
+    this._paintSheet();
     this._bar?.remove();
     this._bar = null;
     this._floorsEl?.remove();
@@ -1111,18 +1157,27 @@ export class EditPanel {
     const partsCount = (this.getParts?.() ?? []).length;
     const effectsCount = (this.getEffects?.() ?? []).length;
 
-    const TAB_IDS = ['ai', 'anchors', 'cards', 'parts', 'effects', 'rules', 'camera', 'weather', 'settings'] as const;
+    const TAB_IDS = ['home', 'ai', 'anchors', 'cards', 'parts', 'effects', 'rules', 'camera', 'weather', 'settings'] as const;
     type TabId = typeof TAB_IDS[number];
     // Un onglet masqué mémorisé d'un précédent rendu ne doit pas être restauré :
     // aucun bouton ne permettrait d'en sortir.
     const tabVisible = (id: string) =>
       (id !== 'cards' || CARDS_ENABLED) && (id !== 'parts' || PARTS_ENABLED);
-    const defaultTab: TabId = CARDS_ENABLED && this.getSelectedCardId?.() ? 'cards' : 'anchors';
+    const defaultTab: TabId = CARDS_ENABLED && this.getSelectedCardId?.() ? 'cards' : 'home';
     const remembered = this._activeInspectorTab;
     let activeTab: TabId =
       (remembered && (TAB_IDS as readonly string[]).includes(remembered) && tabVisible(remembered)
         ? remembered as TabId
         : null) ?? defaultTab;
+
+    // Sans onglets, chaque écran garde de quoi revenir à l'accueil.
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'ow-back';
+    back.dataset.act = 'home';
+    back.append(icon('back', 16), document.createTextNode(t('editTitle')));
+    back.addEventListener('click', () => this._switchTab?.('home'));
+    listView.append(back);
 
     const tabPanes = new Map<TabId, HTMLDivElement>();
     for (const id of TAB_IDS) {
@@ -1134,10 +1189,15 @@ export class EditPanel {
     }
     const applyTab = (id: TabId) => {
       activeTab = id;
+      listView.parentElement?.classList.toggle('ow-at-home', id === 'home');
+      if (id === 'home') this._home?.render();
+      else this.homeApi?.light(null);
+      back.style.display = id === 'home' || this._all ? 'none' : '';
       this._activeInspectorTab = id;
       this._setPanelWidth(id === 'ai' ? AI_PANEL_W : PANEL_W);
       tabPanes.forEach((p, k) => { p.style.display = k === id ? 'flex' : 'none'; });
       this._paintTabs();
+      this._paintSheet();
     };
     this._switchTab = (id: string) => {
       if (!(TAB_IDS as readonly string[]).includes(id) || !tabVisible(id)) return;
@@ -1188,6 +1248,26 @@ export class EditPanel {
       }
       pane.appendChild(hdr);
     };
+
+    // ── L'accueil : ce qu'on peut faire de sa maison ─────────────────
+    if (this.homeApi) {
+      this._home ??= new EditHome({
+        ...this.homeApi,
+        resized: () => this._paintSheet(),
+        go: (to) => {
+          if (to === 'plan') this.onDrawPlan?.();
+          else if (to === 'furniture') this.onDrawPlan?.('furniture');
+          else { this._switchTab?.(to); if (this._narrow) this._setPanelOpen(true); }
+        },
+        setAll: (on) => {
+          this.onSceneSettingsChange?.({ show_all: on });
+          this._buildBar();
+          this.buildAnchorList();
+          this._applyWidth();
+        },
+      });
+      tabPanes.get('home')!.append(this._home.el);
+    }
 
     // ── IA : les façons de s'en servir, en images ────────────────────
     const aiPane = tabPanes.get('ai')!;
@@ -1591,6 +1671,7 @@ export class EditPanel {
    * technique : scène, caméra, performance, langue). Un sujet, un endroit.
    */
   private _buildConfigTab(container: HTMLElement, look = false) {
+    const all = this._all;
     const settings = this.getSceneSettings?.() ?? {};
     const rendering = settings.rendering ?? {};
     // L'objet lu ici ne suit pas les curseurs. Sans relecture, le suivant
@@ -2339,7 +2420,7 @@ export class EditPanel {
         ['wood', t('cfgFacadeWood')],
         ['stone', t('cfgFacadeStone')],
       ], house.facade ?? 'smooth', (v) => this.setPlanLook?.({ facade: v === 'smooth' ? undefined : v as FacadeMaterial }));
-      switchField(t('cfgPlinth'), t('helpPlinth'), !!house.plinth, (v) => this.setPlanLook?.({ plinth: v || undefined }));
+      if (all) switchField(t('cfgPlinth'), t('helpPlinth'), !!house.plinth, (v) => this.setPlanLook?.({ plinth: v || undefined }));
       let coverWrap: HTMLElement | null = null;
       segField(t('cfgRoof'), t('helpRoof'), [
         ['flat', t('cfgRoofFlat')],
@@ -2354,7 +2435,7 @@ export class EditPanel {
         ['zinc', t('cfgRoofZinc')],
       ], house.roofColor ?? 'tile', (v) => this.setPlanLook?.({ roofColor: v === 'tile' ? undefined : v as 'slate' | 'zinc' }));
       if (house.roof !== 'hip') { coverWrap.dataset.off = '1'; coverWrap.style.display = 'none'; }
-      switchField(t('cfgLiving'), t('helpLiving'), rendering.living_devices !== false, (v) => this.onSceneSettingsChange?.({ rendering: { living_devices: v } }));
+      if (all) switchField(t('cfgLiving'), t('helpLiving'), rendering.living_devices !== false, (v) => this.onSceneSettingsChange?.({ rendering: { living_devices: v } }));
     }
 
     sec(t('lookGround'));
@@ -2366,7 +2447,7 @@ export class EditPanel {
       this.onSceneSettingsChange?.({ rendering: { garden: v as 'none' | 'some' | 'lush' } });
     });
 
-    selectField(t('cfgGroundStyle'), t('helpGroundStyle'), [
+    if (all) selectField(t('cfgGroundStyle'), t('helpGroundStyle'), [
       ['square', t('cfgGroundSquare')],
       ['disc', t('cfgGroundDisc')],
       ['podium', t('cfgGroundPodium')],
@@ -2379,7 +2460,7 @@ export class EditPanel {
     swatchField(t('cfgGroundColor'), GROUND_COLORS, rendering.ground_color ?? '#4a6741',
       (c) => this.onSceneSettingsChange?.({ rendering: { ground_color: c } }));
 
-    {
+    if (all) {
       const currentStyle = groundStyleOf(rendering);
       if (currentStyle !== 'infinite' && currentStyle !== 'none') {
         sliderWithHelp(t('cfgGroundScale'), t('helpGroundScale'), 0.5, 3, 0.1, rendering.ground_scale ?? 1.0,
@@ -2387,7 +2468,7 @@ export class EditPanel {
       }
     }
 
-    switchField(t('cfgTransparent'), t('helpTransparent'), rendering.transparent_background === true, (v) => {
+    if (all) switchField(t('cfgTransparent'), t('helpTransparent'), rendering.transparent_background === true, (v) => {
       this.onSceneSettingsChange?.({ rendering: { transparent_background: v } });
     });
 
@@ -2402,7 +2483,7 @@ export class EditPanel {
       this.onSceneSettingsChange?.({ rendering: { sky_style: v as 'auto' | 'clear' | 'clouds' | 'studio' | 'simple' } });
     });
 
-
+    if (all) {
     sliderWithHelp(t('cfgSunIntensity'), t('helpSunIntensity'), 0, 3, 0.05, rendering.sun_intensity ?? 0.8,
       (v) => `${Math.round(v * 100)} %`, (v) => this.onSceneSettingsChange?.({ rendering: { sun_intensity: v } }));
 
@@ -2449,6 +2530,8 @@ export class EditPanel {
     switchField(t('cfgLightOcclusion'), t('helpLightOcclusion'), rendering.light_occlusion === 'top', (v) => {
       this.onSceneSettingsChange?.({ rendering: { light_occlusion: v ? 'top' : 'none' } });
     });
+
+    }
 
     // Soleil, météo et simulation : ce qui fait vivre le ciel et la lumière.
     this._buildWeatherTab(root);
@@ -2637,7 +2720,8 @@ export class EditPanel {
     };
 
     // ── Environment ───────────────────────────────────────────────────
-    sec(t('cfgEnv'));
+    const all = this._all;
+    if (all) sec(t('cfgEnv'));
 
     const entityAutocomplete = (
       value: string, placeholder: string, domainFilter: string, onChange: (v: string) => void,
@@ -2723,9 +2807,11 @@ export class EditPanel {
       };
       const north = this.northDial?.();
       if (north) fieldInto(t('cfgNorth'), north);
-      fieldInto(t('cfgSunMode'), modeSel, t('helpSunMode'));
+      if (all) fieldInto(t('cfgSunMode'), modeSel, t('helpSunMode'));
       paintSunExtras(settings.sun_entity ?? this.getConfig?.()?.sun_entity ?? '');
     }
+
+    if (!all) return;
 
     field(t('cfgWeatherEntity'), entityAutocomplete(
       settings.weather_entity ?? this.getConfig?.()?.weather_entity ?? '', t('cfgWeatherEntityPh'), 'weather.',
