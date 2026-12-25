@@ -54,6 +54,8 @@ export interface HudStatus {
   temp?: string;
   /** Météo en clair. */
   weather?: string;
+  /** L'icône du temps qu'il fait. */
+  sky?: string;
   lightsOn: number;
   /** Ce qui mérite un coup d'œil : combien, et la couleur du plus pressant. */
   notices?: { count: number; ink: string } | null;
@@ -528,7 +530,7 @@ export class CardHud {
     }
     const parts: string[] = [];
     if (s.temp || s.weather) {
-      parts.push(`${iconHtml('sun', 17)}${s.temp ? `<b>${s.temp}</b>` : ''}${s.weather ? `<span class="ow-muted">${escapeHtml(s.weather)}</span>` : ''}`);
+      parts.push(`${iconHtml(s.sky ?? 'sun', 17)}${s.temp ? `<b>${s.temp}</b>` : ''}${s.weather ? `<span class="ow-muted">${escapeHtml(s.weather)}</span>` : ''}`);
     }
     parts.push(`${iconHtml('bulb', 17)}<b>${s.lightsOn}</b><span class="ow-muted">${s.lightsOn > 1 ? t('uiLightsOnMany') : t('uiLightsOn')}</span>`);
     this.statusEl.innerHTML = parts.join('<span class="ow-sep"></span>');

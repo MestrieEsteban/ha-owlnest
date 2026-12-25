@@ -4447,6 +4447,7 @@ export class Ha3dFloorplan extends HTMLElement {
       if (Number.isFinite(temp)) out.temp = `${Math.round(temp)}${unit.startsWith('°') ? '°' : ` ${unit}`}`;
       const key = WEATHER_LABEL[w.state];
       if (key) out.weather = t(key);
+      out.sky = WEATHER_ICON[w.state] ?? 'partly';
     }
     return out;
   }
