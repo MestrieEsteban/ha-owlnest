@@ -251,9 +251,11 @@ Heat, humidity, air, energy, presence, openings: each room takes the colour of w
 
 For a wall tablet, pick a delay in **Customize the card → Standby**. The house turns slowly, with the time and the weather in large. A touch wakes it up, or a motion sensor if you choose one. That first touch does not control anything.
 
-### Christmas at home
+### Decorate for Christmas
 
-From December 1 to January 6: string lights on the walls, a tree, a wreath on the door, and a snowman if it has really snowed at your place. The tree and the lights can follow your real plugs. Tap the floor to move the tree.
+Pencil → **Look** → **Christmas decorations**: string lights on the walls, a wreath on the front door, a snowman, and snow on the ground even when it is not snowing at your place. No device is needed. What you tick stays up until you untick it.
+
+**The tree is a piece of furniture**: pencil → **Furniture**, search for "christmas" and put it wherever you like, in a room or in the garden. If yours is on a smart plug, link it like a lamp: both light up together.
 
 ### 3D print your home
 

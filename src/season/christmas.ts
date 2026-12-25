@@ -1,96 +1,44 @@
 /**
- * season/christmas.ts — Noël à la maison : les guirlandes sur les façades, le
- * sapin au salon, la couronne sur la porte et, s'il a neigé, le bonhomme.
+ * season/christmas.ts — les décorations de la maison : guirlandes sur les
+ * façades, couronne sur la porte, bonhomme de neige, et les lumières des
+ * sapins posés parmi les meubles (voir tree.ts).
  *
  * Aucune lampe de plus dans la scène (leur nombre est inscrit dans chaque
  * shader) : les ampoules sont des points lumineux, quelques appels de dessin
- * pour toute la maison. Elles suivent les vraies prises de Home Assistant.
+ * pour toute la maison.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { PlanDoc } from '../plan/types';
+import type { PlanDoc, PlanItem } from '../plan/types';
 import { type Pt, add, dist, mul, norm, perp, pointInPolygon, sub, toSegment } from '../plan/geometry';
 import { enclosed, faces, openingFits, openingPoint, thicknessOf, wallEnds, wallLength, heightOf, isBoundary } from '../plan/graph';
 import { floorViews, isBasement, shownFloors } from '../plan/floors';
 import { PARAPET, ROOF_EAVE, ROOF_SLOPE, covered, footprintOf, indoorSides, openRuns } from '../plan/house';
 import { offset, planOutline } from '../plan/roof';
-import { insetRoom } from '../plan/inset';
 import { FOLLOW, STILL, roomGlow } from '../plan/room-glow';
-import { isFlat, overItem } from '../plan/furniture';
 import { roomTypeOf } from '../plan/rooms';
 import { leafName } from '../plan/build';
 import { WALL_ATTR } from '../plan/low-walls';
+import { ITEM_PREFIX, itemElevation, itemSize } from '../plan/furniture';
+import { Bulbs, INKS, TREE_BULBS, TREE_MODEL, put, tinted } from './tree';
 import type { OutdoorLook } from './look';
 
 export interface ChristmasLook {
-  lights?: boolean; tree?: boolean; wreath?: boolean; snowman?: boolean;
-  /** Le sapin, quand on l'a déplacé : l'étage, et le point du plan. */
-  at?: { floor: number; x: number; y: number };
-  /** Ce qui les allume dans Home Assistant ; `''` : rien, ils restent allumés. */
-  tree_entity?: string;
+  lights?: boolean; wreath?: boolean; snowman?: boolean;
+  /** La neige posée au sol et sur le toit, quel que soit le temps. */
+  snow?: boolean;
+  /** Ce qui allume les guirlandes dans Home Assistant ; vide : toujours allumées. */
   lights_entity?: string;
 }
-export type ChristmasPart = 'lights' | 'tree' | 'wreath' | 'snowman';
-export const CHRISTMAS_PARTS: ChristmasPart[] = ['lights', 'tree', 'wreath', 'snowman'];
+export type ChristmasPart = 'lights' | 'wreath' | 'snowman';
+export const CHRISTMAS_PARTS: ChristmasPart[] = ['lights', 'wreath', 'snowman'];
 
 /** Du 1er décembre au jour des Rois. */
 export const inSeason = (d: Date) => d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
-/** Rien de choisi : la maison n'est pas décorée. */
+/** Il y a quelque chose à accrocher. */
 export const decorated = (c: ChristmasLook | undefined): c is ChristmasLook => !!c && CHRISTMAS_PARTS.some((k) => c[k]);
 
-const TREE = /\b(?:sapin|christmas ?tree|xmas ?tree|arbre de noel)\b/, LIGHTS = /\b(?:guirlandes?|fairy lights?|string lights?|illuminations?)\b/;
-const XMAS = /\b(?:noel|christmas|xmas)\b/, OUTSIDE = /\b(?:dehors|exterieure?s?|outdoors?|outside|facades?|jardin|garden|terrasse|balcon|gouttieres?|toit|roof)\b/;
-const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-/**
- * La prise du sapin et celle des guirlandes. Le nom seul compte : une prise
- * garde son identifiant quand elle change d'usage, et celle du sapin de l'an
- * dernier fait peut-être tourner l'aquarium.
- */
-export function christmasPlugs(things: { entity: string; name: string }[]): { tree: string | null; lights: string | null } {
-  const can = things.filter((x) => /^(?:switch|light|input_boolean)\./.test(x.entity)).map((x) => ({ id: x.entity, name: plain(x.name === x.entity ? x.entity.split('.')[1] : x.name) }));
-  const best = (rank: (name: string) => number) => can.map((x) => ({ id: x.id, r: rank(x.name), n: x.name.length })).filter((x) => x.r).sort((a, b) => a.r - b.r || a.n - b.n)[0]?.id ?? null;
-  return {
-    tree: best((n) => (TREE.test(n) ? 1 : 0)),
-    // Celles de la façade d'abord, puis n'importe quelle guirlande, puis « la déco de Noël ».
-    lights: best((n) => (TREE.test(n) || !(LIGHTS.test(n) || XMAS.test(n)) ? 0 : OUTSIDE.test(n) ? 1 : LIGHTS.test(n) ? 2 : 3)),
-  };
-}
-
 // ── Où les mettre ───────────────────────────────────────────────────────────
-
-const ROOM = 0.52;
-/** Un sapin tient ici : dans une pièce, loin des portes, sans traverser un meuble. */
-export function treeFits(doc: PlanDoc, p: Pt, room = faces(doc).find((f) => pointInPolygon(p, f.poly))): boolean {
-  if (!room || !pointInPolygon(p, insetRoom(doc, room.nodes, room.poly, ROOM * 0.8))) return false;
-  if ((doc.items ?? []).some((i) => !isFlat(i) && overItem(i, p, ROOM * 0.75))) return false;
-  return !doc.openings.some((o) => { const at = o.kind !== 'window' && openingPoint(doc, o); return at && dist(at, p) < o.width / 2 + ROOM + 0.15; });
-}
-
-/** Là où on a touché, ou tout près : on montre un coin, il s'y range. */
-export function treeNear(doc: PlanDoc, p: Pt): Pt | null {
-  const room = faces(doc).find((f) => pointInPolygon(p, f.poly));
-  if (room) for (let r = 0; r < 0.95; r += 0.15) for (let i = 0; i < (r ? 16 : 1); i++) {
-    const a = (i / 8) * Math.PI, q = { x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r };
-    if (treeFits(doc, q, room)) return q;
-  }
-  return null;
-}
-
-/** Un coin libre du salon ; à défaut, de la plus grande pièce. */
-export function treeSpot(plan: PlanDoc): { floor: number; x: number; y: number } | null {
-  const rank = (name: string) => ({ living: 0, dining: 1, entrance: 2 } as Record<string, number>)[roomTypeOf(name) ?? ''] ?? 3;
-  const rooms = floorViews(plan).filter((v) => !isBasement(v)).flatMap((v) => faces(v.doc).filter((f) => enclosed(v.doc, f.nodes)).map((f) => ({ v, f, name: v.doc.rooms.find((r) => pointInPolygon(r.seed, f.poly))?.name ?? '' })))
-    .sort((a, b) => rank(a.name) - rank(b.name) || a.v.index - b.v.index || b.f.area - a.f.area);
-  for (const { v, f } of rooms) {
-    const doc = v.doc, corners = insetRoom(doc, f.nodes, f.poly, ROOM + 0.04), glass = doc.openings.filter((o) => o.kind !== 'door' && o.kind !== 'passage').map((o) => openingPoint(doc, o)).filter((p): p is Pt => !!p);
-    // Les coins d'abord, puis le long des murs ; près d'une fenêtre : on le voit de dehors.
-    const along = corners.flatMap((p, i) => { const q = corners[(i + 1) % corners.length], n = Math.max(1, Math.round(dist(p, q) / 0.35)); return Array.from({ length: n }, (_, k) => ({ p: add(p, mul(sub(q, p), k / n)), edge: k ? 1 : 0 })); });
-    const near = (p: Pt) => Math.min(4, ...glass.map((g) => dist(g, p)));
-    const best = along.filter(({ p }) => treeFits(doc, p, f)).sort((a, b) => a.edge * 1.5 + near(a.p) - (b.edge * 1.5 + near(b.p)))[0];
-    if (best) return { floor: v.index, x: best.p.x, y: best.p.y };
-  }
-  return null;
-}
 
 /** La porte d'entrée : son nom, sinon celle de l'entrée, sinon la première qui donne dehors. */
 export function frontDoor(doc: PlanDoc): { id: string; wall: number; at: Pt; out: Pt; along: Pt; half: number; side: 1 | -1 } | null {
@@ -121,31 +69,6 @@ export function gardenSpot(plan: PlanDoc): Pt | null {
 }
 
 // ── Les formes ──────────────────────────────────────────────────────────────
-
-const INKS = ['#ffb347', '#ff2a3a', '#ffb347', '#1fd15a', '#ffb347', '#3f8cff'].map((c) => new THREE.Color(c));
-
-/** Des ampoules : place, couleur, taille, et le mur qu'elles suivent. */
-class Bulbs {
-  readonly pos: number[] = [];
-  private readonly ink: number[] = [];
-  private readonly look: number[] = [];
-  private readonly base: number[] = [];
-  private readonly code: number[] = [];
-  /** `still` : une lueur qui ne scintille pas. */
-  add(x: number, y: number, z: number, ink: THREE.Color, size: number, still = false, base = 0, code = 0) {
-    this.pos.push(x, y, z);
-    this.ink.push(ink.r, ink.g, ink.b);
-    this.look.push(size, still ? -1 : (this.pos.length * 0.618) % 1);
-    this.base.push(base);
-    this.code.push(code);
-  }
-  geometry(): THREE.BufferGeometry | null {
-    if (!this.pos.length) return null;
-    const g = new THREE.BufferGeometry(), set = (k: string, a: number[], n: number) => g.setAttribute(k, new THREE.Float32BufferAttribute(a, n));
-    set('position', this.pos, 3); set('ink', this.ink, 3); set('look', this.look, 2); set('owlBase', this.base, 1); set('owlWall', this.code, 1);
-    return g;
-  }
-}
 
 export interface Garland { bulbs: THREE.BufferGeometry | null; wire: THREE.BufferGeometry | null }
 /** Le long des façades : celles du niveau montré (qui suivent leurs murs), puis celles d'en dessous. */
@@ -190,55 +113,6 @@ export function garlandsOf(plan: PlanDoc, active: number, sloped: boolean): { wa
   return { walls: done(mine), rest: done(below) };
 }
 
-/** Une forme d'une seule couleur, prête à être fondue avec les autres. */
-function tinted(geo: THREE.BufferGeometry, color: string, move?: (m: THREE.Matrix4) => void): THREE.BufferGeometry {
-  const g = geo.index ? geo.toNonIndexed() : geo;
-  for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
-  if (move) { const m = new THREE.Matrix4(); move(m); g.applyMatrix4(m); }
-  const c = new THREE.Color(color), n = g.getAttribute('position').count;
-  g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]), 3));
-  return g;
-}
-const put = (x: number, y: number, z: number, turn = 0, s = 1) => (m: THREE.Matrix4) => { m.makeRotationY(turn).setPosition(x, y, z).scale(new THREE.Vector3(s, s, s)); };
-
-/** Le sapin, ses boules, son étoile et ses cadeaux, posé à l'origine. */
-export function treeShape(h = 1.95): { body: THREE.BufferGeometry; star: THREE.BufferGeometry; bulbs: THREE.BufferGeometry } {
-  const parts: THREE.BufferGeometry[] = [], bulbs = new Bulbs(), balls = ['#c8102e', '#e0b13a', '#c8102e', '#d8dde6'];
-  parts.push(tinted(new THREE.CylinderGeometry(0.17, 0.13, 0.2, 12), '#8c2f2b', put(0, 0.1, 0)), tinted(new THREE.CylinderGeometry(0.045, 0.055, 0.3, 7), '#5b3b25', put(0, 0.3, 0)));
-  const tiers = 6, low = 0.32, step = (h - low - 0.34) / (tiers - 1);
-  const green = [new THREE.Color('#174a2c'), new THREE.Color('#2c7a49')];
-  for (let i = 0; i < tiers; i++) {
-    const y = low + i * step, r = 0.56 * (1 - i / (tiers + 0.35)), up = 0.46 - i * 0.02, teeth = 18 - i * 2, pos: number[] = [], col: number[] = [];
-    const rim = Array.from({ length: teeth }, (_, k) => { const a = (k / teeth) * Math.PI * 2 + i * 0.37, out = k % 2 ? 0.8 : 1; return new THREE.Vector3(Math.cos(a) * r * out, y - (k % 2 ? 0 : 0.055), Math.sin(a) * r * out); });
-    rim.forEach((p, k) => {
-      const q = rim[(k + 1) % teeth];
-      pos.push(0, y + up, 0, q.x, q.y, q.z, p.x, p.y, p.z, 0, y + 0.1, 0, p.x, p.y, p.z, q.x, q.y, q.z);
-      for (const [c, f] of [[0, 1], [1, 1], [1, 1], [0, 0.6], [0, 0.6], [0, 0.6]]) col.push(green[c].r * f, green[c].g * f, green[c].b * f);
-      if (k % 4 === (i % 2 ? 2 : 0)) parts.push(tinted(new THREE.IcosahedronGeometry(0.036, 1), balls[(k / 2 + i) % balls.length | 0], put(p.x * 0.97, p.y - 0.035, p.z * 0.97)));
-    });
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.computeVertexNormals();
-    parts.push(g);
-  }
-  for (const [x, z, w, tall, color, band, turn] of [[0.42, 0.3, 0.26, 0.2, '#b3202c', '#f1e3b2', 0.3], [0.1, 0.52, 0.2, 0.28, '#24597a', '#e8e8ee', -0.2], [-0.36, 0.42, 0.3, 0.14, '#d9b24c', '#8f1d26', 0.9], [0.5, -0.12, 0.18, 0.16, '#2d6b47', '#f1e3b2', 1.2]] as const) {
-    parts.push(tinted(new THREE.BoxGeometry(w, tall, w * 0.8), color, put(x, tall / 2 + 0.004, z, turn)), tinted(new THREE.BoxGeometry(w * 0.16, tall + 0.008, w * 0.8 + 0.008), band, put(x, tall / 2 + 0.004, z, turn)), tinted(new THREE.BoxGeometry(w + 0.008, tall + 0.008, w * 0.13), band, put(x, tall / 2 + 0.004, z, turn)));
-  }
-  const n = 84, top = low + (tiers - 1) * step + 0.36;
-  for (let i = 0; i < n; i++) {
-    const t = i / (n - 1), a = t * Math.PI * 2 * 7, r = 0.55 * (1 - t) ** 0.92 + 0.035;
-    bulbs.add(Math.cos(a) * r, low + 0.02 + t * (top - low - 0.06), Math.sin(a) * r, INKS[(i * 5) % INKS.length], 0.12);
-  }
-  bulbs.add(0, top + 0.1, 0, new THREE.Color('#ffd36b'), 0.5, true);
-  bulbs.add(0, 0.95, 0, new THREE.Color('#5a3a16'), 2.6, true);
-  const s = new THREE.Shape();
-  for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 + Math.PI / 2, r = i % 2 ? 0.055 : 0.13; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
-  const flat = new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false }), cross = flat.clone().rotateY(Math.PI / 2);
-  const star = mergeGeometries([flat.translate(0, top + 0.09, -0.015), cross.translate(-0.015, top + 0.09, 0)])!;
-  return { body: mergeGeometries(parts)!, star, bulbs: bulbs.geometry()! };
-}
-
 /** La couronne et ses petites lumières, à plat dans x et y, tournée vers +z. */
 function wreathShape(code: number): { body: THREE.BufferGeometry; bulbs: THREE.BufferGeometry } {
   const parts: THREE.BufferGeometry[] = [], bulbs = new Bulbs();
@@ -270,8 +144,6 @@ function snowmanShape(): THREE.BufferGeometry {
 
 // ── À l'écran ───────────────────────────────────────────────────────────────
 
-const STAR = '#ffd36b';
-
 export interface ChristmasHost {
   root: THREE.Object3D;
   /** Le groupe du niveau montré, et celui de n'importe quel niveau construit. */
@@ -286,15 +158,14 @@ export class Christmas {
   private readonly all: THREE.Object3D[] = [];
   private readonly time = { value: 0 };
   private readonly size = { value: 800 };
-  private readonly power = { lights: { value: 1 }, tree: { value: 1 } };
-  private readonly goal = { lights: 1, tree: 1 };
+  private readonly power = { value: 1 };
+  /** Les guirlandes, puis chaque sapin : sa lumière, et ce qui l'allume. */
+  private powers: { value: { value: number }; goal: number; entity?: string }[] = [];
   private readonly used: { dispose(): void }[] = [];
-  private treeBody: THREE.Mesh | null = null;
-  private star: THREE.MeshBasicMaterial | null = null;
+  /** Les ampoules des sapins, et leur matière d'avant. */
+  private readonly lent: { points: THREE.Points; was: THREE.Material | THREE.Material[] }[] = [];
   private snowman: THREE.Mesh | null = null;
   private wait = 0;
-  /** Où est le sapin, une fois posé. */
-  treeAt: { floor: number; x: number; y: number } | null = null;
 
   constructor(private readonly look: OutdoorLook, private readonly walls: Record<string, THREE.IUniform>) {}
 
@@ -334,7 +205,7 @@ void main() {
   private lay(o: THREE.Object3D, on: THREE.Object3D): void {
     o.name = 'owlnest_christmas';
     o.userData.owlnestLive = o.userData.owlnestHelper = true;
-    if (o !== this.treeBody) o.raycast = () => {};
+    o.raycast = () => {};
     on.add(o);
     o.updateMatrixWorld(true);
     this.all.push(o);
@@ -342,8 +213,10 @@ void main() {
 
   build(h: ChristmasHost, want: ChristmasLook, ground: number) {
     this.clear();
+    this.powers = [{ value: this.power, goal: this.power.value, entity: want.lights_entity }];
+    this.garland = !!(want.lights || want.wreath);
     if (want.lights) {
-      const g = garlandsOf(h.plan, h.index, h.sloped), points = this.bulbs(this.power.lights);
+      const g = garlandsOf(h.plan, h.index, h.sloped), points = this.bulbs(this.power);
       const wire = this.keep(new THREE.ShaderMaterial({
         uniforms: { ...this.walls }, vertexShader: `${FOLLOW}\nvoid main() { float down = owlDrop(); gl_Position = down > 1e3 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * modelViewMatrix * vec4(position - vec3(0.0, down, 0.0), 1.0); }`,
         fragmentShader: 'void main() { gl_FragColor = vec4(0.03, 0.08, 0.045, 1.0); }',
@@ -353,26 +226,7 @@ void main() {
         if (part.bulbs) { const p = new THREE.Points(this.keep(part.bulbs), points); p.frustumCulled = false; p.renderOrder = 6; this.lay(p, on); }
       }
     }
-    const at = want.tree ? want.at ?? treeSpot(h.plan) : null, floor = at && h.level(at.floor);
-    this.treeAt = at;
-    if (at && floor) {
-      const s = treeShape(), place = (o: THREE.Object3D) => { o.position.set(at.x, 0, at.y); };
-      const body = new THREE.Mesh(this.keep(s.body), this.keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.05, emissive: '#1d4a2c' })));
-      body.castShadow = body.receiveShadow = true;
-      this.treeBody = body;
-      const star = new THREE.Mesh(this.keep(s.star), this.star = this.keep(new THREE.MeshBasicMaterial({ color: STAR, toneMapped: false })));
-      const glow = new THREE.Points(this.keep(s.bulbs), this.bulbs(this.power.tree));
-      glow.renderOrder = 6;
-      for (const o of [body, star, glow]) { place(o); this.lay(o, floor); }
-      const lit = roomGlow(floorViews(h.plan)[at.floor].doc, at, GLOW), g = new THREE.BufferGeometry();
-      for (const [k, a, n] of lit ? [['position', lit.position, 3], ['owlBase', lit.base, 1], ['owlWall', lit.wall, 1]] as const : []) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n));
-      if (lit) this.lay(new THREE.Mesh(this.keep(g), this.keep(new THREE.ShaderMaterial({
-        uniforms: { ...(at.floor === h.index ? this.walls : STILL), uOn: this.power.tree, uAt: { value: new THREE.Vector3(at.x, 0.85, at.y) } },
-        vertexShader: `varying vec3 vAt; uniform vec3 uAt;${FOLLOW}\nvoid main() { float down = owlDrop(); vec3 p = position - vec3(0.0, down, 0.0); vAt = p - uAt; gl_Position = down > 1e3 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
-        fragmentShader: `uniform float uOn; varying vec3 vAt; void main() { float d = max(0.0, 1.0 - length(vAt) / ${GLOW.toFixed(1)}); gl_FragColor = vec4(vec3(1.0, 0.6, 0.27) * d * d * 0.6 * uOn, 1.0); }`,
-        blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
-      }))), floor);
-    }
+    for (const v of floorViews(h.plan)) for (const item of v.doc.items ?? []) if (item.model === TREE_MODEL) this.light(h, v.index, v.doc, item);
     const door = want.wreath ? frontDoor(floorViews(h.plan)[0].doc) : null, leaf = door && h.root.getObjectByName(leafName(door.id, 1));
     if (door && leaf) {
       // Accrochée au vantail : elle suit la porte qui s'ouvre, et disparaît avec son mur.
@@ -383,7 +237,7 @@ void main() {
       m.castShadow = true;
       this.lay(m, leaf);
       this.wreath = m;
-      const lights = new THREE.Points(s.bulbs, this.bulbs(this.power.lights));
+      const lights = new THREE.Points(s.bulbs, this.bulbs(this.power));
       lights.renderOrder = 6;
       this.lay(lights, leaf);
     }
@@ -401,27 +255,44 @@ void main() {
     this.fit();
   }
 
+  /** Allume un sapin : ses ampoules scintillent, et sa lueur se pose dans sa pièce. */
+  private light(h: ChristmasHost, k: number, doc: PlanDoc, item: PlanItem) {
+    const floor = h.level(k), points = h.root.getObjectByName(ITEM_PREFIX + item.id)?.getObjectByName(TREE_BULBS) as THREE.Points | undefined;
+    if (!floor || !points) return;
+    const on = { value: 1 };
+    this.powers.push({ value: on, goal: 1, entity: item.entity });
+    this.lent.push({ points, was: points.material });
+    points.material = this.bulbs(on);
+    points.renderOrder = 6;
+    points.geometry.setDrawRange(0, Infinity);
+    const size = itemSize(item), reach = GLOW * Math.min(1.6, size.h / 2.1), lit = roomGlow(doc, { x: item.x, y: item.y }, reach);
+    if (!lit) return;
+    const g = new THREE.BufferGeometry();
+    for (const [name, a, n] of [['position', lit.position, 3], ['owlBase', lit.base, 1], ['owlWall', lit.wall, 1]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(a, n));
+    this.lay(new THREE.Mesh(this.keep(g), this.keep(new THREE.ShaderMaterial({
+      uniforms: { ...(k === h.index ? this.walls : STILL), uOn: on, uAt: { value: new THREE.Vector3(item.x, itemElevation(doc, item) + size.h * 0.4, item.y) } },
+      vertexShader: `varying vec3 vAt; uniform vec3 uAt;${FOLLOW}\nvoid main() { float down = owlDrop(); vec3 p = position - vec3(0.0, down, 0.0); vAt = p - uAt; gl_Position = down > 1e3 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
+      fragmentShader: `uniform float uOn; varying vec3 vAt; void main() { float d = max(0.0, 1.0 - length(vAt) / ${reach.toFixed(2)}); gl_FragColor = vec4(vec3(1.0, 0.6, 0.27) * d * d * 0.6 * uOn, 1.0); }`,
+      blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
+    }))), floor);
+  }
+
   /** La couronne, à préparer pour les murs qui descendent. */
   wreath: THREE.Mesh | null = null;
 
-  /** Allumés ou éteints, comme les vraies prises. Rend `true` si ça change. */
-  lit(lights: boolean, tree: boolean): boolean {
-    const was = this.goal.lights + this.goal.tree * 2;
-    this.goal.lights = lights ? 1 : 0;
-    this.goal.tree = tree ? 1 : 0;
-    return was !== this.goal.lights + this.goal.tree * 2;
+  /** Allumés ou éteints, comme dans Home Assistant. Rend `true` si ça change. */
+  lit(on: (entity: string) => boolean, now = false): boolean {
+    let moved = false;
+    for (const p of this.powers) {
+      const goal = !p.entity || on(p.entity) ? 1 : 0;
+      if (goal !== p.goal) { p.goal = goal; moved = true; }
+      if (now) p.value.value = goal;
+    }
+    return moved;
   }
 
   private fit() {
-    const t = this.power.tree.value;
-    if (this.treeBody) (this.treeBody.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.5 * t;
-    this.star?.color.set(STAR).multiplyScalar(0.3 + 0.7 * t);
-    if (this.snowman) {
-      const s = this.look.snow.value, k = Math.min(1, Math.max(0, (s - 0.3) / 0.45));
-      this.snowman.visible = k > 0;
-      this.snowman.scale.set(0.8 + 0.2 * k, k, 0.8 + 0.2 * k);
-      (this.snowman.material as THREE.MeshStandardMaterial).color.setScalar(this.look.shine.value * 0.95);
-    }
+    if (this.snowman) (this.snowman.material as THREE.MeshStandardMaterial).color.setScalar(this.look.shine.value * 0.95);
   }
 
   /**
@@ -431,13 +302,13 @@ void main() {
   step(dt: number, camera: THREE.PerspectiveCamera, height: number, still: boolean): boolean {
     this.size.value = height / (2 * Math.tan((camera.fov * Math.PI) / 360));
     let moved = false;
-    for (const k of ['lights', 'tree'] as const) {
-      const p = this.power[k], d = this.goal[k] - p.value;
-      if (d) { p.value = Math.abs(d) < dt * 2.5 ? this.goal[k] : p.value + Math.sign(d) * dt * 2.5; moved = true; }
+    for (const { value: p, goal } of this.powers) {
+      const d = goal - p.value;
+      if (d) { p.value = Math.abs(d) < dt * 2.5 ? goal : p.value + Math.sign(d) * dt * 2.5; moved = true; }
     }
     this.fit();
     if (moved) return true;
-    if (still || !(this.power.lights.value || this.power.tree.value)) return false;
+    if (still || !this.busy()) return false;
     this.wait += dt;
     if (this.wait < 0.1) return false;
     this.time.value += this.wait;
@@ -445,17 +316,20 @@ void main() {
     return true;
   }
 
-  /** Le sapin est sous ce rayon ? */
-  hit(ray: THREE.Raycaster): number | null {
-    return this.treeBody ? ray.intersectObject(this.treeBody, false)[0]?.distance ?? null : null;
-  }
+  /** Quelque chose scintille. */
+  private busy = () => (this.garland && this.power.value > 0) || this.lent.some((_, i) => this.powers[i + 1].value.value > 0);
+  private garland = false;
 
   clear() {
     for (const o of this.all) o.removeFromParent();
     this.all.length = 0;
     this.used.forEach((x) => x.dispose());
     this.used.length = 0;
-    this.treeBody = this.snowman = this.wreath = this.star = null;
-    this.treeAt = null;
+    this.snowman = this.wreath = null;
+    for (const { points, was } of this.lent) {
+      points.material = was;
+      points.geometry.setDrawRange(0, points.geometry.getAttribute('position').count - 2);
+    }
+    this.lent.length = 0;
   }
 }

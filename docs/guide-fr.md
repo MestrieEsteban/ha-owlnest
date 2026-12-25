@@ -251,9 +251,11 @@ Chaleur, humidité, air, énergie, présence, ouvertures : chaque pièce prend l
 
 Pour une tablette au mur, choisissez une durée dans **Personnaliser la carte → Mode veille**. La maison tourne lentement, l'heure et la météo s'affichent en grand. Un doigt la réveille, ou un détecteur de mouvement si vous en choisissez un. Ce premier toucher ne commande rien.
 
-### Noël à la maison
+### Décorer pour Noël
 
-Du 1er décembre au 6 janvier : guirlandes sur les façades, sapin, couronne sur la porte, et un bonhomme de neige s'il a vraiment neigé chez vous. Le sapin et les guirlandes peuvent suivre vos vraies prises. Touchez le sol pour déplacer le sapin.
+Crayon → **Apparence** → **Décorations de Noël** : guirlandes sur la façade, couronne sur la porte d'entrée, bonhomme de neige, et neige au sol même quand il ne neige pas chez vous. Aucun appareil n'est nécessaire. Ce que vous cochez reste en place jusqu'à ce que vous le décochiez.
+
+**Le sapin est un meuble** : crayon → **Meubles**, cherchez « sapin » et posez-le où vous voulez, dans une pièce ou dans le jardin. Si le vôtre est branché sur une prise connectée, reliez-le comme une lampe : il s'allume en même temps.
 
 ### Imprimer sa maison en 3D
 

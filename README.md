@@ -96,7 +96,7 @@ The compass button of the card opens other ways to look at your home and to live
 | **See the invisible** | Heat, humidity, air, energy and presence, room by room, over 24 hours. | [Try it](https://mestrieesteban.github.io/ha-owlnest/?lang=en&show=layers) |
 | **Living devices** | A film in the living room, at night, shutters closed. | [Try it](https://mestrieesteban.github.io/ha-owlnest/?lang=en&show=alive) |
 | **3D print** | A file ready for your printer, floor by floor. | [Try it](https://mestrieesteban.github.io/ha-owlnest/?lang=en&show=print) |
-| **Christmas at home** | String lights, a tree and a wreath, from December 1 to January 6. | [Try it](https://mestrieesteban.github.io/ha-owlnest/?lang=en&show=christmas) |
+| **Christmas at home** | String lights, a wreath and snow to tick, a tree to put wherever you like. | [Try it](https://mestrieesteban.github.io/ha-owlnest/?lang=en&show=christmas) |
 
 [The guide of each view →](docs/guide.md#exploring-your-home)
 

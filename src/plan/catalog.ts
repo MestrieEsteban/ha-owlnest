@@ -25,6 +25,8 @@ export interface CatalogItem {
   wall?: number;
   /** Pendu au plafond. */
   ceiling?: boolean;
+  /** S'allume avec un appareil, comme une lampe, sans servir d'éclairage : le sapin. */
+  glows?: boolean;
   /** Une source de lumière : elle peut piloter (et suivre) une lampe de Home Assistant. */
   light?: boolean;
   /** Un objet qui se pose sur un meuble (lampe de chevet, micro-ondes, écran…). */
@@ -64,7 +66,7 @@ export const FURNITURE_URL: string = import.meta.env?.VITE_FURNITURE_URL ? impor
   ? `${new URL(import.meta.url).origin}/owlnest_frontend/furniture/`
   : '/owlnest_frontend/furniture/';
 
-type Row = [string, ItemCategory, string, string, Partial<Pick<CatalogItem, 'wall' | 'ceiling' | 'light' | 'top' | 'surface' | 'scale'>>?];
+type Row = [string, ItemCategory, string, string, Partial<Pick<CatalogItem, 'wall' | 'ceiling' | 'light' | 'glows' | 'top' | 'surface' | 'scale'>>?];
 
 const ROWS: Row[] = [
   // Salon
@@ -198,6 +200,7 @@ const ROWS: Row[] = [
   ['p_frame', 'decor', 'Picture', 'Tableau', { wall: 1.3 }],
   ['p_mirror', 'decor', 'Round mirror', 'Miroir rond', { wall: 1.2 }],
   ['p_rug', 'decor', 'Plain rug', 'Tapis uni'],
+  ['p_christmas_tree', 'decor', 'Christmas tree', 'Sapin de Noël', { glows: true }],
   ['p_radiator', 'decor', 'Radiator', 'Radiateur', { wall: 0 }],
   // Pack Quaternius
   ['q_Couch_Small2', 'living', 'Loveseat', 'Petit canapé'],
@@ -302,6 +305,9 @@ export const CATEGORIES: ItemCategory[] = ['living', 'bedroom', 'kitchen', 'bath
 export function catalogItem(id: string): CatalogItem | undefined {
   return CATALOG.find((c) => c.id === id);
 }
+
+/** Ce meuble s'allume et s'éteint avec un appareil de Home Assistant. */
+export const linkable = (model: string) => { const c = catalogItem(model); return !!(c?.light || c?.glows); };
 
 export function itemLabel(c: CatalogItem): string {
   return getLang() === 'fr' ? c.fr : c.en;

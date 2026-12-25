@@ -126,6 +126,7 @@ export const SIZES: Record<string, readonly [number, number, number]> = {
   p_frame: [0.8, 0.03, 0.6],
   p_mirror: [0.64, 0.033, 0.64],
   p_rug: [2, 1.4, 0.012],
+  p_christmas_tree: [1.148, 1.17, 2.19],
   p_radiator: [0.8, 0.08, 0.55],
   q_Couch_Small2: [1.057, 0.996, 0.635],
   q_Couch_Large2: [2.595, 0.996, 1.054],

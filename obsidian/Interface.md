@@ -114,4 +114,14 @@ Retour d'Esteban : « des options un peu partout », il veut du « plug and play
 - Un meuble ajouté arrive au milieu de ce que rien ne couvre (`clear`), donc de la pièce choisie. Avant, le calcul du cadrage et celui de la pose différaient.
 - Téléphone : l'accueil et les fiches du plan se mettent en bas, la maison se cadre au-dessus.
 
-Reste à faire, dans cet ordre : Noël rangé dans les décorations (le sapin comme un meuble, jardin compris), « Règles » renommées et expliquées avec des exemples, le menu Explorer et les icônes du bas.
+## Noël sans mode à part (25 décembre 2026)
+
+Retour d'Esteban : « j'ai rien compris », le sapin « on peut pas le mettre partout », et tout le monde n'a pas de prise de Noël. Mesuré avant : le sapin n'acceptait le point touché que sur 0 à 9 % du rez-de-chaussée, jamais dehors.
+
+- **Le sapin est un meuble** du catalogue (`p_christmas_tree`, forme dans `src/season/tree.ts`) : tous les gestes des meubles, jardin compris. `glows` dans le catalogue : il se relie comme une lampe (`linkable`) sans compter comme un éclairage. Un grand reste au sol, un petit va sur une table.
+- **Guirlandes, couronne, bonhomme, neige** : quatre interrupteurs dans Apparence (`settings.christmas`). Plus de dates : ce qui est coché se voit.
+- **La neige choisie** passe par `Environment.alwaysSnow`, qui garde à côté ce que dit la météo. Coupée pendant qu'on dessine le plan.
+- Les ampoules sont des `THREE.Points` du modèle ; `Christmas` leur prête sa matière animée et la reprend. Sans `raycast` neutre, des points arrêtent un clic à un mètre à la ronde.
+- La prise n'est proposée que si la maison a des appareils ; celle des guirlandes, seulement avec toutes les options.
+
+Reste à faire, dans cet ordre : « Règles » renommées et expliquées avec des exemples, le menu Explorer et les icônes du bas.

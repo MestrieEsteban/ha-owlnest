@@ -28,6 +28,9 @@ import { leafName } from '../src/plan/build';
 import { buildHouse } from '../src/plan/house';
 import type { PlanDoc } from '../src/plan/types';
 import { inSeason } from '../src/season/christmas';
+import { TREE_MODEL } from '../src/season/tree';
+import { insetRoom } from '../src/plan/inset';
+import { overItem } from '../src/plan/furniture';
 import { nextSun, outside } from './life';
 
 export type DemoLang = 'fr' | 'en';
@@ -234,12 +237,25 @@ const knownOf = (lang: DemoLang): KnownHome => ({
   ].flatMap(({ area, ...thing }) => tells(thing).map((role) => ({ role, area }))),
 });
 
+/** Le sapin, dans un coin libre du salon, loin des portes. */
+function withTree(plan: PlanDoc, lang: DemoLang): PlanDoc {
+  const seed = plan.rooms.find((r) => roomTypeOf(r.name) === 'living')?.seed, room = seed && faces(plan).find((f) => pointInPolygon(seed, f.poly));
+  if (!room) return plan;
+  const doors = plan.openings.filter((o) => o.kind !== 'window').map((o) => openingPoint(plan, o)).filter((p): p is Pt => !!p);
+  const free = insetRoom(plan, room.nodes, room.poly, 0.75).flatMap((p, i, all) => { const q = all[(i + 1) % all.length]; return [0, 0.2, 0.4, 0.6, 0.8].map((k) => add(p, mul(sub(q, p), k))); })
+    .filter((p) => !(plan.items ?? []).some((it) => overItem(it, p, 0.55)) && doors.every((d) => Math.hypot(d.x - p.x, d.y - p.y) > 1.3));
+  if (!free.length) return plan;
+  const at = free[0];
+  return { ...plan, items: [...(plan.items ?? []), { id: 'tree', model: TREE_MODEL, x: Math.round(at.x * 100) / 100, y: Math.round(at.y * 100) / 100, rotation: 0, entity: 'switch.christmas_tree', name: lang === 'fr' ? 'Sapin' : 'Tree' }] };
+}
+
 /** Le plan que la carte tire de la phrase, meublé, avec les lampes de ce Home Assistant. */
 export function demoPlan(lang: DemoLang): PlanDoc {
   setLang(lang);
   const known = knownOf(lang);
   const { plan, wanted } = planFromBrief(readBrief(arrangeAnyway(readWords(SENTENCE[lang]).wish, nameOf).brief), { aspect: 1 });
-  return withMachines(placeLights(furnishHouse(adoptNames(plan, known.areas), wanted), known).plan, known);
+  const home = withMachines(placeLights(furnishHouse(adoptNames(plan, known.areas), wanted), known).plan, known);
+  return inSeason(new Date()) ? withTree(home, lang) : home;
 }
 
 /** La scène complète, telle que la carte l'enregistrerait. */
@@ -249,7 +265,7 @@ export function demoScene(lang: DemoLang, shared?: PlanDoc | null): OwlnestScene
     settings: {
       sun_entity: 'sun.sun', weather_entity: 'weather.home', rendering: { garden: 'some' },
       // En décembre, elle est décorée comme les nôtres.
-      ...(inSeason(new Date()) ? { christmas: { lights: true, tree: true, wreath: true, snowman: true, tree_entity: 'switch.christmas_tree', lights_entity: 'switch.christmas_lights' } } : {}),
+      ...(inSeason(new Date()) ? { christmas: { lights: true, wreath: true, snowman: true, lights_entity: 'switch.christmas_lights' } } : {}),
     },
   };
   // La maison d'un lien : la voici seule, sans les appareils de la nôtre.

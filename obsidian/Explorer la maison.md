@@ -22,7 +22,6 @@ Le bouton boussole ouvre dix façons de regarder sa maison. Écrites les 24 et 2
 | Automatisations | `auto/` | un arc par lien, une phrase par automatisation |
 | Voir l'invisible | `layers/` | une valeur par pièce et par tranche de cinq minutes |
 | Imprimer en 3D | `export/` | un volume fermé par construction, sans support |
-| Noël à la maison | `season/` | des points lumineux, jamais une lampe |
 | À voir, mode veille | `glance/`, `idle/` | ne rien dire quand tout va bien |
 
 ## Les règles qu'on s'est données
@@ -50,7 +49,7 @@ Une phrase au futur (« quand la porte s'ouvre, allume l'entrée ») devient une
 - Le micro exige une page https.
 - Une scène de Home Assistant dont la configuration ne se lit pas n'a pas d'aperçu.
 - Veille : 30 images par seconde au plus, et immobile en qualité basse.
-- Noël : du 1er décembre au 6 janvier, ouvert par un administrateur. Tout enlever puis rouvrir remet tout.
+- Noël n'est plus dans Explorer : les décorations sont dans Apparence, le sapin parmi les meubles, voir [[Interface]].
 
 ## Imprimer : ce qui a été vérifié
 

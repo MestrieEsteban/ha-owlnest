@@ -369,7 +369,7 @@ export class EditPanel {
   /** Remplace les ouvrants par ceux reconnus, capteurs gardés. */
   onReplaceDetectedOpenings?: () => Promise<void>;
   /** Ouvre l'éditeur de plan, pour dessiner son logement dans la carte. */
-  onDrawPlan?: (tool?: 'furniture') => void;
+  onDrawPlan?: (tool?: 'furniture', find?: string) => void;
   /** L'accueil de « Modifier » : la maison vue par l'éditeur, et ses pièces. */
   homeApi?: Pick<EditHomeOptions, 'facts' | 'rooms' | 'goRoom' | 'light'>;
   private _home: EditHome | null = null;
@@ -614,6 +614,16 @@ export class EditPanel {
   }
 
   /** L'onglet à ouvrir en entrant, par exemple en revenant de l'éditeur de plan. */
+  /** Ouvre Apparence sur l'une de ses sections. */
+  openLook(section: StringKey) {
+    this._openLookSections.clear();
+    this._openLookSections.add(t(section));
+    this._switchTab?.('weather');
+    const pane = this._panel?.querySelector<HTMLElement>('[data-look]');
+    if (pane) { pane.innerHTML = ''; this._buildConfigTab(pane, true); }
+    this._panel?.querySelector(`[data-section="${section}"]`)?.scrollIntoView({ block: 'start' });
+  }
+
   setInitialTab(id = 'home') {
     if (id === 'plan') return;
     this._activeInspectorTab = id === 'config' ? 'settings' : id;
@@ -1537,6 +1547,7 @@ export class EditPanel {
     buildTabHeader(weatherPane, t('tabLook'), t('tabLookDesc'));
     const weatherBody = document.createElement('div');
     weatherPane.appendChild(weatherBody);
+    weatherBody.dataset.look = '1';
     this._buildConfigTab(weatherBody, true);
 
     // ── Caméra : les vues enregistrées ─────────────────────────────────
@@ -2471,6 +2482,33 @@ export class EditPanel {
     if (all) switchField(t('cfgTransparent'), t('helpTransparent'), rendering.transparent_background === true, (v) => {
       this.onSceneSettingsChange?.({ rendering: { transparent_background: v } });
     });
+
+    if (house) {
+      // Rien de tout cela ne demande un appareil : on coche, on regarde.
+      const decor = settings.christmas ?? {};
+      const set = (patch: Partial<NonNullable<SceneSettings['christmas']>>) => this.onSceneSettingsChange?.({ christmas: { ...(this.getSceneSettings?.().christmas ?? {}), ...patch } });
+      sec(t('lookDecor'));
+      root.parentElement!.dataset.section = 'lookDecor';
+      switchField(t('decorLights'), null, !!decor.lights, (v) => set({ lights: v || undefined }));
+      switchField(t('decorWreath'), null, !!decor.wreath, (v) => set({ wreath: v || undefined }));
+      switchField(t('decorSnowman'), null, !!decor.snowman, (v) => set({ snowman: v || undefined }));
+      switchField(t('decorSnow'), t('helpDecorSnow'), !!decor.snow, (v) => set({ snow: v || undefined }));
+      const states = this.getHass()?.states ?? {};
+      const plugs = Object.keys(states).filter((id) => /^(?:switch|light|input_boolean)\./.test(id));
+      if (all && plugs.length) {
+        selectField(t('decorLightsWith'), null, [['', t('decorAlways')], ...plugs.map((id): [string, string] => [id, String(states[id].attributes?.friendly_name ?? id)]).sort((a, b) => a[1].localeCompare(b[1]))], decor.lights_entity ?? '', (v) => set({ lights_entity: v || undefined }));
+      }
+      if (this.onDrawPlan) {
+        const tree = document.createElement('button');
+        tree.type = 'button';
+        tree.className = 'ow-btn';
+        tree.dataset.act = 'tree';
+        tree.style.cssText = 'width:100%;margin-bottom:10px;';
+        tree.append(icon('tree', 16), document.createTextNode(t('decorTree')));
+        tree.addEventListener('click', () => this.onDrawPlan?.('furniture', t('decorTreeFind')));
+        root.appendChild(tree);
+      }
+    }
 
     sec(t('lookSky'));
     segField(t('cfgSky'), t('helpSky'), [

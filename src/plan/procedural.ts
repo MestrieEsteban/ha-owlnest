@@ -8,6 +8,7 @@
  */
 
 import * as THREE from 'three';
+import { treeModel } from '../season/tree';
 
 export const PROCEDURAL_PREFIX = 'p_';
 
@@ -91,6 +92,7 @@ const BUILDERS: Record<string, () => THREE.Group> = {
     box(g, mat('carpet', '#c9c2b8', { roughness: 1 }), 2, 0.012, 1.4, 0, 0, 0);
     return g;
   },
+  p_christmas_tree: treeModel,
   /** Un radiateur à ailettes. */
   p_radiator: () => {
     const g = new THREE.Group();

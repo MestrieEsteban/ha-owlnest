@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { christmasPlugs, decorated, frontDoor, gardenSpot, garlandsOf, inSeason, treeFits, treeNear, treeShape, treeSpot } from './christmas.mjs';
+import { Christmas, decorated, frontDoor, gardenSpot, garlandsOf, inSeason } from './christmas.mjs';
+import { TREE_BULBS, TREE_MODEL, treeShape } from './tree.mjs';
+import { catalogItem, linkable } from '../plan/catalog.mjs';
+import { baseSize, itemElevation, loadFurniture, placeFurniture } from '../plan/furniture.mjs';
+import * as THREE from 'three';
 import { addFloor, floorDoc, withFloorDoc } from '../plan/floors.mjs';
 import { addRect, addWall, reconcileRooms } from '../plan/graph.mjs';
 
@@ -29,45 +33,39 @@ test('du 1er décembre au 6 janvier, tous les ans', () => {
   assert.ok(on(11, 1) && on(11, 31) && on(0, 1) && on(0, 6, 2027));
   assert.ok(!on(10, 30) && !on(0, 7) && !on(5, 24));
   assert.equal(decorated(undefined), false);
-  assert.equal(decorated({ tree_entity: 'switch.a' }), false);
+  assert.equal(decorated({ lights_entity: 'switch.a' }), false);
+  assert.equal(decorated({ snow: true }), false, 'la neige n’accroche rien');
   assert.equal(decorated({ wreath: true }), true);
 });
 
-test('la prise du sapin, par son nom, jamais par un vieil identifiant', () => {
-  const things = [
-    { entity: 'switch.sapin_socket_1', name: 'Aquarium Prise' },
-    { entity: 'switch.deco_noel', name: 'Déco de Noël' },
-    { entity: 'switch.a', name: 'Guirlande escalier' },
-    { entity: 'switch.dehors', name: 'Noël dehors' },
-    { entity: 'switch.noel_sapin', name: 'Sapin de Noël' },
-    { entity: 'sensor.sapin', name: 'Sapin puissance' },
-  ];
-  assert.deepEqual(christmasPlugs(things), { tree: 'switch.noel_sapin', lights: 'switch.dehors' });
-  assert.deepEqual(christmasPlugs(things.slice(0, 3)), { tree: null, lights: 'switch.a' });
-  assert.deepEqual(christmasPlugs(things.slice(0, 2)), { tree: null, lights: 'switch.deco_noel' });
-  assert.deepEqual(christmasPlugs([{ entity: 'switch.christmas_tree', name: 'switch.christmas_tree' }, { entity: 'light.x', name: 'Fairy lights' }]), { tree: 'switch.christmas_tree', lights: 'light.x' });
-  assert.deepEqual(christmasPlugs([{ entity: 'light.salon', name: 'Salon' }]), { tree: null, lights: null });
+test('le sapin est un meuble : sa taille est connue d’avance, et on peut le relier à un appareil', async () => {
+  const c = catalogItem(TREE_MODEL), known = baseSize(TREE_MODEL);
+  assert.ok(c && linkable(TREE_MODEL) && !c.light && !linkable('table'));
+  const { size } = await loadFurniture(TREE_MODEL);
+  assert.ok(known, `à écrire dans sizes.ts : ${[size.x, size.z, size.y].map((v) => v.toFixed(3))}`);
+  for (const [k, v] of [['w', size.x], ['d', size.z], ['h', size.y]]) assert.ok(Math.abs(known[k] - v) < 0.01, `${k} ${known[k]} ${v}`);
 });
 
-test('le sapin va dans un coin du salon, jamais devant une porte ni dans un meuble', () => {
-  const plan = house(), spot = treeSpot(plan);
-  assert.equal(spot.floor, 0);
-  assert.ok(spot.x < 5 && spot.x > 0.4 && spot.y > 0.4 && spot.y < 5.6);
-  assert.ok(treeFits(plan, spot));
-  // Près de la fenêtre : on le voit de dehors.
-  assert.ok(spot.y > 4, `près de la vitre : ${spot.x}, ${spot.y}`);
-  assert.equal(treeFits(plan, { x: 4.5, y: 3 }), false, 'devant la porte');
-  assert.equal(treeFits(plan, { x: 0.1, y: 0.1 }), false, 'dans le mur');
-  assert.equal(treeFits(plan, { x: 20, y: 3 }), false, 'dehors');
-  plan.items.push({ id: 'm', model: 'inconnu', x: spot.x, y: spot.y, rotation: 0, size: [1.4, 1.4, 0.8] });
-  assert.equal(treeFits(plan, spot), false, 'dans un meuble');
-  const other = treeSpot(plan);
-  assert.ok(other && treeFits(plan, other));
-  assert.equal(treeSpot(emptyPlan()), null);
-  // On touche l'angle : il se range dedans, sans entrer dans le mur.
-  const tucked = treeNear(plan, { x: 0.15, y: 0.15 });
-  assert.ok(tucked && treeFits(plan, tucked) && tucked.x < 1 && tucked.y < 1, JSON.stringify(tucked));
-  assert.equal(treeNear(plan, { x: 30, y: 30 }), null);
+test('posé au salon ou au jardin, il s’allume avec son appareil, sinon toujours', async () => {
+  const plan = house();
+  plan.items.push({ id: 'a', model: TREE_MODEL, x: 1, y: 5, rotation: 0, entity: 'switch.a' }, { id: 'b', model: TREE_MODEL, x: 12, y: 9, rotation: 0 });
+  const root = new THREE.Group();
+  await placeFurniture(plan, root);
+  const at = root.getObjectByName('plan_item_b').position;
+  assert.deepEqual([at.x, at.y, at.z], [12, itemElevation(plan, plan.items[1]), 9], 'dehors aussi');
+  const bulbs = (id) => root.getObjectByName(`plan_item_${id}`).getObjectByName(TREE_BULBS), was = bulbs('a').material;
+  const look = { snow: { value: 0 }, shine: { value: 1 } }, walls = new Christmas(look, {});
+  walls.build({ root, active: root, level: () => root, plan, index: 0, sloped: false }, {}, 0);
+  walls.lit((id) => id !== 'switch.a', true);
+  assert.equal(bulbs('a').material.uniforms.uOn.value, 0);
+  assert.equal(bulbs('b').material.uniforms.uOn.value, 1);
+  assert.equal(walls.lit(() => true), true);
+  assert.equal(walls.lit(() => true), false);
+  // La lueur n'est posée que dans une pièce : rien au jardin.
+  assert.equal(root.children.filter((o) => o.name === 'owlnest_christmas').length, 1);
+  walls.clear();
+  assert.equal(bulbs('a').material, was);
+  assert.equal(root.children.filter((o) => o.name === 'owlnest_christmas').length, 0);
 });
 
 test('la porte d’entrée donne dehors, et le bonhomme de neige n’est pas dans la maison', () => {

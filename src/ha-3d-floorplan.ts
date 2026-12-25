@@ -88,8 +88,8 @@ import { Shades, type ShadeFloor } from './shades/shades';
 import { dress, facadesOf, shadeKind, type CoverPin, type ShadeKind } from './shades/spots';
 import { driftMaterial, driftsOf } from './season/drifts';
 import { poolMaterial, windowPools } from './season/window-light';
-import { Christmas, decorated, inSeason, treeNear, type ChristmasLook } from './season/christmas';
-import { ChristmasMode } from './season/christmas-mode';
+import { Christmas, decorated } from './season/christmas';
+import { TREE_MODEL } from './season/tree';
 import { PrintMode } from './export/print-mode';
 import { askHistory } from './replay/past';
 import { abilities, type Lamp as MoodLamp, type MoodId } from './moods/recipes';
@@ -135,7 +135,7 @@ import { assistantAddress, AssistantDoor, DraftFeed, weigh, type AssistantLink, 
 import { proposalTitle } from './plan/magic-ui';
 import { migratePlan } from './plan/migrate';
 import { placeFurniture, bulbPosition } from './plan/furniture';
-import { catalogItem } from './plan/catalog';
+import { catalogItem, linkable } from './plan/catalog';
 import {
   assignReflectionMap, createHdriEnvironment, createRoomEnvironment,
   isReflectionHdr, reflectionHdriUrl, reflectionIntensity, reflectionMetalness, reflectionUpdate,
@@ -720,7 +720,7 @@ export class Ha3dFloorplan extends HTMLElement {
    */
   private _bringAlong(was: OwlnestScene | null, plan: PlanDoc, devices?: Settled | null) {
     if (!this._scene) return;
-    const lamps = floorViews(plan).flatMap((v) => (v.doc.items ?? []).filter((i) => i.entity && catalogItem(i.model)?.light).map((i) => ({ id: i.id, entity: i.entity! })));
+    const lamps = floorViews(plan).flatMap((v) => (v.doc.items ?? []).filter((i) => i.entity && linkable(i.model)).map((i) => ({ id: i.id, entity: i.entity! })));
     let anchors = was?.anchors ?? [], parts = was?.parts ?? [];
     if (was?.plan && hasWalls(was.plan)) {
       const move = this._moverTo(was.plan, plan);
@@ -796,11 +796,13 @@ export class Ha3dFloorplan extends HTMLElement {
     if (!on) {
       this._fair!();
       this._fair = null;
+      this._syncSnow();
       this._layGround();
       this._updateSky();
       return;
     }
     this._fair = env.remember();
+    this._syncSnow();
     this._layGround();
     env.removeWeatherParticles();
     env.weatherType = 'none';
@@ -820,10 +822,8 @@ export class Ha3dFloorplan extends HTMLElement {
   private _updateSky() {
     // Un plan ouvert avant que la 3D ne soit là : le beau temps l'attendait.
     if (!this._fair && this._fairFor.size) this._syncFair();
-    // Un soir de neige le temps de décorer, la nuit le temps d'essayer une ambiance.
-    if (this._fair || this._xmasMode || this._moodSky) return;
-    // Le 1er décembre et le 7 janvier passent aussi sur un écran resté allumé.
-    if (this._christmas ? !inSeason(new Date()) : this._xmasDue()) this._syncChristmas();
+    // La nuit, le temps d'essayer une ambiance.
+    if (this._fair || this._moodSky) return;
     if (this._sim?.isActive) this._sim.applySimulation();
     else if (this._hass) {
       this._recallSky(this._hass);
@@ -1106,7 +1106,6 @@ export class Ha3dFloorplan extends HTMLElement {
   /** Ce que propose le bouton « Explorer ». */
   private _exploreItems(): ExploreItem[] {
     return [
-      ...(inSeason(new Date()) && this._plan && hasWalls(this._plan) && this._canImport() ? [{ id: 'christmas', icon: 'tree', ink: '#ef4444', title: 'exploreChristmas', text: 'exploreChristmasHint', run: () => this._openChristmas() } as ExploreItem] : []),
       ...(this._plan && hasWalls(this._plan)
         ? [{ id: 'visit', icon: 'walk', ink: '#34d399', title: 'exploreVisit', text: 'exploreVisitHint', run: () => this._openVisit() } as ExploreItem] : []),
       { id: 'replay', icon: 'history', ink: '#38bdf8', title: 'exploreReplay', text: 'exploreReplayHint', run: () => this._openReplay() },
@@ -1129,7 +1128,6 @@ export class Ha3dFloorplan extends HTMLElement {
     this._closeTalk();
     this._closeGlance();
     this._closeMoods();
-    this._closeChristmas();
     this._closePrint();
   }
 
@@ -1352,99 +1350,42 @@ export class Ha3dFloorplan extends HTMLElement {
     this._requestShadowUpdate();
   }
 
-  // ── Noël (voir season/christmas.ts) ─────────────────────────────────────
+  // ── Décorations de Noël (voir season/christmas.ts) ──────────────────────
 
   private _christmas: Christmas | null = null;
   /** L'appareil demande moins de mouvement : les ampoules restent fixes. */
   private readonly _calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  private _xmasMode: ChristmasMode | null = null;
-  /** Pendant qu'on décore : ce qu'on essaie. */
-  private _xmasTry: ChristmasLook | null = null;
 
-  /** C'est la saison, et cette maison a des décorations à poser. */
+  /** Cette maison a des décorations, ou un sapin parmi ses meubles. */
   private _xmasDue(): boolean {
-    return inSeason(new Date()) && decorated(this._xmasTry ?? this._scene?.settings?.christmas) && !!this._modelRoot && !!this._plan && hasWalls(this._plan) && !this._planEditor;
+    const plan = this._plan;
+    return !!this._modelRoot && !!plan && hasWalls(plan) && !this._planEditor
+      && (decorated(this._scene?.settings?.christmas) || floorViews(plan).some((v) => v.doc.items?.some((i) => i.model === TREE_MODEL)));
   }
 
-  /** Pose les décorations sur la maison telle qu'elle est construite, à la saison. */
+  /** Pose les décorations sur la maison telle qu'elle est construite. */
   private _syncChristmas() {
-    const want = this._xmasTry ?? this._scene?.settings?.christmas, root = this._modelRoot, plan = this._plan, env = this._env;
+    const root = this._modelRoot, plan = this._plan, env = this._env;
     this._christmas?.clear();
-    if (!root || !plan || !env || !want || !this._xmasDue()) { this._christmas = null; return; }
+    this._syncSnow();
+    if (!root || !plan || !env || !this._xmasDue()) { this._christmas = null; return; }
     this._christmas ??= new Christmas(env.outdoor, this._lowWalls.uniforms);
-    this._christmas.build({ root, active: this._activeGroup ?? root, level: (k) => floorGroup(root, plan, k), plan, index: this._floorIndex(), sloped: !!root.getObjectByName(ROOF_NAME)?.visible }, want, env.groundY - root.position.y);
+    this._christmas.build({ root, active: this._activeGroup ?? root, level: (k) => floorGroup(root, plan, k), plan, index: this._floorIndex(), sloped: !!root.getObjectByName(ROOF_NAME)?.visible }, this._scene?.settings?.christmas ?? {}, env.groundY - root.position.y);
     const w = this._christmas.wreath;
     if (w) { w.userData.owlnestHelper = false; this._lowWalls.instrument(w); }
-    this._powerChristmas();
+    this._powerChristmas(true);
     this._requestShadowUpdate();
     this._requestRender();
   }
 
-  /** Les décorations suivent leurs vraies prises ; pendant qu'on décore, tout brille. */
-  private _powerChristmas() {
-    const want = this._scene?.settings?.christmas, on = (id: string | undefined) => !id || this._hass?.states[id]?.state === 'on';
-    if (this._christmas?.lit(!!this._xmasTry || on(want?.lights_entity), !!this._xmasTry || on(want?.tree_entity))) this._requestRender();
+  /** La neige choisie en décoration tient quel que soit le temps, sauf pendant qu'on dessine la maison. */
+  private _syncSnow() {
+    if (this._env) this._env.alwaysSnow = !!this._scene?.settings?.christmas?.snow && !this._fair;
   }
 
-  private _openChristmas() {
-    const root = this.overlayContainer, hass = this._hass, { camera, controls } = this;
-    if (!root || !hass || !camera || !controls || !this._env || !this._plan || !this.modelLoaded) return;
-    this._leaveModes();
-    this._ui?.setMode(true);
-    this._skyBack = this._env.remember();
-    this._talkFrom = this._viewNow();
-    this._env.applySunLight(-12, 300);
-    this._env.applyWeather('snowy', { snow: 1, wet: 0 }, true);
-    this._ui?.setActiveRoom(null);
-    this._xmasMode = new ChristmasMode({
-      root,
-      show: (look) => { this._xmasTry = look; this._syncChristmas(); },
-      save: (look) => void this._saveChristmas(look),
-      raise: (px) => this._raiseView(px),
-      close: () => this._closeChristmas(),
-    }, hass, this._scene?.settings?.christmas);
-    this._frameModel(true);
-  }
-
-  private _closeChristmas() {
-    const mode = this._xmasMode;
-    if (!mode) return;
-    this._xmasMode = null;
-    this._xmasTry = null;
-    mode.dispose();
-    this._skyBack?.();
-    this._skyBack = null;
-    this._leaveLook();
-    this._updateSky();
-    this._syncChristmas();
-  }
-
-  private async _saveChristmas(christmas: ChristmasLook) {
-    const id = this._getActiveSceneId(), hass = this._hass;
-    if (!this._scene || !id || !hass) return;
-    this._scene = { ...this._scene, settings: { ...this._scene.settings, christmas } };
-    try {
-      await saveScene(hass, id, this._scene);
-      if (decorated(christmas)) this._showToast(t('xmasSaved'));
-    } catch (e) {
-      console.warn('[Owlnest] christmas', e);
-      this._showToast(t('xmasSaveFailed'), true);
-    }
-  }
-
-  /** On a touché la maison : le sapin s'allume pour de vrai, ou se déplace quand on décore. */
-  private _tapChristmas(ray: THREE.Raycaster): boolean {
-    if (this._xmasMode && this._plan) {
-      const k = this._floorIndex(), v = this._floors()[k], y = this._groundY + (v?.elevation ?? 0), hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
-      if (!hit || !v) return true;
-      const o = this._planOrigin(this._plan), p = treeNear(v.doc, { x: hit.x + o.x, y: hit.z + o.y });
-      this._xmasMode.move(p && { floor: k, x: +p.x.toFixed(2), y: +p.y.toFixed(2) });
-      return true;
-    }
-    const plug = this._scene?.settings?.christmas?.tree_entity;
-    if (!this._christmas || !plug || this._christmas.hit(ray) === null) return false;
-    this._hass?.callService('homeassistant', 'toggle', { entity_id: plug });
-    return true;
+  /** Les guirlandes et les sapins suivent l'appareil auquel on les a reliés. */
+  private _powerChristmas(now = false) {
+    if (this._christmas?.lit((id) => this._hass?.states[id]?.state === 'on', now)) this._requestRender();
   }
 
   // ── Imprimer sa maison (voir export/print-mode.ts) ──────────────────────
@@ -1575,7 +1516,7 @@ export class Ha3dFloorplan extends HTMLElement {
       after: () => this._ui?.prefs.idle.after ?? 0,
       patience: () => {
         if (!this.modelLoaded || this._paused || this._editMode || this._planEditor || this._construction || this._compiling) return Infinity;
-        return this._visit || this._replay || this._autos || this._layers || this._talk || this._glance || this._moods || this._xmasMode || this._print ? 4 : 1;
+        return this._visit || this._replay || this._autos || this._layers || this._talk || this._glance || this._moods || this._print ? 4 : 1;
       },
       facts: () => this._idleFacts(),
       begin: (turn) => this._beginIdle(turn),
@@ -1680,7 +1621,7 @@ export class Ha3dFloorplan extends HTMLElement {
       case 'autos': this._openAutos(); return false;
       case 'moods': this._openMoods({ room: room ?? null, mood: o.mood }); return false;
       case 'print': if (!this._plan || !hasWalls(this._plan)) return true; this._openPrint(); return false;
-      case 'christmas': if (!this._exploreItems().some((i) => i.id === 'christmas')) { this._showToast(t('xmasDates')); return true; } this._openChristmas(); return false;
+      case 'christmas': if (!this._canImport()) { this._showToast(t('decorAdmin')); return true; } this._requestEdit('weather'); this._editPanel?.openLook('lookDecor'); return false;
       default: void this._openLayers(o.what); return false;
     }
   }
@@ -2100,6 +2041,7 @@ export class Ha3dFloorplan extends HTMLElement {
         }
         for (const [o, on] of this._plainCurtains(this._shadeFloors)) o.visible = on;
         this._mergeStatic();
+        this._syncChristmas();
         this._syncAlive();
         this._syncLampAnchors(root, plan);
         this._requestShadowUpdate();
@@ -2149,7 +2091,7 @@ export class Ha3dFloorplan extends HTMLElement {
     // Les lampes de tous les niveaux, même ceux qui ne sont pas construits :
     // leur pastille doit rester (elle est seulement masquée hors de son étage).
     const mine = floorViews(plan).flatMap((v) => (v.doc.items ?? [])
-      .filter((i) => i.entity && catalogItem(i.model)?.light)
+      .filter((i) => i.entity && linkable(i.model))
       .map((i) => ({ i, doc: v.doc, lift: v.elevation })))
       .map(({ i, doc, lift }) => {
         const p = root.localToWorld(new THREE.Vector3(...bulbPosition(doc, i)).add(new THREE.Vector3(0, lift, 0)));
@@ -2205,7 +2147,7 @@ export class Ha3dFloorplan extends HTMLElement {
    * import. Par-dessus un modèle importé, le modèle est gardé dans la scène :
    * effacer toutes les pièces le fait revenir.
    */
-  openPlanEditor(start?: { tool?: 'furniture'; room?: string }) {
+  openPlanEditor(start?: { tool?: 'furniture'; room?: string; find?: string }) {
     const sceneId = this._getActiveSceneId();
     if (this._planEditor || !this.overlayContainer || !sceneId) return;
     this._leaveModes();
@@ -2292,6 +2234,9 @@ export class Ha3dFloorplan extends HTMLElement {
       this._planPreviewing = false;
     };
     this._setFairWeather(true, 'plan');
+    // Les guirlandes se décrochent le temps de dessiner.
+    this._christmas?.clear();
+    this._christmas = null;
     this._planEditor = new PlanEditor({
       container: this.overlayContainer,
       plan: levelDoc() ?? emptyPlan(),
@@ -2405,6 +2350,7 @@ export class Ha3dFloorplan extends HTMLElement {
         const placed = new Set(items.map((i) => i.entity).filter((e): e is string => !!e));
         openEntityPicker({ container: this.overlayContainer, hass: this._hass, placed, onPick: (entity) => done(entity) });
       },
+      anyDevice: () => hasDevices(this._hass?.states ?? {}),
       entityLabel: (entity) => {
         if (!this._hass) return entity;
         const reg = cachedRegistry();
@@ -2450,6 +2396,7 @@ export class Ha3dFloorplan extends HTMLElement {
         this._setFairWeather(false, 'plan');
         this._updateRoofVisibility();
         this._syncDrifts();
+        this._syncChristmas();
         this._framedBox = null;
         this._viewShift = 0;
         this._viewLift = 0;
@@ -3071,11 +3018,6 @@ export class Ha3dFloorplan extends HTMLElement {
       }
 
       if (this._editMode || this._visit || this._print) return;
-      if (isTap && this._christmas && this.camera && this.canvas) {
-        const r = this.canvas.getBoundingClientRect(), ray = new THREE.Raycaster();
-        ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
-        if (this._tapChristmas(ray)) return;
-      }
       if (this._autos) { this._autos.tap(e.clientX, e.clientY); return; }
       if (this._layers) { this._layers.tap(e.clientX, e.clientY); return; }
 
@@ -5073,7 +5015,7 @@ export class Ha3dFloorplan extends HTMLElement {
     console.debug('[Owlnest] import:', {
       admin: this._hass?.user?.is_admin, scene: this._getActiveSceneId(), backendDown: this._backendDown,
     });
-    this._editPanel.onDrawPlan = (tool) => this.openPlanEditor(tool && { tool });
+    this._editPanel.onDrawPlan = (tool, find) => this.openPlanEditor(tool && { tool, find });
     this._editPanel.homeApi = {
       facts: () => ({ all: showsAll(this._scene), draws: true, plan: !!this._plan && !this._isDemo, devices: hasDevices(this._hass?.states) || !!this._editor?.anchors.size }),
       rooms: () => this._rooms(),
@@ -6616,6 +6558,7 @@ export class Ha3dFloorplan extends HTMLElement {
 
   private _applySettingsLive() {
     this._syncRoof();
+    this._syncChristmas();
     if (!this.renderer || !this.scene || !this.controls) return;
     const ec = this._effectiveConfig;
     const rl = ec.rendering ?? {};
@@ -7629,7 +7572,7 @@ export class Ha3dFloorplan extends HTMLElement {
   /** Visibles : pas en édition (sauf aperçu de règle), et pas masquées d'un tap. */
   private _pinsShown(): boolean {
     // Pendant la construction, elles flotteraient au-dessus de murs qui n'existent pas encore.
-    return this._overlaysVisible && !this._construction && !this._layers && !this._xmasMode && !this._print && !this._idleFrom && (!this._editMode || this._previewingRule);
+    return this._overlaysVisible && !this._construction && !this._layers && !this._print && !this._idleFrom && (!this._editMode || this._previewingRule);
   }
 
   private _updateOverlayPositions(w: number, h: number) {

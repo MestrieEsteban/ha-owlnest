@@ -15,6 +15,7 @@ import { FakeHass, type DemoLang } from './fake-hass';
 import { SHUTTERS } from './helpers';
 import { scenario, type Sight, TOUCH, YOURS } from './scenario';
 import { sunAt } from './home';
+import { inSeason } from '../src/season/christmas';
 import { Tour } from './tour';
 
 document.querySelectorAll<HTMLImageElement | HTMLLinkElement>('[data-logo]').forEach((el) => {
@@ -241,6 +242,7 @@ function play(what: 'film' | 'robot' | 'laundry' | 'shutters' | null) {
 /** Ouvre une des façons de regarder la maison : celles d'« Explorer », la conversation, ou la télé qui s'allume. */
 function explore(id: string) {
   if (id === 'alive') { setHour(22.4); play('film'); look('tv'); }
+  else if (id === 'christmas') { setHour(18.4); fake.set('weather.home', 'snowy', fake.hass.states['weather.home'].attributes); }
   else if (id === 'talk') card._openTalk(); else card._exploreItems().find((x) => x.id === (id === 'tomorrow' ? 'ahead' : id))?.run();
 }
 
@@ -275,7 +277,7 @@ const tour = new Tour(stage, lang, scenario({
   play,
   create,
   explore,
-  has: (id) => card._exploreItems().some((x) => x.id === id),
+  has: (id) => (id === 'christmas' ? inSeason(new Date()) : card._exploreItems().some((x) => x.id === id)),
   copyLink,
 }, !!shared), {
   lamp: () => anchorOf('light.bedside'),

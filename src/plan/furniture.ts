@@ -154,7 +154,9 @@ export const isFlat = (item: PlanItem) => itemSize(item).h < 0.05;
 export function supportOf(plan: PlanDoc, item: PlanItem): PlanItem | null {
   const c = catalogItem(item.model);
   if (c?.wall !== undefined || c?.ceiling) return null;
-  const { w, d } = itemSize(item);
+  const { w, d, h } = itemSize(item);
+  // Un petit sapin va sur une table ; un grand reste au sol, même au pied d'un escalier.
+  if (c?.glows && h > 1.2) return null;
   const area = w * d;
   let best: PlanItem | null = null;
   for (const other of plan.items ?? []) {
@@ -254,6 +256,8 @@ export async function placeFurniture(plan: PlanDoc, root: THREE.Object3D, onRead
     const lamp = !!catalogItem(item.model)?.light;
     obj.traverse((o) => {
       const m = o as THREE.Mesh;
+      // Des points arrêteraient un clic à un mètre à la ronde.
+      if ((o as THREE.Points).isPoints) o.raycast = () => {};
       if (!m.isMesh) return;
       const mats = [m.material].flat();
       // Une lampe ne fait pas d'ombre : sa lumière part de l'intérieur de
@@ -273,7 +277,8 @@ export function bulbPosition(plan: PlanDoc, item: PlanItem): [number, number, nu
   const c = catalogItem(item.model);
   const base = itemElevation(plan, item);
   // Le haut de l'abat-jour pour une lampe posée, le bas pour une suspension.
-  const y = c?.ceiling ? base + h * 0.2 : base + h * 0.85;
+  // Un sapin, le milieu : son étoile reste visible.
+  const y = c?.glows ? base + h * 0.45 : c?.ceiling ? base + h * 0.2 : base + h * 0.85;
   return [item.x, y, item.y];
 }
 

@@ -124,7 +124,9 @@ export interface PlanEditorOptions {
   /** Sans onglets : le bouton qui ramène à l'accueil de « Modifier ». */
   onHome?: () => void;
   /** Ce qu'on est venu faire : l'outil déjà pris, la pièce déjà choisie et cadrée. */
-  start?: { tool?: 'furniture'; room?: string };
+  start?: { tool?: 'furniture'; room?: string; find?: string };
+  /** Il y a des appareils à relier. */
+  anyDevice?: () => boolean;
   /**
    * Les niveaux du logement. L'éditeur ne dessine qu'un niveau à la fois : en
    * changer lui rend le plan de l'autre (`null` : rien n'a changé).
@@ -570,6 +572,7 @@ export class PlanEditor {
       this.framed = start.room;
       if (!start.tool) this.sel = { type: 'room', id: start.room };
     }
+    if (start?.find) this.search = start.find;
     if (start?.tool) this.setTool(start.tool);
     else this.refresh();
   }
@@ -2547,10 +2550,10 @@ export class PlanEditor {
       const label = `${t(kind === 'wood' ? 'planTintWood' : 'planTintFabric')}${n > 1 ? ` ${n}` : ''}`;
       this.swatches(label, kind === 'wood' ? WOOD : FABRIC, it.colors?.[tint], (col) => { it.colors = { ...it.colors, [tint]: col }; });
     }
-    if (c?.light) {
-      this.bubble.append(el('div', 'color:#cbd5e1;margin:8px 0 6px;', t('planLampEntity')));
+    if (c?.light || (c?.glows && (it.entity || this.opts.anyDevice?.()))) {
+      this.bubble.append(el('div', 'color:#cbd5e1;margin:8px 0 6px;', t(c.light ? 'planLampEntity' : 'planTreeEntity')));
       const row = el('div', 'display:flex;gap:6px;align-items:center;margin-bottom:6px;');
-      const label = it.entity ? (this.opts.entityLabel?.(it.entity) ?? it.entity) : t('planLampNone');
+      const label = it.entity ? (this.opts.entityLabel?.(it.entity) ?? it.entity) : t(c.light ? 'planLampNone' : 'planTreeNone');
       const pick = el('button', `flex:1;min-width:0;display:flex;align-items:center;gap:8px;text-align:left;background:${C.chrome2};border:1px solid rgba(255,255,255,0.14);border-radius:9px;color:${it.entity ? '#fff' : C.muted};padding:8px 10px;font-size:13px;font-family:${FONT};cursor:pointer;`);
       const text = el('span', 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', label);
       pick.title = it.entity ?? '';
@@ -2561,7 +2564,7 @@ export class PlanEditor {
       row.append(pick);
       if (it.entity) row.append(this.iconButton('close', t('planLampUnlink'), () => { this.commit(); it.entity = undefined; this.changed(); }));
       this.bubble.append(row);
-      this.small(t('planLampHelp'));
+      if (c.light) this.small(t('planLampHelp'));
     }
     const roles = this.opts.alive ? rolesOf(it.model) : [];
     if (roles.length) this.liveRow(it, roles);
@@ -2575,7 +2578,7 @@ export class PlanEditor {
 
   /** Ce qu'une nouvelle disposition remplace : pas une lampe reliée, ni un meuble importé. */
   private movable(room: string): PlanItem[] {
-    return itemsIn(this.plan, room).filter((it) => !it.entity && !!catalogItem(it.model));
+    return itemsIn(this.plan, room).filter((it) => !it.entity && !!catalogItem(it.model) && !catalogItem(it.model)!.glows);
   }
 
   private furnishing() {

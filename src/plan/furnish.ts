@@ -20,7 +20,7 @@ import { faces, wallEnds, isBoundary, newId, type Face } from './graph';
 import { roomsBeside } from './brief';
 import { evokes, normalizeName, roomTypeOf, type RoomType } from './rooms';
 import { layout, toPlan, wellCorners, stairRise, stairAxes } from './stairs';
-import { catalogItem } from './catalog';
+import { catalogItem, linkable } from './catalog';
 import { floorViews, floorDoc, withFloorDoc } from './floors';
 import { SIZES } from './sizes';
 import { accentOf, dress } from './looks';
@@ -1132,7 +1132,7 @@ function curtains(space: Space, placed: Placed[], type: RoomType | undefined, wa
 export function furnishFloor(doc: PlanDoc, opts: Omit<FurnishOptions, 'hints'> & { hints?: Map<string, string[]> } = {}): PlanItem[] {
   const out: PlanItem[] = [];
   for (const r of doc.rooms) {
-    if (itemsIn(doc, r.id).some((it) => !catalogItem(it.model)?.light)) continue;
+    if (itemsIn(doc, r.id).some((it) => !linkable(it.model))) continue;
     out.push(...furnishRoom(doc, r.id, { ...opts, hints: opts.hints?.get(r.id) }));
   }
   return out;

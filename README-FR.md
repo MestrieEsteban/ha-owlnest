@@ -96,7 +96,7 @@ Le bouton boussole de la carte ouvre d'autres façons de regarder votre maison e
 | **Voir l'invisible** | Chaleur, humidité, air, énergie et présence, pièce par pièce, sur 24 heures. | [Essayer](https://mestrieesteban.github.io/ha-owlnest/?lang=fr&show=layers) |
 | **Appareils vivants** | Un film au salon, la nuit, volets fermés. | [Essayer](https://mestrieesteban.github.io/ha-owlnest/?lang=fr&show=alive) |
 | **Imprimer en 3D** | Un fichier prêt pour votre imprimante, étage par étage. | [Essayer](https://mestrieesteban.github.io/ha-owlnest/?lang=fr&show=print) |
-| **Noël à la maison** | Guirlandes, sapin et couronne, du 1er décembre au 6 janvier. | [Essayer](https://mestrieesteban.github.io/ha-owlnest/?lang=fr&show=christmas) |
+| **Noël à la maison** | Guirlandes, couronne et neige à cocher, un sapin à poser où vous voulez. | [Essayer](https://mestrieesteban.github.io/ha-owlnest/?lang=fr&show=christmas) |
 
 [Le guide de chaque vue →](docs/guide-fr.md#explorer-sa-maison)
 

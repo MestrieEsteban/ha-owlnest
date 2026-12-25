@@ -84,6 +84,7 @@ const ENTRIES = [
   'src/alive/spots.ts',
   'src/alive/rounds.ts', 'src/alive/mesh.ts', 'src/alive/robot.ts', 'src/alive/touch.ts',
   'src/season/window-light.ts',
+  'src/season/tree.ts',
   'src/season/christmas.ts',
   'src/export/solid.ts',
   'src/export/relief.ts',

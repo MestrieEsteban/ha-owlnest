@@ -341,7 +341,7 @@ export class EnvironmentController {
     const sun = this.sunLight, hemi = this.hemiLight;
     const pos = sun.position.clone(), sunColor = sun.color.clone(), sky = hemi.color.clone(), ground = hemi.groundColor.clone();
     const base = this._baseHemiColor?.clone() ?? null, baseGround = this._baseGround?.clone() ?? null, cycle = this._cycle, night = this._night, bright = this._clarity, gold = this._gold;
-    const last = this._lastSky, weather = this._weatherState, cover = this._coverGoal;
+    const last = this._lastSky, weather = this._weatherState, cover = this._coverAsked;
     return () => {
       this.removeWeatherParticles();
       sun.position.copy(pos);
@@ -512,7 +512,19 @@ export class EnvironmentController {
 
   private get _coverMoves() { return this._cover.snow !== this._coverGoal.snow || this._cover.wet !== this._coverGoal.wet; }
 
-  private _aimCover(goal: Cover, now: boolean) {
+  /** La neige choisie en décoration : elle reste, quel que soit le temps. */
+  set alwaysSnow(on: boolean) {
+    if (on === this._alwaysSnow) return;
+    this._alwaysSnow = on;
+    this._aimCover(this._coverAsked, true);
+  }
+  private _alwaysSnow = false;
+  /** Ce que dit le temps, sans la décoration. */
+  private _coverAsked: Cover = this._cover;
+
+  private _aimCover(asked: Cover, now: boolean) {
+    this._coverAsked = asked;
+    const goal = this._alwaysSnow ? { snow: 1, wet: 0 } : asked;
     this._coverGoal = goal;
     if (now || !this._coverSet) this._layCover(goal);
     this._coverSet = true;
