@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DraftFeed, weigh, publicAddress, assistantAddress, assistantDoor } from './drafts.mjs';
+import { DraftFeed, weigh, publicAddress, assistantAddress, AssistantDoor } from './drafts.mjs';
 import { briefFromPlan } from '../plan/brief.mjs';
 import { lightsInRooms } from '../plan/known-home.mjs';
 import { itemsIn } from '../plan/furnish.mjs';
@@ -141,6 +141,74 @@ test('l’adresse qu’un assistant peut joindre', async () => {
   assert.equal(await assistantAddress(cloud({ remote_domain: 'abc.ui.nabu.casa', prefs: { remote_enabled: false } }), 'http://192.168.1.10:8123'), null, 'l’accès à distance est coupé');
   assert.equal(await assistantAddress(cloud(new Error('non')), 'http://localhost'), null);
   assert.equal(await assistantAddress({ config: { components: [] }, callWS: () => assert.fail('pas de Cloud') }, 'https://ma.maison.fr'), 'https://ma.maison.fr');
-  assert.equal(assistantDoor(cloud({})), true);
-  assert.equal(assistantDoor({ config: { components: ['cloud'] } }), false);
+});
+
+/** Un Home Assistant avec son serveur MCP et le formulaire de ses réglages, tel qu'une 2026.12 le rend. */
+function server({ title = 'Assist', options = true, refuse = false, entries = 1, form = {}, disabled = null } = {}) {
+  const now = { all_llm_apis: false, llm_hass_api: ['assist'], require_admin: false, read_only: true, ...form };
+  const house = {
+    now, asked: [], saved: [], stamp: 1, open: 0,
+    config: { components: ['mcp_server'] },
+    callWS: async (m) => {
+      assert.deepEqual(m, { type: 'config_entries/get', domain: 'mcp_server' });
+      return Array.from({ length: entries }, () => ({ entry_id: 'e1', title, modified_at: house.stamp, supports_options: options, disabled_by: disabled }));
+    },
+    callApi: async (method, path, data) => {
+      const id = path.split('config/config_entries/options/flow')[1];
+      house.asked.push(`${method} ${id || 'formulaire'}`);
+      if (method === 'DELETE') { house.open--; return {}; }
+      if (!id) {
+        assert.deepEqual(data, { handler: 'e1' });
+        house.open++;
+        return { type: 'form', flow_id: 'f1', data_schema: Object.entries(now).map(([name, value]) => ({ name, default: value })) };
+      }
+      if (refuse) return { type: 'form', flow_id: 'f1', errors: { llm_hass_api: 'non' } };
+      house.saved.push(data); Object.assign(now, data); house.stamp++; house.open--;
+      return { type: 'create_entry' };
+    },
+  };
+  return house;
+}
+
+test('un serveur MCP ne suffit pas : il doit aussi partager Owlnest', async () => {
+  const state = (options) => new AssistantDoor().state(server(options));
+  assert.equal(await state(), 'closed', 'un serveur ajouté avant Owlnest');
+  assert.equal(await state({ form: { llm_hass_api: ['assist', 'owlnest'] } }), 'open');
+  assert.equal(await state({ form: { all_llm_apis: true, llm_hass_api: [] } }), 'open', 'il partage tout');
+  assert.equal(await state({ entries: 0 }), 'none', 'supprimé, même si Home Assistant le dit encore chargé');
+  assert.equal(await state({ disabled: 'user' }), 'none');
+  assert.equal(await state({ form: { llm_hass_api: undefined } }), 'open', 'un formulaire inconnu ne bloque personne');
+
+  const old = server({ options: false });
+  assert.equal(await new AssistantDoor().state(old), 'sealed', 'avant 2026.10, ses réglages ne se modifient pas');
+  assert.equal(await state({ options: false, title: 'Assist, Owlnest' }), 'open');
+  assert.deepEqual(old.asked, [], 'et il n’y a pas de formulaire à ouvrir');
+
+  const shy = (components) => ({ config: { components }, callWS: async () => { throw new Error('réservé aux administrateurs'); } });
+  assert.equal(await new AssistantDoor().state(shy(['mcp_server'])), 'open', 'dans le doute, on laisse passer');
+  assert.equal(await new AssistantDoor().state(shy(['cloud'])), 'none');
+});
+
+test('ajouter Owlnest au serveur MCP ne touche à aucun autre réglage', async () => {
+  const house = server(), door = new AssistantDoor();
+  assert.equal(await door.state(house), 'closed');
+  assert.equal(await door.state(house), 'closed');
+  assert.deepEqual(house.asked, ['POST formulaire', 'DELETE /f1'], 'lu une seule fois, et refermé');
+  assert.deepEqual(house.saved, [], 'regarder n’enregistre rien');
+
+  assert.equal(await door.share(house), true);
+  assert.deepEqual(house.saved, [{ all_llm_apis: false, llm_hass_api: ['assist', 'owlnest'], require_admin: false, read_only: true }]);
+  assert.equal(await door.state(house), 'open');
+  assert.equal(await door.share(house), true);
+  assert.equal(house.saved.length, 1, 'une seconde fois ne change rien');
+  assert.equal(house.open, 0, 'aucun formulaire ne reste ouvert');
+
+  const stubborn = server({ refuse: true }), other = new AssistantDoor(), warn = console.warn;
+  console.warn = () => {};
+  try {
+    await other.state(stubborn);
+    assert.equal(await other.share(stubborn), false);
+    assert.equal(await other.state(stubborn), 'sealed', 'la carte dit alors comment faire à la main');
+    assert.equal(stubborn.open, 0);
+  } finally { console.warn = warn; }
 });

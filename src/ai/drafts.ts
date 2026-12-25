@@ -154,7 +154,10 @@ export function publicAddress(urls: readonly unknown[]): string | null {
   return null;
 }
 
-interface LinkHass extends FeedHass { config?: { components?: string[]; external_url?: string | null } }
+interface LinkHass extends FeedHass {
+  config?: { components?: string[]; external_url?: string | null };
+  callApi?: <T>(method: 'GET' | 'POST' | 'DELETE', path: string, data?: unknown) => Promise<T>;
+}
 
 /** Où un assistant peut joindre ce Home Assistant : son adresse déclarée, celle de la page, ou Home Assistant Cloud. */
 export async function assistantAddress(hass: LinkHass, page: string): Promise<string | null> {
@@ -166,5 +169,78 @@ export async function assistantAddress(hass: LinkHass, page: string): Promise<st
   } catch { return null; }
 }
 
-/** Home Assistant ouvre-t-il ses outils aux assistants (intégration « Model Context Protocol Server ») ? */
-export const assistantDoor = (hass: LinkHass): boolean => !!hass.config?.components?.includes('mcp_server');
+/** Pas de serveur MCP ; un serveur sans Owlnest, que la carte sait y ajouter (`closed`) ou non (`sealed`) ; tout est prêt. */
+export type Door = 'none' | 'closed' | 'sealed' | 'open';
+
+interface Server { entry_id: string; title?: string; modified_at?: number; supports_options?: boolean; disabled_by?: string | null }
+interface ServerForm { flow_id: string; type?: string; data_schema?: { name: string; default?: unknown }[] }
+
+const FORM = 'config/config_entries/options/flow';
+/** Le nom de nos outils pour Home Assistant : `API_ID` dans llm_api.py. */
+const OURS = 'owlnest';
+
+const settingsOf = (form: ServerForm): Record<string, unknown> => Object.fromEntries((form.data_schema ?? []).map((f) => [f.name, f.default]));
+/** Un formulaire qu'on ne sait pas lire ne bloque personne : seul un « non » certain compte. */
+const shares = (now: Record<string, unknown>) => now.all_llm_apis === true || !Array.isArray(now.llm_hass_api) || now.llm_hass_api.includes(OURS);
+
+/**
+ * Le serveur MCP de Home Assistant donne-t-il les outils d'Owlnest aux assistants ?
+ *
+ * Un serveur ajouté avant Owlnest ne partage que ce qui était coché ce jour-là : l'assistant se relie, puis ne trouve
+ * aucune maison. Seul son formulaire de réglages le dit. On l'ouvre comme l'écran de Home Assistant, on le lit, on le
+ * referme. Avant Home Assistant 2026.10 il n'existe pas : le titre de l'entrée porte alors la liste de ce qu'elle partage.
+ */
+export class AssistantDoor {
+  private read = '';
+  private door: Door = 'none';
+
+  async state(hass: LinkHass): Promise<Door> {
+    let server: Server | undefined;
+    try { server = await this.server(hass); } catch { return hass.config?.components?.includes('mcp_server') ? 'open' : 'none'; }
+    if (!server) return 'none';
+    // Le guide regarde souvent : on ne rouvre le formulaire que si l'entrée a changé.
+    const now = `${server.entry_id} ${server.modified_at}`;
+    if (now !== this.read) {
+      this.door = await this.look(hass, server);
+      this.read = now;
+    }
+    return this.door;
+  }
+
+  /** Coche Owlnest. Tous les autres réglages repartent tels qu'ils étaient. */
+  async share(hass: LinkHass): Promise<boolean> {
+    try {
+      const server = await this.server(hass);
+      const form = await hass.callApi!<ServerForm>('POST', FORM, { handler: server!.entry_id });
+      const now = settingsOf(form);
+      if (!shares(now)) {
+        const saved = await hass.callApi!<ServerForm>('POST', `${FORM}/${form.flow_id}`, { ...now, llm_hass_api: [...now.llm_hass_api as string[], OURS] });
+        if (saved.type !== 'create_entry') { await this.leave(hass, form); throw new Error('refused'); }
+      } else await this.leave(hass, form);
+      this.read = '';
+      return true;
+    } catch (err) {
+      console.warn('[Owlnest] MCP server', err);
+      this.door = 'sealed';
+      return false;
+    }
+  }
+
+  private async server(hass: LinkHass): Promise<Server | undefined> {
+    return (await hass.callWS<Server[]>({ type: 'config_entries/get', domain: 'mcp_server' })).find((e) => !e.disabled_by);
+  }
+
+  private async look(hass: LinkHass, server: Server): Promise<Door> {
+    if (!server.supports_options || !hass.callApi) return (server.title ?? '').toLowerCase().includes(OURS) ? 'open' : 'sealed';
+    try {
+      const form = await hass.callApi<ServerForm>('POST', FORM, { handler: server.entry_id });
+      await this.leave(hass, form);
+      return shares(settingsOf(form)) ? 'open' : 'closed';
+    } catch { return 'open'; }
+  }
+
+  /** Refermer sans rien enregistrer ; un formulaire oublié s'effacerait seul au redémarrage. */
+  private async leave(hass: LinkHass, form: ServerForm) {
+    try { await hass.callApi!('DELETE', `${FORM}/${form.flow_id}`); } catch { /* déjà refermé */ }
+  }
+}

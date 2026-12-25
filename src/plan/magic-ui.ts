@@ -28,7 +28,7 @@ import { askPhoto, askWords, askChange } from '../ai/ask';
 import { askHomeAi, homeAis, AiError, type AiHass, type HomeAi } from '../ai/home-ai';
 import { preparePhoto, imageIn, type Photo } from '../ai/photo';
 import { sampleAnswer, sampleSketch } from '../ai/sample';
-import type { Proposal } from '../ai/drafts';
+import type { Door, Proposal } from '../ai/drafts';
 import { countHome, planFromBrief, briefFromPlan, type BriefReport } from './brief';
 import { BriefError, readBrief, type HomeBrief } from './brief-read';
 import { furnishHouse } from './furnish';
@@ -73,8 +73,10 @@ export interface MagicOptions {
 
 /** Où en est la liaison avec un assistant. */
 export interface AssistantLink {
-  /** Home Assistant ouvre ses outils aux assistants. */
-  door: () => boolean;
+  /** Home Assistant donne-t-il les outils d'Owlnest aux assistants ? */
+  door: () => Promise<Door>;
+  /** Les ajouter à ceux que son serveur MCP partage déjà ; faux s'il n'a pas voulu. */
+  share: () => Promise<boolean>;
   /** Son adresse vue d'internet, si elle en a une. */
   address: () => Promise<string | null>;
 }
@@ -803,11 +805,20 @@ export class Magic {
       }), 'soft', 'copy');
       return b;
     };
-    let address: string | null = null, open = false;
+    let address: string | null = null, open: Door = 'none';
     const draw = () => {
       if (address) reach(true, t('magicLink1Ok').replace('{url}', address.replace('https://', '')));
       else reach(false, t('magicLink1No'), this.link(t('magicLink1Btn'), 'https://my.home-assistant.io/redirect/network/'), this.link('Home Assistant Cloud', 'https://my.home-assistant.io/redirect/cloud/'));
-      if (open) door(true, t('magicLink2Ok'));
+      if (open === 'open') door(true, t('magicLink2Ok'));
+      else if (open === 'closed') {
+        const add = this.button(t('magicLink2Share'), () => {
+          add.disabled = true;
+          void link.share().then(look).then(() => { add.disabled = false; });
+        }, 'soft', 'plus');
+        add.style.background = '#0ea5e9';
+        add.style.borderColor = '#38bdf8';
+        door(false, t('magicLink2Shut'), add);
+      } else if (open === 'sealed') door(false, t('magicLink2Hand'), this.link(t('magicLink2See'), 'https://my.home-assistant.io/redirect/integration/?domain=mcp_server', true));
       else door(false, t('magicLink2No'), this.link(t('magicLink2Btn'), 'https://my.home-assistant.io/redirect/config_flow_start/?domain=mcp_server', true));
       const url = `${address ?? 'https://…'}/api/mcp`;
       const field = el('div', `flex:1 1 220px;min-width:0;padding:8px 12px;border-radius:12px;background:${C.field};border:1px solid ${C.line};font:12.5px ui-monospace,monospace;color:${address ? '#e2e8f0' : C.muted};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;`, url);
@@ -822,8 +833,11 @@ export class Magic {
     box.append(wait);
     // On regarde de temps en temps si une étape vient d'être faite, sans redessiner pour rien.
     const turn = this.turn;
+    let looking = false;
     const look = async () => {
-      const [at, is] = [await link.address(), link.door()];
+      if (looking) return;
+      looking = true;
+      const [at, is] = await Promise.all([link.address(), link.door()]).finally(() => { looking = false; });
       if (turn !== this.turn || !box.isConnected || (at === address && is === open)) return;
       address = at;
       open = is;

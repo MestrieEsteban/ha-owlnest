@@ -52,7 +52,7 @@ Le lien contient les murs, les meubles et les noms des pièces. Rien de Home Ass
 Votre assistant peut dessiner la maison, la modifier et placer vos lampes, grâce au serveur MCP intégré à Home Assistant. Aucune clé à acheter. Sur la carte, ouvrez **Avec mon abonnement Claude ou ChatGPT** : les étapes déjà faites sont cochées.
 
 1. **Rendez votre maison joignable.** Ils répondent depuis internet : Home Assistant a besoin d'une adresse en https qui marche de l'extérieur, avec Home Assistant Cloud ou votre propre nom de domaine.
-2. **Ajoutez le serveur MCP** dans **Paramètres → Appareils et services → Ajouter une intégration → Model Context Protocol Server**.
+2. **Ajoutez le serveur MCP** dans **Paramètres → Appareils et services → Ajouter une intégration → Model Context Protocol Server**. S'il demande quoi partager, choisissez **Owlnest**. Si vous l'avez déjà, la carte vous dit quand Owlnest y manque, et **Ajouter Owlnest** l'y met sans rien changer d'autre (Home Assistant 2026.10 ou plus récent ; avant, supprimez le serveur puis ajoutez-le à nouveau).
 3. **Reliez le vôtre.** Dans les réglages de Claude ou de ChatGPT, ajoutez un connecteur personnalisé avec l'adresse affichée sur la carte (`https://votre-adresse/api/mcp`), puis connectez-vous à Home Assistant avec un compte administrateur.
 4. **Parlez-lui, avec votre photo** : « Voici le plan de ma maison. Dessine-la dans Owlnest. »
 

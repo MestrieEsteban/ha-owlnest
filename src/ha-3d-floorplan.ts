@@ -129,7 +129,7 @@ import { emptyPlan, type PlanDoc, type OpeningKind } from './plan/types';
 import { PlanEditor } from './plan/editor-ui';
 import { Construction } from './plan/construct';
 import type { AiHass } from './ai/home-ai';
-import { assistantAddress, assistantDoor, DraftFeed, weigh, type Proposal } from './ai/drafts';
+import { assistantAddress, AssistantDoor, DraftFeed, weigh, type Proposal } from './ai/drafts';
 import { proposalTitle } from './plan/magic-ui';
 import { migratePlan } from './plan/migrate';
 import { placeFurniture, bulbPosition } from './plan/furniture';
@@ -2352,10 +2352,15 @@ export class Ha3dFloorplan extends HTMLElement {
           invalidateRegistry();
           return hass ? knownHome(await loadRegistry(hass), hass) : { areas: [], lights: [] };
         },
-        assistant: () => (this._feed.ready ? {
-          door: () => !!this._hass && assistantDoor(this._hass),
-          address: async () => (this._hass ? assistantAddress(this._hass, location.origin) : null),
-        } : null),
+        assistant: () => {
+          if (!this._feed.ready) return null;
+          const door = new AssistantDoor();
+          return {
+            door: async () => (this._hass ? door.state(this._hass) : 'none'),
+            share: async () => !!this._hass && door.share(this._hass),
+            address: async () => (this._hass ? assistantAddress(this._hass, location.origin) : null),
+          };
+        },
         answered: (id, keep) => this._answerProposal(id, keep),
         replay: () => this._playConstruction(),
         begin: () => { stopPreview(); kept = { scene: this._scene, floor: this._activeFloor, demo: fromDemo }; },

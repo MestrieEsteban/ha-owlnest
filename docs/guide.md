@@ -52,7 +52,7 @@ The link holds the walls, the furniture and the names of the rooms. Nothing from
 Your assistant can draw the home, change it and place your lights, through the MCP server built into Home Assistant. There is no key to buy. On the card, open **With my Claude or ChatGPT subscription**: the steps already done are ticked.
 
 1. **Make your home reachable.** They answer from the internet, so Home Assistant needs an https address that works from outside: Home Assistant Cloud, or your own domain name.
-2. **Add the MCP server** in **Settings → Devices & Services → Add Integration → Model Context Protocol Server**.
+2. **Add the MCP server** in **Settings → Devices & Services → Add Integration → Model Context Protocol Server**. If it asks what to share, pick **Owlnest**. If you already have it, the card tells you when Owlnest is missing from it, and **Add Owlnest** puts it in without changing anything else (Home Assistant 2026.10 or later; before that, remove the server and add it again).
 3. **Connect yours.** In the settings of Claude or ChatGPT, add a custom connector with the address shown on the card (`https://your-address/api/mcp`), then log in to Home Assistant with an administrator account.
 4. **Talk to it, with your photo**: "Here is the floor plan of my home. Draw it in Owlnest."
 
