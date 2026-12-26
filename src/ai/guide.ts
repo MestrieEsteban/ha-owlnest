@@ -51,8 +51,8 @@ export function command(tool: Tool, url: string, token = ''): string {
 }
 
 const WAYS: { id: Way; name: StringKey; sub: StringKey }[] = [
-  { id: 'copy', name: 'aiCopy', sub: 'aiCopySub' },
   { id: 'key', name: 'aiKey', sub: 'aiKeySub' },
+  { id: 'copy', name: 'aiCopy', sub: 'aiCopySub' },
   { id: 'live', name: 'aiLive', sub: 'aiLiveSub' },
   { id: 'code', name: 'aiCode', sub: 'aiCodeSub' },
 ];
@@ -164,7 +164,7 @@ export class AiGuide {
     this.body.replaceChildren();
     this.actions();
     for (const w of WAYS) {
-      if (w.id === 'key') this.body.append(make('h3', '', t('aiSkip')));
+      if (w.id === 'copy') this.body.append(make('h3', '', t('aiSkip')));
       const on = w.id === this.way, sec = make('div', 'owg-sec'), b = make('button', 'owg-way'), name = make('span');
       b.type = 'button';
       b.dataset.way = w.id;

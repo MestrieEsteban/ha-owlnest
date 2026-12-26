@@ -61,7 +61,10 @@ Tap the pencil, then **AI**: four ways, each with its steps in pictures, and wha
 | Tool installed on your computer, such as Codex or Claude Code | No: the computer talks to Home Assistant on your network | People who already use them |
 | Claude or ChatGPT app or website, live | Yes, over https | Talking to the AI and watching the home change |
 
-**The simplest, with nothing to open:** in the **AI** tab, choose **Draw from a photo**, or **Change my home** to write what should change. If no AI is connected, tap ChatGPT, Claude or Gemini: the text is copied and the site opens. Paste it with the photo, send, then paste the answer on the card. A free account is enough.
+**The simplest, with nothing to open:** in the **AI** tab, choose **Draw from a photo**, or **Change my home** to write what should change. If no AI is connected, the card gives you two choices:
+
+- **Connect an AI, once.** Create a key on the site of Google Gemini (it has a free plan), Claude or ChatGPT, then add it to Home Assistant. The card notices by itself and carries on with your photo. After that, everything happens on the card.
+- **Copy and paste this time.** Tap ChatGPT, Claude or Gemini: the text is copied and the site opens. Add the photo, send, then paste the answer on the card. **Copy the photo** saves you from looking for it again, if your Home Assistant opens in https.
 
 In every case, except with an AI running at home such as Ollama, the photo and the description go to the company behind the AI. What stays closed is the access to your Home Assistant.
 

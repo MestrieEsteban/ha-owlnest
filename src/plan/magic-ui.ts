@@ -646,7 +646,7 @@ export class Magic {
 
   private async read(words: string) {
     const ai = this.reader(), hass = this.opts.hass();
-    if (!ai || !hass) { this.relay(words); return; }
+    if (!ai || !hass) { if (this.pasting) this.relay(words); else this.choose(words); return; }
     const turn = ++this.turn;
     this.work();
     try {
@@ -694,6 +694,37 @@ export class Magic {
     box.append(row);
   }
 
+  /** A choisi le copier-coller : on ne lui redemande pas à chaque correction. */
+  private pasting = false;
+
+  /** Personne pour lire : relier une IA une bonne fois, ou passer par la sienne. La photo et les mots restent là. */
+  private choose(words: string) {
+    const box = this.sheet(t('magicWho'), t('magicWhoText'), () => (this.plan ? this.result() : this.ask()));
+    const way = (id: string, title: StringKey, sub: StringKey, main: boolean, run: () => void) => {
+      const b = el('button', `display:flex;align-items:center;gap:12px;width:100%;box-sizing:border-box;margin-top:10px;padding:14px;border-radius:12px;text-align:left;cursor:pointer;font-family:${FONT};color:#fff;border:1px solid ${main ? '#0ea5e9' : C.line};background:${main ? '#0ea5e9' : C.field};`);
+      const text = el('div', 'flex:1;min-width:0;');
+      text.append(el('div', 'font-size:14.5px;font-weight:700;', t(title)), el('div', `font-size:13px;line-height:1.45;margin-top:2px;${main ? '' : `color:${C.muted};`}`, t(sub)));
+      b.dataset.magicWho = id;
+      b.append(text, icon('chevron', 17));
+      b.addEventListener('click', run);
+      box.append(b);
+    };
+    way('link', 'magicWhoLink', 'magicWhoLinkSub', true, () => this.connect(words));
+    way('paste', 'magicWhoPaste', 'magicWhoPasteSub', false, () => { this.pasting = true; this.relay(words); });
+  }
+
+  /** La photo en PNG, le seul format que le presse-papiers accepte partout. */
+  private async png(): Promise<Blob> {
+    const img = new Image();
+    img.src = this.photo!.src;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    c.getContext('2d')!.drawImage(img, 0, 0);
+    return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('png'))), 'image/png'));
+  }
+
   /** Avec l'IA que la personne utilise déjà : copier la demande, coller la réponse. */
   private relay(words: string) {
     const box = this.sheet(t('magicRelayTitle'), t('magicRelayText'), () => (this.plan ? this.result() : this.ask()));
@@ -720,14 +751,26 @@ export class Magic {
     said.style.flexBasis = '100%';
     said.setAttribute('role', 'status');
     // Un seul geste : le texte part dans le presse-papiers pendant que l'IA s'ouvre à côté.
+    const ask = encodeURIComponent(this.request(words));
     const chats = CHATS.map(([n, u]) => {
-      const a = this.link(n, u);
+      // ChatGPT remplit son champ d'après l'adresse, si elle reste courte ; les autres se collent.
+      const a = this.link(n, n === 'ChatGPT' && ask.length < 6000 ? `${u}?q=${ask}` : u);
       a.dataset.magicChat = '';
       a.addEventListener('click', () => void copyText(this.request(words)).then((ok) => { said.textContent = t(ok ? 'magicRelaySaid' : 'magicRelayNoCopy'); }));
       return a;
     });
     step(1, t('magicRelay1'), ...chats, copy, said);
-    step(2, t(this.photo && !this.plan ? 'magicRelay2Photo' : 'magicRelay2'));
+    const extra: HTMLElement[] = [];
+    if (this.photo && !this.plan) {
+      // Le navigateur ne prête son presse-papiers et son menu de partage que sur une adresse en https.
+      const told = (b: HTMLButtonElement, ok: boolean) => { b.replaceChildren(icon(ok ? 'check' : 'image', 16), document.createTextNode(t(ok ? 'magicRelayCopied' : 'magicPhotoCopy'))); };
+      if (window.isSecureContext && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+        const pic = this.button(t('magicPhotoCopy'), () => void navigator.clipboard.write([new ClipboardItem({ 'image/png': this.png() })]).then(() => told(pic, true), () => told(pic, false)), 'soft', 'image');
+        pic.dataset.magicCopyPhoto = '';
+        extra.push(pic);
+      }
+    }
+    step(2, t(this.photo && !this.plan ? 'magicRelay2Photo' : 'magicRelay2'), ...extra);
     const bad = this.note('', C.bad);
     bad.style.cssText += 'flex-basis:100%;';
     const use = (v: string) => {
@@ -763,7 +806,9 @@ export class Magic {
 
   /** Relier une IA à Home Assistant, pas à pas ; on repère tout seul qu'elle est là. */
   private connect(words: string, chosen = 0) {
-    const box = this.sheet(t('magicConnectTitle'), t('magicConnectText'), () => this.relay(words));
+    // On relie justement une IA : c'est elle qui lira.
+    this.byHand = false;
+    const box = this.sheet(t('magicConnectTitle'), t('magicConnectText'), () => this.choose(words));
     const p = PROVIDERS[chosen];
     box.append(this.label(`1. ${t('magicConnect1')}`));
     const grid = el('div', 'display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;');
@@ -775,7 +820,11 @@ export class Magic {
       grid.append(b);
     });
     box.append(grid, this.label(`2. ${t('magicConnect2')}`));
-    if (p.key) box.append(this.link(t('magicConnect2Btn'), p.key));
+    if (p.key) {
+      const how = this.note(t('magicConnect2Text'));
+      how.style.marginBottom = '8px';
+      box.append(how, this.link(t('magicConnect2Btn'), p.key));
+    }
     else box.append(this.note(t('magicConnect2Local')));
     box.append(this.label(`3. ${t('magicConnect3')}`), this.link(t('magicConnect3Btn'), `https://my.home-assistant.io/redirect/config_flow_start/?domain=${p.domain}`, true));
 

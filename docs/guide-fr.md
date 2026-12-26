@@ -61,7 +61,10 @@ Touchez le crayon, puis **IA** : quatre façons de faire, chacune avec ses étap
 | Outil installé sur votre ordinateur, comme Codex ou Claude Code | Non : l'ordinateur parle à Home Assistant sur votre réseau | Ceux qui les utilisent déjà |
 | Application ou site de Claude ou ChatGPT, en direct | Oui, en https | Parler à l'IA et voir la maison changer |
 
-**Le plus simple, sans rien ouvrir :** dans l'onglet **IA**, choisissez **Dessiner depuis une photo**, ou **Modifier ma maison** pour écrire ce qui doit changer. Si aucune IA n'est reliée, touchez ChatGPT, Claude ou Gemini : le texte est copié et le site s'ouvre. Collez-le avec la photo, envoyez, puis collez la réponse sur la carte. Un compte gratuit suffit.
+**Le plus simple, sans rien ouvrir :** dans l'onglet **IA**, choisissez **Dessiner depuis une photo**, ou **Modifier ma maison** pour écrire ce qui doit changer. Si aucune IA n'est reliée, la carte propose deux choix :
+
+- **Relier une IA, une seule fois.** Créez une clé sur le site de Google Gemini (il a une offre gratuite), de Claude ou de ChatGPT, puis ajoutez-la à Home Assistant. La carte s'en aperçoit toute seule et continue avec votre photo. Ensuite, tout se passe sur la carte.
+- **Copier-coller pour cette fois.** Touchez ChatGPT, Claude ou Gemini : le texte est copié et le site s'ouvre. Ajoutez la photo, envoyez, puis collez la réponse sur la carte. **Copier la photo** évite de la chercher à nouveau, si votre Home Assistant s'ouvre en https.
 
 Dans tous les cas, sauf avec une IA qui tourne chez vous comme Ollama, la photo et la description partent chez le fournisseur de l'IA. C'est l'accès à votre Home Assistant qui reste fermé.
 
