@@ -106,10 +106,19 @@ Every clip below was recorded in a real Home Assistant, with its demo devices.
 
 <table>
   <tr>
+    <th colspan="2">Create your home in one sentence</th>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="assets/create.gif" alt="Typing a sentence, then the home builds itself in 3D, furnished, with its lights" width="800" /></td>
+  </tr>
+  <tr>
+    <td colspan="2">Write what your home looks like: it is drawn and furnished in front of you, without any AI. <a href="docs/guide.md#creating-your-home">Creation guide →</a></td>
+  </tr>
+  <tr>
     <th colspan="2">Draw your home</th>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="assets/draw.gif" alt="Starting from a template, adding a window and pushing a wall in the plan editor while the 3D follows" width="800" /></td>
+    <td colspan="2" align="center"><img src="assets/draw.gif" alt="Starting from a template, adding a window, pushing a wall and changing a floor in the plan editor while the 3D follows" width="800" /></td>
   </tr>
   <tr>
     <td colspan="2">Start from a template or a blank page, add doors and windows, push walls, pick floors. The 3D follows as you draw. <a href="docs/guide.md#drawing-your-home">Plan guide →</a></td>
@@ -119,8 +128,8 @@ Every clip below was recorded in a real Home Assistant, with its demo devices.
     <th>A style in one tap</th>
   </tr>
   <tr>
-    <td><img src="assets/floors.gif" alt="Adding a floor and an L-shaped staircase, then switching floors on the card" width="400" /></td>
-    <td><img src="assets/look.gif" alt="Trying ready-made house styles, then the house with its roof under a cloudy sky" width="400" /></td>
+    <td><img src="assets/floors.gif" alt="Adding a floor and a staircase, then switching floors on the card" width="400" /></td>
+    <td><img src="assets/look.gif" alt="Trying ready-made house styles, then turning around the house with its roof" width="400" /></td>
   </tr>
   <tr>
     <td>Add a floor and place stairs: the floor above gets its opening. <a href="docs/guide.md#floors-and-stairs">Floors guide →</a></td>

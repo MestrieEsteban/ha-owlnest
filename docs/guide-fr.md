@@ -141,7 +141,7 @@ La télé montre l'affiche du film et éclaire la pièce, le linge tourne dans l
 ## Étages et escaliers
 
 <p align="center">
-  <img src="../assets/floors.gif" alt="Ajouter un étage et un escalier en L, puis passer d'un étage à l'autre sur la carte" width="700" />
+  <img src="../assets/floors.gif" alt="Ajouter un étage et un escalier, puis passer d'un étage à l'autre sur la carte" width="700" />
 </p>
 
 - **Ajoutez un niveau** avec **+** dans la barre des niveaux, en haut à gauche du plan. **Étage au-dessus** reprend les murs et les pièces du niveau du dessous ; retirez ou déplacez ce qui change. Le niveau du dessous apparaît en pointillés, pour dessiner pile au-dessus. Touchez le niveau actif pour le renommer.
@@ -156,7 +156,7 @@ La télé montre l'affiche du film et éclaire la pièce, le linge tourne dans l
 ## Apparence
 
 <p align="center">
-  <img src="../assets/look.gif" alt="Essayer des styles de maison, puis la maison avec son toit sous un ciel nuageux" width="700" />
+  <img src="../assets/look.gif" alt="Essayer des styles de maison, puis tourner autour de la maison avec son toit" width="700" />
 </p>
 
 Crayon → **Apparence** rassemble tout ce qui se voit. **Afficher toutes les options** y ajoute les réglages fins.
@@ -282,7 +282,7 @@ Un fichier prêt pour votre imprimante 3D, avec un morceau par étage et le toit
 Les ancres sont des points interactifs placés dans la scène 3D. Chaque ancre est liée à une entité Home Assistant.
 
 <p align="center">
-  <img src="../assets/devices.gif" alt="Déplacement d'une ancre dans l'éditeur" width="600" />
+  <img src="../assets/devices.gif" alt="Poser d'un clic chaque appareil dans sa pièce" width="600" />
 </p>
 
 ### Domaines supportés

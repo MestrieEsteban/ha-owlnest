@@ -141,7 +141,7 @@ The TV shows the artwork of the film and lights up the room, the laundry turns i
 ## Floors and stairs
 
 <p align="center">
-  <img src="../assets/floors.gif" alt="Adding a floor and an L-shaped staircase, then switching floors on the card" width="700" />
+  <img src="../assets/floors.gif" alt="Adding a floor and a staircase, then switching floors on the card" width="700" />
 </p>
 
 - **Add a level** with **+** in the floor bar, at the top left of the plan. **Floor above** copies the walls and rooms of the level below; remove or move what changes. The level below shows as a dashed ghost so you draw right above it. Tap the active level to rename it.
@@ -156,7 +156,7 @@ The TV shows the artwork of the film and lights up the room, the laundry turns i
 ## Look
 
 <p align="center">
-  <img src="../assets/look.gif" alt="Trying house styles, then the house with its roof under a cloudy sky" width="700" />
+  <img src="../assets/look.gif" alt="Trying house styles, then turning around the house with its roof" width="700" />
 </p>
 
 Pencil → **Look** gathers everything you see. **Show all options** adds the fine settings.
@@ -282,7 +282,7 @@ A file ready for your 3D printer, with one piece per floor and the roof, to stac
 Anchors are interactive points placed in the 3D scene. Each anchor is linked to a Home Assistant entity.
 
 <p align="center">
-  <img src="../assets/devices.gif" alt="Moving an anchor in the editor" width="600" />
+  <img src="../assets/devices.gif" alt="Placing every device in its room in one tap" width="600" />
 </p>
 
 ### Supported domains

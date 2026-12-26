@@ -106,10 +106,19 @@ Chaque séquence ci-dessous a été enregistrée dans un vrai Home Assistant, av
 
 <table>
   <tr>
+    <th colspan="2">Créer sa maison en une phrase</th>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="assets/create.gif" alt="Une phrase est écrite, puis la maison se construit toute seule en 3D, meublée, avec ses lampes" width="800" /></td>
+  </tr>
+  <tr>
+    <td colspan="2">Écrivez à quoi ressemble votre logement : il est dessiné et meublé sous vos yeux, sans aucune IA. <a href="docs/guide-fr.md#créer-sa-maison">Guide de création →</a></td>
+  </tr>
+  <tr>
     <th colspan="2">Dessiner sa maison</th>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="assets/draw.gif" alt="Partir d'un modèle, ajouter une fenêtre et pousser un mur dans l'éditeur de plan pendant que la 3D suit" width="800" /></td>
+    <td colspan="2" align="center"><img src="assets/draw.gif" alt="Partir d'un modèle, ajouter une fenêtre, pousser un mur et changer un sol dans l'éditeur de plan pendant que la 3D suit" width="800" /></td>
   </tr>
   <tr>
     <td colspan="2">Partez d'un modèle ou d'une page blanche, ajoutez portes et fenêtres, poussez les murs, choisissez les sols. La 3D suit pendant que vous dessinez. <a href="docs/guide-fr.md#dessiner-sa-maison">Guide du plan →</a></td>
@@ -119,8 +128,8 @@ Chaque séquence ci-dessous a été enregistrée dans un vrai Home Assistant, av
     <th>Un style d'un clic</th>
   </tr>
   <tr>
-    <td><img src="assets/floors.gif" alt="Ajouter un étage et un escalier en L, puis passer d'un étage à l'autre sur la carte" width="400" /></td>
-    <td><img src="assets/look.gif" alt="Essayer des styles de maison tout faits, puis voir la maison avec son toit sous un ciel nuageux" width="400" /></td>
+    <td><img src="assets/floors.gif" alt="Ajouter un étage et un escalier, puis passer d'un étage à l'autre sur la carte" width="400" /></td>
+    <td><img src="assets/look.gif" alt="Essayer des styles de maison tout faits, puis tourner autour de la maison avec son toit" width="400" /></td>
   </tr>
   <tr>
     <td>Ajoutez un étage et posez un escalier : l'étage du dessus reçoit sa trémie. <a href="docs/guide-fr.md#étages-et-escaliers">Guide des étages →</a></td>

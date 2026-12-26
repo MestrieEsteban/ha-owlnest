@@ -32,6 +32,9 @@ Dans `dev/ha-test/` (ignoré par git : le motif `*test` du `.gitignore` l'attrap
 
 `video/src/release/Release2.tsx` (composition `Release2`, 1920 × 1080, 30 i/s) : titre, huit chapitres (une fenêtre arrondie porte chaque prise, titre, compteur, fil de progression), chute « Available now ». Les prises sont copiées dans `video/public/v2/`. Rendu : `npx remotion render Release2 out/owlnest-2.0.mp4 --codec=h264 --crf=20` (1 min 29).
 
-## À refaire pour la 2.1
+## Refaits pour la 2.1 (26 décembre 2026)
 
-Les GIF datent du 15 octobre 2026 et montrent l'ancienne interface (onglets sans couleurs, ancien Modifier, ancienne barre du bas). Les scènes cherchent des boutons par leur texte : les relire avant de filmer. Il faut Docker lancé.
+- Ordre des prises : create, draw (elles repartent d'une carte vide), devices, lights, look, openings, weather, floors, rules.
+- L'ancien conteneur `owlnest-ha` monte un dossier déplacé depuis. En lancer un neuf avec la même image, sur une **copie** de `config/`, et une carte construite à part : `docker run -d --name owlnest-gif -p 127.0.0.1:8124:8123 -v <copie>:/config -v <carte>:/config/custom_components/owlnest <image>`.
+- La nuit, déplacer la maison de test là où il fait jour (`jour.mjs 21.3 -157.8`) et mettre les météos au soleil (`soleil.mjs`).
+- `film.sh planche.png prise…` fait une planche contact à partir des MP4.
