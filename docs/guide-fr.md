@@ -300,7 +300,7 @@ Les ancres sont des points interactifs placés dans la scène 3D. Chaque ancre e
 
 ### Styles de lumière
 
-Pour les entités `light`, trois styles sont disponibles :
+Pour les entités `light`, quatre styles sont disponibles :
 
 | Style | Description |
 |---|---|
@@ -339,7 +339,7 @@ Chaque ancre peut être masquée/affichée selon l'état d'une entité :
 
 > *Exemple : n'afficher le capteur de température de la chambre que lorsque la porte est ouverte.*
 
-Configurez cela dans les propriétés de l'ancre → **Visible si** dans l'éditeur.
+Dans l'éditeur, choisissez l'appareil, puis **Visibilité → Conditionner la visibilité**, et **Afficher si…** ou **Masquer si…**.
 
 ### Options avancées
 
@@ -469,10 +469,10 @@ Les vues caméra vous permettent de sauvegarder des points de vue et de naviguer
 
 1. Crayon → **Afficher toutes les options** → onglet **Vues**
 2. Positionnez la caméra où vous voulez
-3. Cliquez **Capturer la vue** et donnez un nom
-4. La vue apparaît dans la barre de navigation en bas de la scène
+3. Cliquez **Sauvegarder la vue actuelle** et donnez un nom
+4. La vue devient un bouton dans la barre en haut de la carte, après les pièces
 
-Dans l'onglet Camera vous pouvez **renommer** une vue (✎), la **réordonner** (↑ / ↓), la masquer de la barre ou la supprimer. La barre du bas met en évidence la dernière vue atteinte ; s'il y en a beaucoup, glissez horizontalement pour faire défiler.
+Dans l'onglet **Vues** vous pouvez **renommer** une vue (✎), la **réordonner** (↑ / ↓), la masquer de la barre ou la supprimer. La barre met en évidence la dernière vue atteinte ; s'il y en a beaucoup, glissez horizontalement pour faire défiler.
 
 <p align="center">
   <img src="../assets/rules.gif" alt="Navigation entre vues caméra" width="600" />
@@ -620,10 +620,14 @@ Le sol est configurable en couleur et en échelle via `ground_color` et `ground_
 |---|---|
 | **S** | Outil sélection |
 | **G** | Mode grab (déplacement libre) |
-| **X** / **Y** / **Z** | Contraindre le déplacement à un axe |
+| **X** / **Y** / **Z** | Pendant un déplacement (G) : suivre un seul axe |
 | **Ctrl+Z** | Annuler |
-| **Ctrl+Shift+Z** | Rétablir |
-| **Suppr** | Supprimer l'ancre sélectionnée |
+| **Ctrl+Maj+Z** ou **Ctrl+Y** | Rétablir |
+| **R** | Orienter |
+| **A** | Ajouter un appareil |
+| **H** | Masquer ou afficher l'appareil sélectionné |
+| **Ctrl+D** | Dupliquer |
+| **Suppr** | Supprimer l'appareil sélectionné |
 
 ---
 

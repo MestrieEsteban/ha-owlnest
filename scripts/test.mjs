@@ -154,6 +154,7 @@ const ENTRIES = [
   'src/ui/theme.ts',
   'src/ui/editor-styles.ts',
   'src/scene-file.ts',
+  'src/undo-key.ts',
 ];
 
 /**

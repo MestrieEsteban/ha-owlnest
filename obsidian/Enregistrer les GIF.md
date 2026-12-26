@@ -31,3 +31,7 @@ Dans `dev/ha-test/` (ignoré par git : le motif `*test` du `.gitignore` l'attrap
 ## La vidéo de sortie
 
 `video/src/release/Release2.tsx` (composition `Release2`, 1920 × 1080, 30 i/s) : titre, huit chapitres (une fenêtre arrondie porte chaque prise, titre, compteur, fil de progression), chute « Available now ». Les prises sont copiées dans `video/public/v2/`. Rendu : `npx remotion render Release2 out/owlnest-2.0.mp4 --codec=h264 --crf=20` (1 min 29).
+
+## À refaire pour la 2.1
+
+Les GIF datent du 15 octobre 2026 et montrent l'ancienne interface (onglets sans couleurs, ancien Modifier, ancienne barre du bas). Les scènes cherchent des boutons par leur texte : les relire avant de filmer. Il faut Docker lancé.

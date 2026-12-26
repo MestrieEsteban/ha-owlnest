@@ -13,6 +13,7 @@
  */
 
 import { t, getLang, type StringKey } from '../i18n';
+import { undoKey } from '../undo-key';
 import { icon } from '../ui/icons';
 import { hueOf } from '../ui/hues';
 import { Tour, type TourStep } from '../ui/tour';
@@ -706,8 +707,8 @@ export class PlanEditor {
     if (this.mode === '3d') return;
     e.stopPropagation();
     const k = e.key.toLowerCase();
-    if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? this.redo() : this.undo(); return; }
-    if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); this.redo(); return; }
+    const back = undoKey(e);
+    if (back) { e.preventDefault(); if (back === 'undo') this.undo(); else this.redo(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
 
     // Pendant le tracé d'un mur, les chiffres donnent sa longueur.

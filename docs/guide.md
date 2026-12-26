@@ -300,7 +300,7 @@ Anchors are interactive points placed in the 3D scene. Each anchor is linked to 
 
 ### Light styles
 
-For `light` entities, three styles are available:
+For `light` entities, four styles are available:
 
 | Style | Description |
 |---|---|
@@ -339,7 +339,7 @@ Each anchor can be shown/hidden based on an entity's state:
 
 > *Example: only show the bedroom temperature sensor when the door is open.*
 
-Configure this in anchor properties → **Visible if** in the editor.
+In the editor, pick the device, then **Visibility → Condition visibility**, and **Show if…** or **Hide if…**.
 
 ### Advanced options
 
@@ -469,10 +469,10 @@ Camera views let you save viewpoints and navigate between them with smooth anima
 
 1. Pencil → **Show all options** → **Views** tab
 2. Position the camera where you want
-3. Click **Capture view** and give it a name
-4. The view appears in the navigation bar at the bottom of the scene
+3. Click **Save current view** and give it a name
+4. The view becomes a button in the bar at the top of the card, after the rooms
 
-In the Camera tab you can **rename** a view (✎), **reorder** it (↑ / ↓), hide it from the bar, or delete it. The bottom bar highlights the view you last flew to; if there are many views, swipe the bar horizontally to scroll.
+In the **Views** tab you can **rename** a view (✎), **reorder** it (↑ / ↓), hide it from the bar, or delete it. The bar highlights the view you last flew to; if there are many views, swipe the bar horizontally to scroll.
 
 <p align="center">
   <img src="../assets/rules.gif" alt="Camera views navigation" width="600" />
@@ -620,10 +620,14 @@ Ground color and scale are configurable via `ground_color` and `ground_scale`.
 |---|---|
 | **S** | Selection tool |
 | **G** | Grab mode (free movement) |
-| **X** / **Y** / **Z** | Constrain movement to axis |
+| **X** / **Y** / **Z** | While moving (G): follow one axis only |
 | **Ctrl+Z** | Undo |
-| **Ctrl+Shift+Z** | Redo |
-| **Delete** | Delete selected anchor |
+| **Ctrl+Shift+Z** or **Ctrl+Y** | Redo |
+| **R** | Aim |
+| **A** | Add a device |
+| **H** | Hide or show the selected device |
+| **Ctrl+D** | Duplicate |
+| **Delete** | Delete the selected device |
 
 ---
 

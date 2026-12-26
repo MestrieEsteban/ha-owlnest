@@ -144,3 +144,12 @@ Le poids est assumé : rien n'est chargé à part, une carte en morceaux casse �
 
 - Le premier dessin de chaque variante de shader fige encore sous Linux/OpenGL, d'après la personne qui a ouvert l'issue ; pas vérifiable ici.
 - Les ombres des lampes coûtent toujours pendant qu'on tourne en qualité haute.
+
+## Comparaison 2.0.2 et 2.1.0 (26 décembre 2026)
+
+Même maison, processeur ralenti 6 fois, bundles de production dans Chromium sur un PC avec carte graphique : ce n'est pas une vraie tablette.
+
+- Ouverture : 6,8 s puis 5,3 s (une seule mesure par version).
+- Rotation : identique, environ 74 images par seconde.
+- Allumer une lampe : la 2.0.2 bloque 50 à 60 ms presque à chaque fois. La 2.1.0 bloque une fois, 130 à 175 ms au premier allumage, puis presque plus.
+- Couper `renderer.debug.checkShaderErrors` : essayé trois fois avec et sans, aucun gain mesurable. Pas gardé.

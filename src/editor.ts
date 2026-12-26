@@ -3,6 +3,7 @@ import { openEntityPicker } from './entities/picker';
 import type { EditableAnchor } from './types';
 import { hasDirectionalStyle } from './light-fields';
 import { t } from './i18n';
+import { undoKey } from './undo-key';
 
 export type EditorTool = 'select' | 'add' | 'delete' | 'rotate' | 'add_panel';
 
@@ -786,9 +787,9 @@ export class AnchorEditor {
     if (this._popup) { if (e.key === 'Escape') { e.preventDefault(); this._closePopup(); } return; }
 
     const ctrl = e.ctrlKey || e.metaKey;
-    if (ctrl && e.key === 'z') { e.preventDefault(); e.stopImmediatePropagation(); this.undo(); return; }
-    if (ctrl && (e.key === 'y' || (e.shiftKey && e.key === 'z'))) { e.preventDefault(); e.stopImmediatePropagation(); this.redo(); return; }
-    if (ctrl && e.key === 'd') { e.preventDefault(); e.stopImmediatePropagation(); this.duplicate(); return; }
+    const back = undoKey(e);
+    if (back) { e.preventDefault(); e.stopImmediatePropagation(); if (back === 'undo') this.undo(); else this.redo(); return; }
+    if (ctrl && e.key.toLowerCase() === 'd') { e.preventDefault(); e.stopImmediatePropagation(); this.duplicate(); return; }
     if (ctrl) return;
 
     switch (e.key) {
