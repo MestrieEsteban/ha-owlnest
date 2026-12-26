@@ -462,7 +462,8 @@ export class Magic {
       }
       box.append(row);
     }
-    if (this.opts.assistant?.()) {
+    // Qui vient de l'onglet « IA » y a déjà choisi.
+    if (!change && !this.byHand && this.opts.assistant?.()) {
       const row = el('div', tell ? 'display:flex;margin-top:8px;' : `display:flex;margin-top:14px;padding-top:14px;border-top:1px solid ${C.line};`);
       const b = this.button(t('magicLink'), () => this.assist());
       b.dataset.magicAssist = '';
@@ -715,8 +716,18 @@ export class Magic {
       copy.style.color = C.good;
     }), 'soft', 'copy');
     copy.dataset.magicCopy = '';
-    step(1, t('magicRelay1'), copy);
-    step(2, t(this.photo && !this.plan ? 'magicRelay2Photo' : 'magicRelay2'), ...CHATS.map(([n, u]) => this.link(n, u)));
+    const said = this.note('');
+    said.style.flexBasis = '100%';
+    said.setAttribute('role', 'status');
+    // Un seul geste : le texte part dans le presse-papiers pendant que l'IA s'ouvre à côté.
+    const chats = CHATS.map(([n, u]) => {
+      const a = this.link(n, u);
+      a.dataset.magicChat = '';
+      a.addEventListener('click', () => void copyText(this.request(words)).then((ok) => { said.textContent = t(ok ? 'magicRelaySaid' : 'magicRelayNoCopy'); }));
+      return a;
+    });
+    step(1, t('magicRelay1'), ...chats, copy, said);
+    step(2, t(this.photo && !this.plan ? 'magicRelay2Photo' : 'magicRelay2'));
     const bad = this.note('', C.bad);
     bad.style.cssText += 'flex-basis:100%;';
     const use = (v: string) => {
@@ -796,7 +807,7 @@ export class Magic {
       link: () => this.opts.assistant?.() ?? null,
       hasHome: () => hasWalls(this.before),
       draw: (change, byHand) => { this.byHand = byHand; this.mode = change ? 'change' : 'create'; this.ask(); },
-    }, 'live');
+    });
     box.append(this.guide.el);
   }
 

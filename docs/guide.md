@@ -28,7 +28,7 @@ Click **Create my home** on the card, or **Create my home** in the plan editor. 
 - **From my rooms**: Owlnest uses the areas of your Home Assistant, their floors and their lights. It does not know their sizes: give the surface of your home, or one measurement, and everything follows.
 - **Describe it**: "A 70 m² flat with an open kitchen, two bedrooms, a bathroom and a balcony". Owlnest understands and draws by itself, without any AI and without sending anything. **Another layout** shows another layout.
 - **From a photo** (**I have a photo of the plan** while no AI is connected): a floor plan, a scan, a screenshot or a sketch by hand. It takes an AI to read it: the one connected to your Home Assistant (Google Gemini, Claude, ChatGPT, Ollama), or the one you already use, by copy and paste. In that case a free account is enough.
-- **Other ways to use an AI**: by copy and paste, or by talking to yours while the home appears on the card. See below.
+- **Use an AI**: by copy and paste, or by talking to yours while the home appears on the card. See below.
 - **Templates and blank page**: start from a studio, a flat or a house and push the walls, or draw everything yourself.
 - **Paste a link**: a home drawn in the [online demo](https://mestrieesteban.github.io/ha-owlnest/?lang=en), or shared by someone. Paste it where you would describe your home.
 
@@ -61,13 +61,13 @@ Tap the pencil, then **AI**: four ways, each with its steps in pictures, and wha
 | Tool installed on your computer, such as Codex or Claude Code | No: the computer talks to Home Assistant on your network | People who already use them |
 | Claude or ChatGPT app or website, live | Yes, over https | Talking to the AI and watching the home change |
 
-**The simplest, with nothing to open:** add the photo of your floor plan on the card and start the reading. If no AI is connected, the card prepares the request: copy it, send it to your AI with the photo, then paste its answer. In the **AI** tab, this is **Copy and paste**.
+**The simplest, with nothing to open:** in the **AI** tab, choose **Draw from a photo**, or **Change my home** to write what should change. If no AI is connected, tap ChatGPT, Claude or Gemini: the text is copied and the site opens. Paste it with the photo, send, then paste the answer on the card. A free account is enough.
 
 In every case, except with an AI running at home such as Ollama, the photo and the description go to the company behind the AI. What stays closed is the access to your Home Assistant.
 
 ### Talking live to Claude or ChatGPT
 
-Your assistant can draw the home, change it and place your lights, through the MCP server built into Home Assistant. There is no key to buy. In the **AI** tab, open **Claude or ChatGPT subscription**: the steps already in place are marked **Done**.
+Your assistant can draw the home, change it and place your lights, through the MCP server built into Home Assistant. There is no key to buy. In the **AI** tab, open **I pay for Claude or ChatGPT**: the steps already in place are marked **Done**.
 
 1. **Make your home reachable.** Their apps answer from the internet, even Claude's desktop app, so Home Assistant needs an https address that works from outside: Home Assistant Cloud, or your own domain name.
 2. **Add the MCP server** in **Settings → Devices & Services → Add Integration → Model Context Protocol Server**. If it asks what to share, pick **Owlnest**. If you already have it, the card tells you when Owlnest is missing from it, and **Add Owlnest** puts it in without changing anything else (Home Assistant 2026.10 or later; before that, remove the server and add it again).
@@ -77,7 +77,7 @@ Your assistant can draw the home, change it and place your lights, through the M
 <details>
 <summary>Without the internet, with a tool on your computer</summary>
 
-The tab **AI → Claude Code / Codex** prepares the line to copy, with the right address.
+The tab **AI → I use Claude Code or Codex** prepares the line to copy, with the right address.
 
 Do step 2, then give the tool the local address of Home Assistant. The computer has to be on the same network.
 

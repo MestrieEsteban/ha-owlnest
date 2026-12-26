@@ -46,7 +46,7 @@ const pane = (x: number, y: number, w: number, h: number, title: string, inner: 
 const DRAW: Record<Shot, () => string> = {
   photo: () => `${sheet(34, 28)}${arrow(116, 66)}<rect x="158" y="18" width="164" height="96" rx="10" fill="${PANE}" stroke="${EDGE}" stroke-width="1.4" stroke-dasharray="5 4"/>
     ${glyph('camera', 226, 34, 28, DIM)}${text(240, 86, t('aiShotPhoto'), 10.5, INK, mid)}`,
-  send: () => `${button(16, 54, 74, t('magicRelayCopy'))}${arrow(102, 64)}
+  send: () => `${button(16, 54, 74, 'ChatGPT')}${arrow(102, 64)}
     ${pane(140, 10, 184, 112, t('aiShotChat'), `${box(214, 40, 100, 44, '#263650', EDGE)}${sheet(220, 47, 0.42)}${lines(252, 50, 50, 42, 52)}${box(150, 92, 78, 20)}${text(160, 105.500, '{ "rooms": …', 9, INK, mono)}`)}`,
   paste: () => `${box(16, 14, 170, 66)}${text(27, 32, '{ "units": "m",', 9.5, INK, mono)}${text(27, 46, '  "rooms": [ … ]', 9.5, INK, mono)}${text(27, 60, '}', 9.5, INK, mono)}
     ${button(16, 92, 170, t('magicGo'))}${arrow(200, 66)}${house(236, 58)}`,

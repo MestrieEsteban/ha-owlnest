@@ -6,6 +6,9 @@ tags: [architecture, integration]
 
 Claude, ChatGPT ou un agent de Home Assistant dessine la maison en parlant avec la personne. Ajouté le 24 décembre 2026. Voir [[Creer sa maison]].
 
+> [!important] L'action d'abord, le branchement ensuite
+> Retour d'Esteban : « j'ai du mal avec l'IA, je trouve ça compliqué ». L'onglet s'ouvrait sur quatre méthodes de branchement et un mode d'emploi. Il commence par « Modifier ma maison » et « Dessiner depuis une photo », qui marchent sans rien relier. Toucher ChatGPT, Claude ou Gemini copie le texte et ouvre le site d'un seul geste. Les branchements sont en bas, facultatifs, nommés par ce que la personne possède.
+
 ## Le chemin
 
 Assistant → serveur MCP de Home Assistant (`/api/mcp`) → outils de l'intégration (`llm_api.py`) → proposition (`drafts.py`) → carte ouverte (`ai/drafts.ts`) → « Je la garde ».

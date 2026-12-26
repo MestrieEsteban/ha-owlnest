@@ -1,7 +1,8 @@
 /**
  * ai/guide.ts — se servir d'une IA, pas à pas, en images.
  *
- * Quatre chemins, un seul à la fois à l'écran, du plus simple au plus poussé :
+ * D'abord ce qu'on veut faire, qui marche sans rien relier. Ensuite seulement,
+ * pour qui le veut, quatre chemins, un seul à la fois à l'écran :
  *   - `copy` : on copie une demande, on colle la réponse ; rien à relier ;
  *   - `live` : l'appli de Claude ou de ChatGPT, qui répond depuis internet ;
  *   - `code` : Claude Code ou Codex, sur un ordinateur de la maison ;
@@ -51,9 +52,9 @@ export function command(tool: Tool, url: string, token = ''): string {
 
 const WAYS: { id: Way; name: StringKey; sub: StringKey }[] = [
   { id: 'copy', name: 'aiCopy', sub: 'aiCopySub' },
+  { id: 'key', name: 'aiKey', sub: 'aiKeySub' },
   { id: 'live', name: 'aiLive', sub: 'aiLiveSub' },
   { id: 'code', name: 'aiCode', sub: 'aiCodeSub' },
-  { id: 'key', name: 'aiKey', sub: 'aiKeySub' },
 ];
 
 const INTRO: Record<Way, StringKey> = { copy: 'aiCopyIntro', live: 'aiLiveIntro', code: 'aiCodeIntro', key: 'aiKeyIntro' };
@@ -70,6 +71,10 @@ const CSS = `
 .owg-way small { display: block; font-size: 12px; color: #94a3b8; }
 .owg-way svg { color: #94a3b8; transition: transform .15s; }
 .owg-way[aria-expanded=true] svg { transform: rotate(90deg); }
+.owg-way.owg-act { margin-bottom: 8px; padding: 13px 12px; border: 1px solid rgba(255,255,255,.14); border-radius: 12px; background: rgba(255,255,255,.04); }
+.owg-way.owg-act:hover { background: rgba(255,255,255,.08); }
+.owg-way.owg-act > svg:first-child { color: #a78bfa; flex: none; }
+.owg h3 { margin: 22px 0 8px; font-size: 13.5px; font-weight: 700; }
 .owg-in-sec { padding: 0 12px 12px; }
 .owg p { margin: 0; color: #a9b6c9; }
 .owg-step { margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.08); }
@@ -117,7 +122,7 @@ export class AiGuide {
   /** Gardée d'un tour à l'autre : elle retient ce qu'elle a déjà lu. */
   private bond: AssistantLink | null = null;
 
-  constructor(private api: GuideApi, private way: Way | null = 'copy') {
+  constructor(private api: GuideApi, private way: Way | null = null) {
     const css = make('style');
     css.textContent = CSS;
     this.el.append(css, this.body);
@@ -157,7 +162,9 @@ export class AiGuide {
 
   private paint() {
     this.body.replaceChildren();
+    this.actions();
     for (const w of WAYS) {
+      if (w.id === 'key') this.body.append(make('h3', '', t('aiSkip')));
       const on = w.id === this.way, sec = make('div', 'owg-sec'), b = make('button', 'owg-way'), name = make('span');
       b.type = 'button';
       b.dataset.way = w.id;
@@ -178,7 +185,6 @@ export class AiGuide {
   // ── Les quatre chemins ───────────────────────────────────────────────────
 
   private copy() {
-    this.starts(true);
     this.step(1, 'photo', 'aiCopy1', t('aiCopy1Text'));
     this.step(2, 'send', 'aiCopy2', t('aiCopy2Text'));
     this.step(3, 'paste', 'aiCopy3', t('aiCopy3Text'));
@@ -232,7 +238,6 @@ export class AiGuide {
   }
 
   private key() {
-    if (this.ready) this.starts(false);
     const p = PROVIDERS[this.provider];
     const two = make('div', 'owg-two');
     PROVIDERS.forEach((q, i) => {
@@ -291,18 +296,28 @@ export class AiGuide {
     if (this.door === 'open') this.open.append(make('p', 'owg-note', t('magicLinkWait')));
   }
 
-  /** Les boutons qui se servent vraiment de l'IA. */
-  private starts(byHand: boolean) {
-    const row = make('div', 'owg-row');
+  /** Ce qu'on vient faire ici, avant toute question de branchement. */
+  private actions() {
     const home = this.api.hasHome();
-    const go = (change: boolean, main: boolean) => {
-      const b = this.button(t(change ? 'aiGoChange' : home ? 'aiGoAgain' : 'aiGo'), null, () => this.api.draw(change, byHand), main);
+    const act = (change: boolean, name: string, title: StringKey, sub: StringKey) => {
+      const b = make('button', 'owg-way owg-act'), text = make('span');
+      b.type = 'button';
       b.dataset.aiGo = change ? 'change' : 'create';
-      row.append(b);
+      text.append(make('b', '', t(title)), make('small', '', t(sub)));
+      b.append(icon(name, 20), text, icon('chevron', 15));
+      // Sans IA qui convienne, la même feuille passe par le copier-coller.
+      b.addEventListener('click', () => {
+        const all = homeAis(this.api.hass());
+        this.api.draw(change, !(change ? all.length : all.some((a) => a.sees)));
+      });
+      this.body.append(b);
     };
-    if (home) go(true, true);
-    go(false, !home);
-    this.open.append(row);
+    if (home) act(true, 'pencil', 'aiGoChange', 'aiGoChangeSub');
+    act(false, 'camera', home ? 'aiGoAgain' : 'aiGo', 'aiGoSub');
+    const eye = homeAis(this.api.hass()).find((a) => a.sees);
+    const how = make('p', '', eye ? t('aiReady').replace('{name}', eye.name) : t('aiHow'));
+    how.style.margin = '12px 0 14px';
+    this.body.append(how);
   }
 
   private button(label: string, name: string | null, run: () => void, main = false) {
