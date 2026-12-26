@@ -148,7 +148,7 @@ export class LowWalls {
   readonly texture = new THREE.DataTexture(this.data, MAX_WALLS, 1, THREE.RGBAFormat);
   /** Hauteur de la coupe, dans le repère du plan. */
   private readonly cut = { value: 0.45 };
-  /** Altitude du plan dans la scène (son recentrage). */
+  /** Altitude du sol de l'étage montré, dans la scène : recentrage de la maison et hauteur de l'étage. */
   private readonly rootY = { value: 0 };
   private walls: WallInfo[] = [];
   readonly factor = new Float32Array(MAX_WALLS);
@@ -220,7 +220,7 @@ export class LowWalls {
       };
     });
     this.cut.value = plan.wallHeight * LOW_RATIO;
-    this.rootY.value = root.position.y;
+    this.rootY.value = root.getWorldPosition(new THREE.Vector3()).y;
     // Un mur qui n'existe plus n'est plus abaissé.
     for (let i = this.walls.length; i < MAX_WALLS; i++) { this.factor[i] = 0; this.goal[i] = 0; }
     this.attached = [];
@@ -438,6 +438,7 @@ export class LowWalls {
 attribute float ${WALL_ATTR};
 uniform sampler2D owlnestLowTex;
 uniform float owlnestCut;
+uniform float owlnestRootY;
 uniform float owlnestGhost;
 varying float vOwlnestLow;
 varying float vOwlnestKind;
@@ -460,7 +461,10 @@ if (owlnestIndex >= 0.0) {
   vOwlnestLow = owlnestLow;
   // Mur coupé : ses sommets hauts viennent à la coupe, il reste fermé.
   if (vOwlnestKind > 0.5 && vOwlnestKind < 1.5 && owlnestGhost < 0.5) {
-    transformed.y = mix(transformed.y, min(transformed.y, owlnestCut), owlnestLow);
+    // La coupe se compte depuis le sol de l'étage, dans la scène : regroupés, les
+    // murs d'un étage sont dans le repère de la maison, et non dans le leur.
+    float owlnestLift = (modelMatrix * vec4(transformed, 1.0)).y - transformed.y;
+    transformed.y = mix(transformed.y, min(transformed.y, owlnestCut + owlnestRootY - owlnestLift), owlnestLow);
   }
 }
 vOwlnestY = (modelMatrix * vec4(transformed, 1.0)).y;`);

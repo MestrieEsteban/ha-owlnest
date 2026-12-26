@@ -172,3 +172,22 @@ test('les chants d’un mur sont marqués à part, sans changer son numéro ni s
     assert.deepEqual([Math.floor(code + 0.01) - 1, c, part - c > 0.25], [6, corner, edge]);
   }
 });
+
+test('à l’étage, un mur coupé garde son pied : la coupe part du sol de l’étage, pas de celui du rez-de-chaussée', () => {
+  const plan = { version: 1, wallHeight: 2.5, wallThickness: 0.2, nodes: [], walls: [], openings: [], rooms: [], items: [] };
+  addRect(plan, { x: 0, y: 0 }, { x: 4, y: 3 });
+  const house = new THREE.Group(), floor = new THREE.Group();
+  house.position.y = 0.3; floor.position.y = 2.7; house.add(floor);
+  const low = new LowWalls();
+  low.setPlan(plan, house);
+  const ground = low.cutWorldY;
+  low.setPlan(plan, floor);
+  assert.ok(Math.abs(low.cutWorldY - ground - 2.7) < 1e-9, `${low.cutWorldY}`);
+  // Le shader compte dans la scène : le même mur, regroupé dans la maison ou non, est coupé à la même hauteur.
+  const m = new THREE.MeshStandardMaterial();
+  low.patch(m);
+  const shader = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <clipping_planes_fragment>' };
+  m.onBeforeCompile(shader, null);
+  assert.match(shader.vertexShader, /min\(transformed\.y, owlnestCut \+ owlnestRootY - owlnestLift\)/);
+  assert.equal(shader.uniforms.owlnestRootY.value, 3);
+});

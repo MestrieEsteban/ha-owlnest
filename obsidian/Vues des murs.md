@@ -46,6 +46,9 @@ Dans la capture de référence d'Esteban, le **dessus** d'un mur coupé est blan
 > [!note] Le côté du mur pour les rideaux
 > Cacher un objet fin seulement « du côté de la caméra » était faux : les rideaux d'une façade sont à l'intérieur, donc de l'autre côté, et ce sont eux qui bouchent la vue. Un objet mural contre un mur coupé est au bord de la pièce qu'on regarde, quelle que soit la face.
 
+> [!bug] À l'étage, les murs coupés disparaissaient
+> Corrigé le 26 décembre 2026, présent depuis les étages. Le regroupement remet les murs d'un étage dans le repère de la maison, alors que la coupe était comptée dans le repère du plan : les cloisons descendaient dans l'étage du dessous. La coupe se compte maintenant dans la scène, depuis le sol de l'étage. Vu en filmant : **toujours regarder les vues à l'étage aussi**.
+
 ## Vérifier
 
 Planches contact : 8 angles (tous les 45°) par plan et par vue, MaisonHA, modèle T3, cuisine1. Script de banc dans le dossier temporaire de session (`views.mjs` + `sheet.py`), à recréer si besoin : importer, `card._setWallView(vue)`, caméra en orbite à `1,25 × envergure`, élévation 0,62 rad.
