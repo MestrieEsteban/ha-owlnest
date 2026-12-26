@@ -94,8 +94,10 @@ export class Talk {
   private readonly size: ResizeObserver | null;
   private readonly off: (() => void)[] = [];
 
-  constructor(private readonly host: TalkHost, listen = false, private readonly hint = '') {
+  constructor(private readonly host: TalkHost, listen = false, private readonly hint = '', phrase = '') {
     host.root.append(this.build());
+    // Une phrase toute prête : elle attend, on peut la changer avant de l'envoyer.
+    if (phrase) { this.input.value = phrase; this.go.classList.add('ow-ready'); }
     this.size = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => { if (!this.closed) host.raise(this.bar.offsetHeight + 12); });
     this.size?.observe(this.bar);
     const key = (e: KeyboardEvent) => { if (e.key !== 'Escape') return; e.stopPropagation(); if (this.listening) this.quiet(); else host.close(); };

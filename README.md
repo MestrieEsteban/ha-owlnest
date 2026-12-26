@@ -100,6 +100,29 @@ The **Explore** button of the card opens other ways to look at your home and to 
 
 [The guide of each view →](docs/guide.md#exploring-your-home)
 
+## With an AI
+
+Owlnest works entirely without AI. If you connect one to Home Assistant (Google Gemini, Claude, ChatGPT, or Ollama at home), you can ask for things in your own words, in **Talk**.
+
+| You want to | You say, for example |
+|---|---|
+| **Draw your home** | A photo of the floor plan, a screenshot or a sketch is enough. |
+| **Change the drawn home** | "Add a bathroom to the plan" |
+| **Create an automation** | "In the evening, close the shutters, then turn off the lights five minutes later" |
+| **Get ideas** | "Which automations would suit my home?" |
+| **Set up a moment** | "We are going to watch a film" |
+| **Make the screen react** | "Show the room on the screen when a door stays open" |
+| **Ask a question** | "Which room should be heated first?" |
+| **Find a setting** | "Where do I change the colour of the walls?" |
+
+**The AI suggests, you decide.** The card checks that each device exists, writes what will happen and waits for your agreement. An automation created this way is a real Home Assistant automation.
+
+**To connect it**: the pencil, then **AI**, then **Connect an AI**. You need a key, created once, and Gemini has a free plan. The key stays in Home Assistant, and your home does not have to be open to the internet.
+
+**What is sent**: your sentence, the names and states of your rooms and devices, the names of your automations, and the photo of the plan if you give one. With Ollama, everything stays at home. Simple sentences, such as "Close the shutters", are understood by the card and nothing is sent.
+
+To draw without connecting anything, copy and paste works with ChatGPT, Claude or Gemini. [The AI guide →](docs/guide.md#using-an-ai)
+
 ## In action
 
 Every clip below was recorded in a real Home Assistant, with its demo devices.

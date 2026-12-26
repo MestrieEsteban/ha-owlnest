@@ -50,14 +50,14 @@ The link holds the walls, the furniture and the names of the rooms. Nothing from
 
 ### Using an AI
 
-Tap the pencil, then **AI**: four ways, each with its steps in pictures, and what is already done is marked **Done**.
+Tap the pencil, then **AI**: you will find **What you can ask**, with a sentence ready to tap for each thing, and four ways to do it, each with its steps in pictures. What is already done is marked **Done**.
 
 **You never have to open your home to the internet.** It depends on who calls whom:
 
 | Way | Home reachable from the internet? | Who it suits |
 |---|---|---|
 | Copy and paste with Claude, ChatGPT or Gemini | No | Everyone, even with a free account |
-| AI connected to Home Assistant (Gemini, Claude, ChatGPT, Ollama) | No: Home Assistant calls it | People who already have one |
+| AI connected to Home Assistant (Gemini, Claude, ChatGPT, Ollama) | No: Home Assistant calls it | Doing everything from the card: drawing, creating automations, asking questions |
 | Tool installed on your computer, such as Codex or Claude Code | No: the computer talks to Home Assistant on your network | People who already use them |
 | Claude or ChatGPT app or website, live | Yes, over https | Talking to the AI and watching the home change |
 

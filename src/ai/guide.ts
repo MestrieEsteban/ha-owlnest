@@ -17,6 +17,7 @@ import { icon } from '../ui/icons';
 import { copyText } from '../ui/copy-text';
 import type { AssistantLink, Door } from './drafts';
 import { homeAis, type AiHass } from './home-ai';
+import { asksFor } from './asks';
 import { shot, type Shot } from './shots';
 import { brand } from './brand';
 
@@ -32,7 +33,7 @@ export interface GuideApi {
   /** Ouvre la feuille : dessiner, ou corriger ; `byHand` : par copier-coller, même si une IA est reliée. */
   draw: (change: boolean, byHand: boolean) => void;
   /** Ouvre la conversation ; rien là où il n'y en a pas. */
-  talk?: () => (() => void) | null;
+  talk?: () => ((phrase?: string) => void) | null;
 }
 
 /** Les IA que Home Assistant sait relier avec une clé. */
@@ -77,6 +78,8 @@ const CSS = `
 .owg-way.owg-act { margin-bottom: 8px; padding: 13px 12px; border: 1px solid rgba(255,255,255,.14); border-radius: 12px; background: rgba(255,255,255,.04); }
 .owg-way.owg-act:hover { background: rgba(255,255,255,.08); }
 .owg-way.owg-act > svg:first-child { color: #a78bfa; flex: none; }
+.owg-ask + .owg-ask { border-top: 1px solid rgba(255,255,255,.08); }
+.owg-ask:hover { background: rgba(255,255,255,.04); }
 .owg h3 { margin: 22px 0 8px; font-size: 13.5px; font-weight: 700; }
 .owg-in-sec { padding: 0 12px 12px; }
 .owg p { margin: 0; color: #a9b6c9; }
@@ -167,7 +170,7 @@ export class AiGuide {
     this.body.replaceChildren();
     this.actions();
     for (const w of WAYS) {
-      if (w.id === 'copy') this.body.append(make('h3', '', t('aiSkip')));
+      if (w.id === 'copy') { this.asks(); this.body.append(make('h3', '', t('aiSkip'))); }
       const on = w.id === this.way, sec = make('div', 'owg-sec'), b = make('button', 'owg-way'), name = make('span');
       b.type = 'button';
       b.dataset.way = w.id;
@@ -328,6 +331,24 @@ export class AiGuide {
     this.body.append(how);
     // Ce qui part de la maison se dit, sans attendre qu'on le demande.
     if (any && talk) { const sent = make('p', '', t('aiSent').replace('{name}', any.name)); sent.style.margin = '0 0 14px'; this.body.append(sent); }
+  }
+
+  /** Tout ce qu'on peut lui demander, avec les appareils de cette maison. Une phrase touchée attend dans « Parler ». */
+  private asks() {
+    const hass = this.api.hass(), talk = this.api.hasHome() ? this.api.talk?.() : null;
+    if (!hass || !talk) return;
+    const ready = homeAis(hass).length > 0, box = make('div', 'owg-sec');
+    this.body.append(make('h3', '', t('askTitle')));
+    for (const a of asksFor(hass.states)) {
+      const b = make('button', 'owg-way owg-ask'), text = make('span');
+      b.type = 'button';
+      b.dataset.ask = a.title;
+      text.append(make('b', '', t(a.title)), make('small', '', t(a.phrase)));
+      b.append(text, icon('chevron', 15));
+      b.addEventListener('click', () => { if (ready) talk(t(a.phrase)); else this.show('key'); });
+      box.append(b);
+    }
+    this.body.append(box, make('p', 'owg-note', t(ready ? 'askTap' : 'askNeeds')));
   }
 
   /** Une IA à choisir : son logo, son nom, ce qu'il faut savoir. */

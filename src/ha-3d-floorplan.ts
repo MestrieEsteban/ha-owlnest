@@ -1162,7 +1162,7 @@ export class Ha3dFloorplan extends HTMLElement {
   }
 
   /** `hint` : ce qu'on attend, quand on vient d'ailleurs que du bouton « Parler ». */
-  private _openTalk(listen = false, hint = '') {
+  private _openTalk(listen = false, hint = '', phrase = '') {
     const root = this.overlayContainer, { scene, camera, controls, canvas } = this;
     if (!root || !this._hass || !scene || !camera || !controls || !canvas || !this.modelLoaded) return;
     this._leaveModes();
@@ -1197,13 +1197,13 @@ export class Ha3dFloorplan extends HTMLElement {
       react: (r) => this._saveRulesDirect([...((this._scene?.rules ?? []) as OwlnestRule[]), { id: `rule_${Date.now()}`, enabled: true, ...r }], true),
       redraw: (words) => { this.openPlanEditor(); this._planEditor?.openMagic('change', undefined, false, words); },
       open: (place) => this._openPlace(place),
-    }, listen, hint);
+    }, listen, hint, phrase);
   }
 
   /** « Modifier » se ferme, la conversation s'ouvre. */
-  private _talkFromEdit(hint = '') {
+  private _talkFromEdit(hint = '', phrase = '') {
     if (this._editMode) this._exitEditMode();
-    this._openTalk(false, hint);
+    this._openTalk(false, hint, phrase);
   }
 
   private _newMarks(root: HTMLElement, scene: THREE.Scene, camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement): RoomMarks {
@@ -5102,7 +5102,7 @@ export class Ha3dFloorplan extends HTMLElement {
       link: () => this._assistantLink(),
       hasHome: () => !this._isDemo && !!this._plan,
       draw: (change, byHand) => { this.openPlanEditor(); this._planEditor?.openMagic(change ? 'change' : 'create', undefined, byHand); },
-      talk: () => (this._someDevice() ? () => this._talkFromEdit() : null),
+      talk: () => (this._someDevice() ? (phrase) => this._talkFromEdit('', phrase) : null),
     };
     this._editPanel.getSetupSteps = () => this._setupSteps();
     if (this._plan) this._editPanel.onAutoPlace = () => this._autoPlace();

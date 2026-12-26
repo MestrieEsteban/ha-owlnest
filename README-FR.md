@@ -100,6 +100,29 @@ Le bouton **Explorer** de la carte ouvre d'autres façons de regarder votre mais
 
 [Le guide de chaque vue →](docs/guide-fr.md#explorer-sa-maison)
 
+## Avec une IA
+
+Owlnest marche entièrement sans IA. Si vous en reliez une à Home Assistant (Google Gemini, Claude, ChatGPT, ou Ollama chez vous), vous pouvez demander les choses avec vos mots, dans **Parler**.
+
+| Vous voulez | Vous dites, par exemple |
+|---|---|
+| **Dessiner votre maison** | Une photo du plan, une capture d'écran ou un croquis suffit. |
+| **Changer la maison dessinée** | « Ajoute une salle de bain au plan » |
+| **Créer une automatisation** | « Le soir, ferme les volets, puis éteins les lampes cinq minutes après » |
+| **Avoir des idées** | « Quelles automatisations iraient bien chez moi ? » |
+| **Préparer un moment** | « On va regarder un film » |
+| **Faire réagir l'écran** | « Montre la pièce à l'écran quand une porte reste ouverte » |
+| **Poser une question** | « Quelle pièce faut-il chauffer en premier ? » |
+| **Trouver un réglage** | « Où est-ce que je change la couleur des murs ? » |
+
+**L'IA propose, vous décidez.** La carte vérifie que chaque appareil existe, écrit ce qui va se passer et attend votre accord. Une automatisation créée ainsi est une vraie automatisation de Home Assistant.
+
+**Pour la relier** : le crayon, puis **IA**, puis **Relier une IA**. Il faut une clé, à créer une seule fois, et Gemini a une offre gratuite. La clé reste dans Home Assistant et votre maison n'a pas besoin d'être ouverte sur internet.
+
+**Ce qui part** : votre phrase, le nom et l'état de vos pièces et appareils, le nom de vos automatisations, et la photo du plan si vous en donnez une. Avec Ollama, tout reste chez vous. Les phrases simples, comme « Ferme les volets », sont comprises par la carte sans rien envoyer.
+
+Pour dessiner sans rien relier, le copier-coller marche avec ChatGPT, Claude ou Gemini. [Le guide de l'IA →](docs/guide-fr.md#se-servir-dune-ia)
+
 ## En action
 
 Chaque séquence ci-dessous a été enregistrée dans un vrai Home Assistant, avec ses appareils de démonstration.

@@ -50,14 +50,14 @@ Le lien contient les murs, les meubles et les noms des pièces. Rien de Home Ass
 
 ### Se servir d'une IA
 
-Touchez le crayon, puis **IA** : quatre façons de faire, chacune avec ses étapes en images, et ce qui est déjà en place porte la mention **Fait**.
+Touchez le crayon, puis **IA** : vous y trouvez **Ce que tu peux demander**, avec une phrase prête à toucher pour chaque chose, et quatre façons de faire, chacune avec ses étapes en images. Ce qui est déjà en place porte la mention **Fait**.
 
 **Rien ne vous oblige à ouvrir votre maison sur internet.** Tout dépend de qui appelle qui :
 
 | Façon de faire | Maison joignable d'internet ? | Pour qui |
 |---|---|---|
 | Copier-coller avec Claude, ChatGPT ou Gemini | Non | Tout le monde, même avec un compte gratuit |
-| IA reliée à Home Assistant (Gemini, Claude, ChatGPT, Ollama) | Non : c'est Home Assistant qui l'appelle | Ceux qui en ont déjà une |
+| IA reliée à Home Assistant (Gemini, Claude, ChatGPT, Ollama) | Non : c'est Home Assistant qui l'appelle | Tout faire depuis la carte : dessiner, créer des automatisations, poser des questions |
 | Outil installé sur votre ordinateur, comme Codex ou Claude Code | Non : l'ordinateur parle à Home Assistant sur votre réseau | Ceux qui les utilisent déjà |
 | Application ou site de Claude ou ChatGPT, en direct | Oui, en https | Parler à l'IA et voir la maison changer |
 

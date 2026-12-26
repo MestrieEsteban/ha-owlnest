@@ -76,6 +76,7 @@ const ENTRIES = [
   'src/talk/assist.ts',
   'src/talk/propose.ts',
   'src/ai/helper.ts',
+  'src/ai/asks.ts',
   'src/auto/routine.ts',
   'src/glance/glance.ts',
   'src/moods/recipes.ts',

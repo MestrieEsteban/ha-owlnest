@@ -97,6 +97,8 @@ Ajouté le 26 décembre 2026, après la question d'Esteban : « l'IA permet de f
 - Une panne de l'IA (quota, internet) se dit telle quelle : « je n'ai pas compris » ferait croire que la phrase est mauvaise.
 - La demande fait 5 000 caractères pour deux lampes, 33 000 pour une maison très équipée, 260 appareils au plus. Les noms d'appareils sont aplatis sur une ligne : ils ne peuvent pas passer pour une consigne.
 
+La liste « Ce que tu peux demander » de l'onglet IA vient de `src/ai/asks.ts` et suit les appareils présents. Toucher une phrase la dépose dans « Parler » sans l'envoyer. Le tableau du README dit la même chose : changer l'un, c'est changer l'autre.
+
 ## Jamais essayé
 
 - Une vraie IA dans « Parler » : tout a été essayé avec des réponses simulées, justes et fausses.
