@@ -231,7 +231,19 @@ This is a forecast: nothing is controlled. It needs at least two days of history
 - **Create an automation**: "When the front door opens, turn on the entrance", "Every evening at 10 pm, turn everything off". The sentence becomes an automation, and you read it before choosing **Create**.
 - **Move around**: "Show the bedroom", "Show me yesterday", "What will happen tonight?", "A cosy mood in the living room".
 
-The card understands these sentences by itself, without any AI and without sending anything. It only acts when it understood every word. Otherwise the sentence goes to the assistant you chose in Home Assistant. Unlocking a door or opening the garage always asks for confirmation.
+The card understands these sentences by itself, without any AI and without sending anything. It only acts when it understood every word.
+
+**With an AI connected to Home Assistant**, you can also ask in your own words:
+
+- **An automation in several steps**: "In the evening, if the TV is off, close the shutters, then turn off the living room five minutes later".
+- **Ideas**: "Which automations would suit my home?"
+- **A reaction of the screen**: "Show the entrance when the door stays open".
+- **A change to the home**: "Add a bathroom next to the bedroom".
+- **Help**: "Where do I change the colour of the walls?"
+
+The AI suggests, and nothing happens without your agreement. The card checks that each device exists and can do what is asked, then writes by itself what will happen. Answer **yes**, or correct it: "make it 10 pm". The AI gets your sentence, the names and states of your rooms and devices, and the names of your automations. Creating an automation or a reaction requires an administrator account.
+
+Without a connected AI, or when the request is not for it, the sentence goes to the assistant you chose in Home Assistant. Unlocking a door or opening the garage always asks for confirmation.
 
 Browsers only give the microphone to https pages. Without https, the field works with the keyboard.
 
@@ -243,7 +255,7 @@ Cozy, Cinema, Reading, Sunset: the house lights up in 3D and your real lamps do 
 
 Your automations become arcs of light, from what triggers them to what they control. When one of them runs, a spark travels along its arc. Tap a device to see its automations, pause them or run them.
 
-To create one, draw a line between two devices, or tap one and then the other. The sun, a time, comings and goings and your phone are at the top of the screen. The sentence writes itself: "When Front door opens, turn on Terrace wall light". Adjust it, choose **Try it** to see what it will do, then **Create**. It is a real automation, which you can open afterwards in the Home Assistant editor. **Ideas** suggests the ones you are missing, based on your devices. Creating one requires an administrator account.
+To create one, draw a line between two devices, or tap one and then the other. The sun, a time, comings and goings and your phone are at the top of the screen. The sentence writes itself: "When Front door opens, turn on Terrace wall light". Adjust it, choose **Try it** to see what it will do, then **Create**. It is a real automation, which you can open afterwards in the Home Assistant editor. **Ideas** suggests the ones you are missing, based on your devices. **Write it** opens the conversation: say when, then what. Creating one requires an administrator account.
 
 ### See the invisible
 
@@ -498,7 +510,7 @@ In **Settings → Camera and dots**:
 
 When something happens at home, or at a set time, the card shows the room or a message. A door opens: it shows the entrance. It is ten in the evening: it goes back to the whole home.
 
-Reactions only change what the card shows. To switch a lamp on by itself, create an automation: **Explore**, then **Automations**.
+Reactions only change what the card shows. To switch a lamp on by itself, create an automation: **Explore**, then **Automations**. With a connected AI, **Describe it in one sentence** saves you from filling in the form.
 
 ### Start from an idea
 

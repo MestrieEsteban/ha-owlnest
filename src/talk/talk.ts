@@ -19,6 +19,9 @@ import { whenever } from './whenever';
 import { andList, answer, examples, told, type Answer, type Source } from './answers';
 import { askAssist, hush, speak } from './assist';
 import { earOf, type Ear, type Listening } from './listen';
+import { askHelper, readHelper, type EditPlace, type HelperHome, type Helped, type Reaction, type Turn } from '../ai/helper';
+import { asRecipe, createAutomation, phoneOf, removeAutomation, routineConfig, routineLines, type Routine, type Words } from '../auto/routine';
+import { fair, proposed } from './propose';
 
 export interface TalkHost {
   root: HTMLElement;
@@ -40,6 +43,19 @@ export interface TalkHost {
   call: (c: Call) => void;
   raise: (px: number) => void;
   close: () => void;
+  /** L'IA reliée à Home Assistant, s'il y en a une ; elle reçoit ce que la carte n'a pas compris seule. */
+  ai: () => { ask: (request: string) => Promise<string> } | null;
+  admin: () => boolean;
+  /** Comment on nomme un appareil et son état. */
+  words: Words;
+  placed: (entity: string) => boolean;
+  /** Une réaction, en toutes lettres ; puis enregistrée. */
+  reactionText: (r: Reaction) => string;
+  react: (r: Reaction) => Promise<void>;
+  /** La maison dessinée doit changer : ouvre la feuille avec ces mots. */
+  redraw: (words: string) => void;
+  /** Un onglet de « Modifier ». */
+  open: (place: EditPlace) => void;
 }
 
 /** Le temps que Home Assistant fasse ce qu'on lui a demandé, avant de regarder ce qui a changé. */
@@ -67,10 +83,18 @@ export class Talk {
   private asked = '';
   private turn = 0;
   private closed = false;
+  /** Ce que l'IA propose, en attente d'un oui. */
+  private offered: { yes: () => void; no: () => void } | null = null;
+  /** Les derniers échanges avec l'IA, pour « plutôt à 22 h ». */
+  private turns: Turn[] = [];
+  /** L'assistant de Home Assistant vient de poser une question : la réponse est pour lui. */
+  private replying = false;
+  /** L'IA n'a pas pu répondre : trop de demandes, plus d'internet. Ce n'est pas la phrase qui est en cause. */
+  private silent = false;
   private readonly size: ResizeObserver | null;
   private readonly off: (() => void)[] = [];
 
-  constructor(private readonly host: TalkHost, listen = false) {
+  constructor(private readonly host: TalkHost, listen = false, private readonly hint = '') {
     host.root.append(this.build());
     this.size = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => { if (!this.closed) host.raise(this.bar.offsetHeight + 12); });
     this.size?.observe(this.bar);
@@ -88,7 +112,8 @@ export class Talk {
     if (!matchMedia('(pointer: coarse)').matches) this.input.focus({ preventScroll: true });
     await this.host.ready();
     if (this.closed) return;
-    this.suggest();
+    if (this.hint && !this.asked) this.paint('', this.hint, '');
+    if (!this.asked) this.suggest();
     this.ear = await earOf(this.host.hass(), this.language);
     if (this.closed) return;
     this.mic.hidden = !this.ear;
@@ -110,13 +135,142 @@ export class Talk {
     this.paint(words, '', '');
     this.host.marks.show([]);
     this.host.marks.glow([]);
-    const home = this.host.home(), later = whenever(words, home, this.host.hass().states);
+    const wait = this.offered, home = this.host.home();
+    this.offered = null;
+    // « Oui », dit ou écrit, vaut le bouton.
+    if (wait && fair(words)) { wait[fair(words)!](); return; }
+    const later = whenever(words, home, this.host.hass().states);
     if (later) { this.host.automate(later); return; }
-    const u = understand(words, home, this.memory);
+    // « Et le volet aussi », devant une proposition : c'est elle qu'on corrige, pas l'ordre d'avant.
+    const u = understand(words, home, wait ? null : this.memory);
     // « Merci », au milieu d'une conversation avec l'assistant : c'est à lui qu'on parle.
     const chat = !!u && !!this.conversation && u.orders.every((o) => o.type === 'ask' && (o.about === 'hello' || o.about === 'thanks'));
     if (u && !chat) { await this.obey(u, home, late); return; }
-    await this.pass(words, home, late);
+    const ai = this.replying ? null : this.host.ai();
+    if (ai && await this.think(ai, words, home, late)) return;
+    if (!late()) await this.pass(words, home, late);
+  }
+
+  // ── L'IA reliée : elle propose, la personne dit oui ──────────────────────
+
+  /** `false` : ce n'était pas pour elle, ou elle n'a pas répondu. */
+  private async think(ai: { ask: (request: string) => Promise<string> }, words: string, home: TalkHome, late: () => boolean): Promise<boolean> {
+    this.busy(true);
+    this.silent = false;
+    const hass = this.host.hass(), from: HelperHome = { home, states: hass.states, layers: this.host.layers(), placed: this.host.placed, phone: phoneOf(hass) };
+    let said = '', got: Helped | null = null;
+    try {
+      said = await ai.ask(askHelper(words, from, this.turns));
+      got = readHelper(said, from);
+    } catch (e) { console.warn('[Owlnest] ai', e); this.silent = true; }
+    if (late()) return true;
+    this.busy(false);
+    if (!got || got.kind === 'pass') { this.reply.textContent = ''; return false; }
+    this.turns = [...this.turns, { said: words, answer: said.trim().slice(0, 1800) }].slice(-4);
+    this.receive(got, home, late);
+    return true;
+  }
+
+  private receive(got: Helped, home: TalkHome, late: () => boolean) {
+    const { host } = this;
+    switch (got.kind) {
+      case 'say': {
+        const { open } = got;
+        this.tell({ text: got.text, entities: got.entities, rooms: this.roomsOf(got.entities, home) });
+        if (open && host.admin()) this.choices([[t('helpOpen'), () => host.open(open)]]);
+        return;
+      }
+      case 'see': case 'run': case 'do': {
+        // Regarder ne change rien : pas de question.
+        if (got.kind === 'see') { void this.obey({ orders: [got.order] }, home, late); return; }
+        const orders: Order[] = got.kind === 'run' ? [{ type: 'run', entity: got.entity }] : got.orders, ids = got.kind === 'run' ? [] : got.orders.flatMap((o) => o.entities);
+        // Au milieu d'une liste, ouvrir la maison mérite sa propre question.
+        this.propose(proposed(orders, host.words), '', () => void this.obey({ orders }, this.host.home(), late, orders.length === 1), t('helpDo'));
+        host.look(ids, this.roomsOf(ids, home));
+        host.pulse(ids);
+        return;
+      }
+      case 'routines':
+        if (!host.admin()) { this.refuse(); return; }
+        if (got.list.length === 1) { this.routine(got.list[0], home); return; }
+        this.ideas(got.text, got.list, home);
+        return;
+      case 'reaction': {
+        if (!host.admin()) { this.refuse(); return; }
+        const { rule } = got;
+        this.propose(t('helpReaction'), host.reactionText(rule), () => void host.react(rule).then(() => this.done(t('helpReactionMade'), []), (e) => this.broke(e, t('helpSaveFailed'))), t('ruleIdeaAdd'));
+        return;
+      }
+      case 'home': {
+        if (!host.admin()) { this.refuse(); return; }
+        const { words } = got;
+        this.propose(t('helpHome'), words, () => host.redraw(words), t('talkYes'));
+        return;
+      }
+      default: this.paint(this.asked, t('helpWrong'), ''); this.voice(t('helpWrong'));
+    }
+  }
+
+  /** Plusieurs idées : on en lit une, on revient aux autres. */
+  private ideas(text: string, list: Routine[], home: TalkHome) {
+    this.paint(this.asked, text, '');
+    this.choices(list.map((r) => [r.name, () => this.routine(r, home, list.length > 1 ? () => this.ideas(text, list.filter((x) => x !== r), home) : null, () => this.ideas(text, list, home))]));
+    this.voice(text);
+  }
+
+  private refuse() { this.paint(this.asked, t('helpAdmin'), ''); this.voice(t('helpAdmin')); }
+
+  /** Une automatisation : la simple se relit dans la maison, celle à plusieurs temps se relit ici. */
+  private routine(r: Routine, home: TalkHome, others: (() => void) | null = null, back?: () => void) {
+    const { host } = this, simple = back ? null : asRecipe(r);
+    if (simple) { host.automate(simple); return; }
+    const { when, rest } = routineLines(r, host.words), ids = [...new Set([...r.whens, ...r.thens].flatMap((x) => x.entities))];
+    this.propose(when, rest.join('\n'), () => void this.make(r, others), t('autoCreate'), back);
+    host.look(ids, this.roomsOf(ids, home));
+    host.pulse(ids);
+  }
+
+  private async make(r: Routine, others: (() => void) | null) {
+    const hass = this.host.hass();
+    this.busy(true);
+    try {
+      const uid = await createAutomation(hass, routineConfig(r, hass.config?.version));
+      if (this.closed) return;
+      this.done(t('helpMade'), [
+        ...(others ? [[t('helpOthers'), others] as [string, () => void]] : []),
+        [t('helpSee'), () => void this.host.see({ type: 'see', what: 'autos', place: { rooms: [], floors: [], all: false } })],
+        [t('helpRemove'), () => void removeAutomation(this.host.hass(), uid).then(() => this.done(t('autoUndone'), []), (e) => this.broke(e, t('autoFailed')))],
+      ]);
+    } catch (e) { this.broke(e, t('autoFailed')); }
+  }
+
+  private done(text: string, then: [string, () => void][]) {
+    if (this.closed) return;
+    this.busy(false);
+    this.turns = [];
+    this.paint('', text, '');
+    this.choices(then);
+    this.voice(text);
+  }
+
+  private broke(e: unknown, text: string) {
+    console.warn('[Owlnest]', e);
+    if (this.closed) return;
+    this.busy(false);
+    this.paint(this.asked, text, '');
+    this.voice(text);
+  }
+
+  /** Rien ne se fait avant le oui. */
+  private propose(text: string, plan: string, act: () => void, label: string, back?: () => void) {
+    const once = (then: () => void) => () => { this.offered = null; then(); };
+    const yes = once(act), no = once(back ?? (() => { this.paint('', '', ''); this.suggest(); }));
+    this.paint(this.asked, text, plan);
+    this.detail.classList.add('ow-plan');
+    this.choices([[label, yes], [t(back ? 'helpOthers' : 'talkNo'), no]]);
+    this.chips.firstElementChild?.classList.add('ow-yes');
+    this.offered = { yes, no };
+    this.voice([text, plan].filter(Boolean).join('. '));
   }
 
   /** L'assistant de Home Assistant, puis ce qui a changé dans la maison. */
@@ -127,6 +281,7 @@ export class Talk {
       const heard = await askAssist(this.host.hass(), words, this.language, this.conversation, this.aloud, (soFar) => { if (!late()) this.paint(words, soFar, ''); });
       if (late()) return;
       this.conversation = heard.conversation;
+      this.replying = /\?\s*$/.test(heard.text);
       this.busy(false);
       if (heard.failed || !heard.text) { this.lost(words, heard.text, home); return; }
       const about = heard.entities.filter((id) => before[id]);
@@ -195,6 +350,12 @@ export class Talk {
         continue;
       }
       const plan = planOf(o, states);
+      // Débranché ou hors de portée : rien n'est parti, on ne dit pas que c'est fait.
+      if (o.entities.length && o.entities.every((id) => states[id]?.state === 'unavailable')) {
+        const names = andList(o.entities.map((id) => home.things.find((x) => x.entity === id)?.name ?? id));
+        last = { text: t(o.entities.length > 1 ? 'talkDeadMany' : 'talkDead').replace('{x}', names), detail: last ? [last.text, last.detail].filter(Boolean).join(' · ') : undefined, entities: [...(last?.entities ?? []), ...o.entities], rooms: last?.rooms ?? this.roomsOf(o.entities, home) };
+        continue;
+      }
       plan.calls.forEach((c) => host.call(c));
       ids.push(...plan.touched);
       const now = told(plan.touched.length && plan.touched.length < o.entities.length ? { ...o, entities: plan.touched } : o, home, plan.already);
@@ -231,8 +392,16 @@ export class Talk {
 
   /** Pas compris : ce qu'a dit l'assistant, et des phrases qui marchent. */
   private lost(words: string, said: string, home: TalkHome) {
+    if (this.silent) {
+      this.silent = false;
+      this.paint(words, t('helpSilent'), t('helpSilentWhy'));
+      this.choices([[t('magicRetry'), () => void this.ask(words, this.aloud)]]);
+      this.voice(t('helpSilent'));
+      return;
+    }
     this.paint(words, said || t('talkLost'), said ? t('talkLost') : '');
     this.suggest(home);
+    if (!this.host.ai() && this.host.admin()) this.chips.firstElementChild?.after(this.chip(t('helpConnect'), () => this.host.open('ai')));
     this.voice(said || t('talkLost'));
   }
 
@@ -269,18 +438,21 @@ export class Talk {
     this.reply.classList.toggle('ow-long', text.length > 90);
     this.detail.textContent = detail;
     this.detail.hidden = !detail;
+    this.detail.classList.remove('ow-plan');
     this.chips.replaceChildren();
   }
 
   private choices(list: [string, () => void][]) {
-    this.chips.replaceChildren(...list.map(([label, act]) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'ow-say';
-      b.textContent = label;
-      b.addEventListener('click', (e) => { e.stopPropagation(); act(); });
-      return b;
-    }));
+    this.chips.replaceChildren(...list.map(([label, act]) => this.chip(label, act)));
+  }
+
+  private chip(label: string, act: () => void) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ow-say';
+    b.textContent = label;
+    b.addEventListener('click', (e) => { e.stopPropagation(); act(); });
+    return b;
   }
 
   private offer(list: { label: string; order: Order }[]) {
@@ -297,6 +469,7 @@ export class Talk {
 
   private suggest(home = this.host.home()) {
     const list = examples(home, this.host.layers(), this.turn);
+    if (this.host.ai() && this.host.admin()) list.splice(1, 0, t('helpIdeas'));
     this.choices(list.map((x) => [x, () => void this.ask(x)]));
   }
 

@@ -194,7 +194,7 @@ const REACTION_SAY: Partial<Record<ReactionKind, StringKey>> = { alert: 'ruleSay
  * chaque entrée. Les libellés d'états passent par les descripteurs, donc on lit
  * « Ouverte » et non « on ».
  */
-function ruleSummary(
+export function ruleSummary(
   rule: OwlnestRule,
   hass: Hass | null,
   views: CameraView[],
@@ -389,6 +389,8 @@ export class EditPanel {
   onTestRule?: (rule: OwlnestRule) => void;
   /** Les pièces et les appareils dont une réaction peut parler. */
   reactionHome?: () => ReactionHome;
+  /** Écrire la réaction en une phrase ; `null` sans IA reliée : la carte seule ne saurait pas. */
+  sayReaction?: () => (() => void) | null;
   /** Ouvrants Sweet Home 3D reconnus dans le modèle et pas encore ajoutés. */
   countDetectedOpenings?: () => number;
   /** Ajoute ces ouvrants à la scène. */
@@ -4489,6 +4491,17 @@ export class EditPanel {
       row.addEventListener('keydown', (e) => { if (e.target === row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); } });
       pane.appendChild(row);
     });
+    const say = this.sayReaction?.();
+    if (say) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ow-btn ow-small';
+      b.style.margin = '10px 14px 0';
+      b.dataset.act = 'say';
+      b.append(icon('chat', 15), document.createTextNode(t('ruleSay')));
+      b.addEventListener('click', say);
+      pane.append(b);
+    }
     if (home) this._ruleIdeas(pane, rules, home);
   }
 

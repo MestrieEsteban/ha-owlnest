@@ -31,6 +31,8 @@ export interface GuideApi {
   hasHome: () => boolean;
   /** Ouvre la feuille : dessiner, ou corriger ; `byHand` : par copier-coller, même si une IA est reliée. */
   draw: (change: boolean, byHand: boolean) => void;
+  /** Ouvre la conversation ; rien là où il n'y en a pas. */
+  talk?: () => (() => void) | null;
 }
 
 /** Les IA que Home Assistant sait relier avec une clé. */
@@ -311,10 +313,21 @@ export class AiGuide {
     };
     if (home) act(true, 'pencil', 'aiGoChange', 'aiGoChangeSub');
     act(false, 'camera', home ? 'aiGoAgain' : 'aiGo', 'aiGoSub');
-    const eye = homeAis(this.api.hass()).find((a) => a.sees);
+    const talk = this.api.talk?.(), any = homeAis(this.api.hass())[0], eye = homeAis(this.api.hass()).find((a) => a.sees);
+    if (home && talk) {
+      const b = make('button', 'owg-way owg-act'), text = make('span');
+      b.type = 'button';
+      b.dataset.aiGo = 'talk';
+      text.append(make('b', '', t('aiGoTalk')), make('small', '', t('aiGoTalkSub')));
+      b.append(icon('chat', 20), text, icon('chevron', 15));
+      b.addEventListener('click', () => talk());
+      this.body.append(b);
+    }
     const how = make('p', '', eye ? t('aiReady').replace('{name}', eye.name) : t('aiHow'));
     how.style.margin = '12px 0 14px';
     this.body.append(how);
+    // Ce qui part de la maison se dit, sans attendre qu'on le demande.
+    if (any && talk) { const sent = make('p', '', t('aiSent').replace('{name}', any.name)); sent.style.margin = '0 0 14px'; this.body.append(sent); }
   }
 
   /** Une IA à choisir : son logo, son nom, ce qu'il faut savoir. */

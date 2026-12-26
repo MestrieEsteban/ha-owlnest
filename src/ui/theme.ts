@@ -481,13 +481,15 @@ input.ow-pick { width: 92px; cursor: text; }
 .ow-talk-said { justify-self: end; max-width: 88%; padding: 6px 12px; border-radius: 14px 14px 4px 14px; background: var(--ow-chrome2); font-size: 13.5px; line-height: 1.35; overflow-wrap: anywhere; }
 .ow-talk-reply { font-size: 21px; font-weight: 750; letter-spacing: -.012em; line-height: 1.25; white-space: pre-line; overflow-wrap: anywhere; }
 .ow-talk-reply.ow-long { font-size: 15px; font-weight: 500; letter-spacing: 0; line-height: 1.45; max-height: min(190px, 30vh); overflow-y: auto; }
-.ow-talk-detail { font-size: 13px; line-height: 1.4; color: var(--ow-muted); }
+.ow-talk-detail { font-size: 13px; line-height: 1.4; color: var(--ow-muted); white-space: pre-line; max-height: 34vh; overflow-y: auto; }
+.ow-talk-detail.ow-plan { font-size: 14.5px; line-height: 1.55; color: var(--ow-text); }
 .ow-talk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ow-talk-chips:empty { display: none; }
 .ow-say { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 13px; border: 1px solid var(--ow-line); border-radius: 999px; background: transparent; color: var(--ow-text); font: 600 13px ${FONT}; cursor: pointer; }
 .ow-say:hover { background: var(--ow-chrome2); }
 .ow-say:focus-visible { outline: 2px solid var(--ow-acc); }
 .ow-say.ow-undo { color: var(--ow-muted); }
+.ow-say.ow-yes { background: var(--ow-acc); border-color: var(--ow-acc); color: var(--ow-acc-ink); }
 .ow-talk-line { display: flex; align-items: center; gap: 8px; }
 .ow-talk-input { flex: 1; min-width: 0; height: 44px; padding: 0 15px; border: 1px solid var(--ow-line); border-radius: 999px; background: var(--ow-chrome2); color: var(--ow-text); font: 500 16px ${FONT}; }
 .ow-talk-input::placeholder { color: var(--ow-muted); opacity: 1; }

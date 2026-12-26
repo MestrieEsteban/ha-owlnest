@@ -45,7 +45,7 @@ const text = (v: unknown): string => {
 };
 
 /** Pose une question à l'IA, avec une photo s'il y en a une. Rend sa réponse en texte. */
-export async function askHomeAi(hass: AiHass, ai: HomeAi, instructions: string, photo?: Blob): Promise<string> {
+export async function askHomeAi(hass: AiHass, ai: HomeAi, instructions: string, photo?: Blob, task = 'Owlnest floor plan'): Promise<string> {
   let image: string | undefined;
   if (photo) {
     if (!hass.fetchWithAuth) throw new AiError('upload');
@@ -60,7 +60,7 @@ export async function askHomeAi(hass: AiHass, ai: HomeAi, instructions: string, 
     const res = await hass.callWS<{ response?: { data?: unknown } }>({
       type: 'call_service', domain: 'ai_task', service: 'generate_data', return_response: true,
       service_data: {
-        task_name: 'Owlnest floor plan', entity_id: ai.id, instructions,
+        task_name: task, entity_id: ai.id, instructions,
         ...(image ? { attachments: [{ media_content_id: `media-source://image_upload/${image}`, media_content_type: photo!.type || 'image/jpeg' }] } : {}),
       },
     });

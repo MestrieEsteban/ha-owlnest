@@ -170,7 +170,7 @@ export class Magic {
   private timer = 0;
   private guide: AiGuide | null = null;
 
-  constructor(private opts: MagicOptions, private mode: 'create' | 'change' | 'share' = 'create', proposal?: Proposal, private byHand = false) {
+  constructor(private opts: MagicOptions, private mode: 'create' | 'change' | 'share' = 'create', proposal?: Proposal, private byHand = false, words = '') {
     this.before = opts.current();
     this.placed = opts.placed?.() ?? new Set();
     this.settled = !this.placed.size;
@@ -206,6 +206,8 @@ export class Magic {
     }).catch(() => { /* sans elles, il reste la photo et la phrase */ });
     if (proposal) this.offer(proposal);
     else if (mode === 'share') this.share();
+    // Déjà dit dans la conversation : on ne le fait pas répéter.
+    else if (words) { this.words = words; this.start(); }
     else this.ask();
   }
 

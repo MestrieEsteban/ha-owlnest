@@ -85,7 +85,21 @@ Première version de l'onglet : cartes à icône, pastilles « Le plus simple »
 - Un texte dit quoi faire ou ce qui se passe. Pas de « et c'est tout », « un clic suffit », « sous tes yeux », et la carte ne dit pas « je » hors de la conversation.
 - Pendant une lecture, un seul message vrai : les étapes qui défilaient sur un minuteur ne correspondaient à rien.
 
+## Demander avec ses mots
+
+Ajouté le 26 décembre 2026, après la question d'Esteban : « l'IA permet de faire des automatisations ? ». Elle ne servait qu'à dessiner. Elle passe maintenant par « Parler », un seul endroit pour tout demander.
+
+- **Ordre des essais** : la carte seule (`understand`, `whenever`), puis l'IA reliée (`src/ai/helper.ts`), puis l'assistant de Home Assistant. Une phrase simple ne coûte donc rien et ne sort pas de la maison.
+- **Ce qu'elle peut rendre** : une réponse, des ordres, une ou plusieurs automatisations, une réaction, un changement de la maison, une vue à montrer. `pass` quand ce n'est pas pour elle.
+- **Le oui porte sur ce que la carte écrit**, jamais sur ce que l'IA raconte : `routineLines` et `proposed` partent des mêmes données que ce qui sera envoyé, avec tous les noms (pas de « +4 »).
+- **Fausse par un bout, refusée en entier.** Un appareil inconnu, un volet « ouvert à 50 % » dans une automatisation, un état qui n'existe pas : rien n'est rogné en silence. Seule exception, une liste d'idées, où la mauvaise se retire.
+- Une automatisation simple s'ouvre dans la vue des arcs, où elle se règle. À plusieurs temps, `src/auto/routine.ts` met bout à bout les morceaux des recettes.
+- Une panne de l'IA (quota, internet) se dit telle quelle : « je n'ai pas compris » ferait croire que la phrase est mauvaise.
+- La demande fait 5 000 caractères pour deux lampes, 33 000 pour une maison très équipée, 260 appareils au plus. Les noms d'appareils sont aplatis sur une ligne : ils ne peuvent pas passer pour une consigne.
+
 ## Jamais essayé
+
+- Une vraie IA dans « Parler » : tout a été essayé avec des réponses simulées, justes et fausses.
 
 - Codex et Claude Code sur l'adresse locale : seul un appel direct avec un jeton a été fait.
 

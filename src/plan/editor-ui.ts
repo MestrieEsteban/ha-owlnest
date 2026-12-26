@@ -2641,7 +2641,7 @@ export class PlanEditor {
   get asking(): boolean { return !!this.magic; }
 
   /** Ouvre la feuille : créer sa maison d'une photo ou d'une phrase, ou changer celle qui est là. */
-  openMagic(mode: 'create' | 'change' | 'share' = 'create', proposal?: Proposal, byHand = false) {
+  openMagic(mode: 'create' | 'change' | 'share' = 'create', proposal?: Proposal, byHand = false, words = '') {
     const house = this.opts.house;
     if (!house) return;
     // La feuille est déjà ouverte : ce que dit l'assistant s'y montre aussitôt.
@@ -2677,7 +2677,7 @@ export class PlanEditor {
         // Annuler reste possible après coup, tant qu'un seul niveau est en jeu.
         if (kept && flat && !house.get().floors?.length) { this.history = [undo]; this.refresh(); }
       },
-    }, mode, proposal, byHand);
+    }, mode, proposal, byHand, words);
   }
 
   /** Une autre maison à dessiner : le plan du niveau montré, et un historique neuf. */

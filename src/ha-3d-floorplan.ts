@@ -60,7 +60,7 @@ const DEMO_LABEL: Record<DemoAnchorId, 'demoFloorLamp' | 'demoBedsideLamp' | 'de
   television: 'demoTelevision',
 };
 import { qualityFromConfig, qualityKey, profileFor, resolveLevel, detectionLabel } from './quality';
-import { describeEntity, fallbackIcon } from './entities/descriptors';
+import { describeEntity, fallbackIcon, stateLabel } from './entities/descriptors';
 import './card-editor';
 import { EnvironmentController, groundStyleOf } from './card/environment';
 import { SimulationPanel } from './card/simulation';
@@ -101,7 +101,7 @@ import { ownSky } from './card/own-sky';
 import { LAYERS, cssAt, feeds, isOutside, layerOf, valuesNow, type LayerId, type Source } from './layers/measures';
 import { Replay, TOMORROW } from './replay/replay';
 import { lookAhead } from './replay/tomorrow';
-import { EditPanel, editorTabs } from './card/edit-panel';
+import { EditPanel, editorTabs, ruleSummary } from './card/edit-panel';
 import { hasDevices, showsAll } from './card/edit-home';
 import { BAR_H } from './ui/editor-styles';
 import { SceneCardRenderer } from './cards/renderer';
@@ -131,7 +131,8 @@ import { syncPlanParts } from './plan/parts';
 import { emptyPlan, type PlanDoc, type OpeningKind } from './plan/types';
 import { PlanEditor } from './plan/editor-ui';
 import { Construction } from './plan/construct';
-import type { AiHass } from './ai/home-ai';
+import { askHomeAi, homeAis, type AiHass } from './ai/home-ai';
+import type { EditPlace } from './ai/helper';
 import { assistantAddress, AssistantDoor, DraftFeed, weigh, type AssistantLink, type Proposal } from './ai/drafts';
 import { proposalTitle } from './plan/magic-ui';
 import { migratePlan } from './plan/migrate';
@@ -1153,7 +1154,15 @@ export class Ha3dFloorplan extends HTMLElement {
     return { pos: (to?.pos ?? this.camera!.position).clone(), target: (to?.target ?? this.controls!.target).clone(), floor: this._floorIndex(), moved: false };
   }
 
-  private _openTalk(listen = false) {
+  /** Un onglet de « Modifier », demandé dans la conversation. */
+  private _openPlace(place: EditPlace) {
+    const tabs: Record<Exclude<EditPlace, 'plan'>, string> = { look: 'weather', devices: 'anchors', openings: 'parts', effects: 'effects', reactions: 'rules', views: 'camera', settings: 'settings', ai: 'ai' };
+    this._closeTalk();
+    if (place === 'plan') this.openPlanEditor(); else this._requestEdit(tabs[place]);
+  }
+
+  /** `hint` : ce qu'on attend, quand on vient d'ailleurs que du bouton « Parler ». */
+  private _openTalk(listen = false, hint = '') {
     const root = this.overlayContainer, { scene, camera, controls, canvas } = this;
     if (!root || !this._hass || !scene || !camera || !controls || !canvas || !this.modelLoaded) return;
     this._leaveModes();
@@ -1176,7 +1185,25 @@ export class Ha3dFloorplan extends HTMLElement {
       call: (c) => this._hass?.callService(c.domain, c.service, c.data),
       raise: (px) => this._raiseView(px),
       close: () => this._closeTalk(),
-    }, listen);
+      ai: () => { const hass = this._hass as unknown as AiHass | null, ai = homeAis(hass)[0]; return hass && ai ? { ask: (request) => askHomeAi(hass, ai, request, undefined, 'Owlnest') } : null; },
+      admin: () => this._canImport() && typeof this._hass?.callApi === 'function',
+      words: {
+        name: (id) => { const pin = this._findPin(id), entry = pin ? this.anchors.get(pin) : undefined; return entry ? this._pinName(entry) : displayName(cachedRegistry(), this._hass!, id); },
+        state: (id, state) => stateLabel(id, state, { device_class: this._hass?.states[id]?.attributes?.device_class }),
+        unit: (id) => { const u = this._hass?.states[id]?.attributes?.unit_of_measurement; return typeof u === 'string' ? ` ${u}` : ''; },
+      },
+      placed: (id) => !!this._findPin(id),
+      reactionText: (r) => ruleSummary({ id: '', ...r }, this._hass ?? null, [], this._reactionHome().rooms).replace('  →  ', '\n'),
+      react: (r) => this._saveRulesDirect([...((this._scene?.rules ?? []) as OwlnestRule[]), { id: `rule_${Date.now()}`, enabled: true, ...r }], true),
+      redraw: (words) => { this.openPlanEditor(); this._planEditor?.openMagic('change', undefined, false, words); },
+      open: (place) => this._openPlace(place),
+    }, listen, hint);
+  }
+
+  /** « Modifier » se ferme, la conversation s'ouvre. */
+  private _talkFromEdit(hint = '') {
+    if (this._editMode) this._exitEditMode();
+    this._openTalk(false, hint);
   }
 
   private _newMarks(root: HTMLElement, scene: THREE.Scene, camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement): RoomMarks {
@@ -1743,6 +1770,7 @@ export class Ha3dFloorplan extends HTMLElement {
       toast: (message, warn) => this._showToast(message, warn),
       raise: (px) => this._raiseView(px, px ? 96 : 0),
       sameDevice: (a, b) => { const reg = cachedRegistry(), d = deviceOf(reg, a)?.id; return !!d && d === deviceOf(reg, b)?.id; },
+      describe: () => this._openTalk(false, t('helpAutoHint')),
       close: () => this._closeAutos(),
     }, first);
     this._ui?.setMode(true);
@@ -5038,6 +5066,7 @@ export class Ha3dFloorplan extends HTMLElement {
     );
 
     this._editPanel.reactionHome = () => this._reactionHome();
+    this._editPanel.sayReaction = () => (this._someDevice() && homeAis(this._hass as unknown as AiHass | null).length ? () => this._talkFromEdit(t('helpReactionHint')) : null);
     this._editPanel.onTestRule = (rule) => this.runRuleNow(rule);
     this._editPanel.setInitialTab(tab);
     // Le panneau ancré à droite : la 3D se recentre sur ce qui reste visible.
@@ -5073,6 +5102,7 @@ export class Ha3dFloorplan extends HTMLElement {
       link: () => this._assistantLink(),
       hasHome: () => !this._isDemo && !!this._plan,
       draw: (change, byHand) => { this.openPlanEditor(); this._planEditor?.openMagic(change ? 'change' : 'create', undefined, byHand); },
+      talk: () => (this._someDevice() ? () => this._talkFromEdit() : null),
     };
     this._editPanel.getSetupSteps = () => this._setupSteps();
     if (this._plan) this._editPanel.onAutoPlace = () => this._autoPlace();
@@ -5609,7 +5639,8 @@ export class Ha3dFloorplan extends HTMLElement {
     this._editPanel?.updateAnchorList();
   }
 
-  private async _saveRulesDirect(rules: OwlnestRule[]) {
+  /** `strict` : dit l'échec à qui l'a demandé, au lieu de le garder pour la console. */
+  private async _saveRulesDirect(rules: OwlnestRule[], strict = false) {
     const sceneId = this._getActiveSceneId();
     const hass = this._hass;
     const current = this._scene;
@@ -5627,6 +5658,7 @@ export class Ha3dFloorplan extends HTMLElement {
       await saveScene(hass, sceneId, updated);
       this._scene = updated;
     } catch (err) {
+      if (strict) throw err;
       console.error('[Owlnest] Rules save failed:', err);
     }
   }

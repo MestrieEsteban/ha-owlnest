@@ -41,6 +41,8 @@ export interface AutosHost {
   toast: (message: string, warn?: boolean) => void;
   raise: (px: number) => void;
   sameDevice: (a: string, b: string) => boolean;
+  /** L'écrire en une phrase plutôt que relier deux pastilles. */
+  describe: () => void;
   close: () => void;
 }
 
@@ -337,7 +339,8 @@ export class Autos {
     const mine = this.mine, ideas = this.admin && !this.reading ? this.ideas : [];
     const sub = this.reading ? t('autoReading') : this.admin ? t('autoHint') : t('autoAdmin');
     const out = [this.head(this.reading ? t('autoTitle') : mine.length ? tn('autoCount', mine.length) : t('autoNone'), sub,
-      ...(ideas.length ? [this.button(`${t('autoIdeas')} ${ideas.length}`, () => { this.state = { kind: 'ideas' }; this.paint(); }, 'ow-btn ow-primary', 'sparkle')] : []), this.closer)];
+      ...(ideas.length ? [this.button(`${t('autoIdeas')} ${ideas.length}`, () => { this.state = { kind: 'ideas' }; this.paint(); }, 'ow-btn ow-primary', 'sparkle')] : []),
+      ...(this.admin && !this.reading ? [this.button(t('autoSay'), () => this.host.describe(), 'ow-btn', 'chat')] : []), this.closer)];
     if (mine.length) {
       const row = document.createElement('div');
       row.className = 'ow-autos-row';

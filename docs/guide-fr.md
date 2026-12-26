@@ -231,7 +231,19 @@ C'est une prévision : rien n'est commandé. Il lui faut au moins deux jours d'h
 - **Créer une automatisation** : « Quand la porte d'entrée s'ouvre, allume l'entrée », « Tous les soirs à 22 h, éteins tout ». La phrase devient une automatisation que vous relisez avant de choisir **Créer**.
 - **Se déplacer** : « Montre la chambre », « Montre-moi hier », « Que va-t-il se passer cette nuit ? », « Une ambiance cosy dans le salon ».
 
-La carte comprend ces phrases toute seule, sans IA et sans rien envoyer. Elle n'agit que si elle a compris chaque mot. Sinon, la phrase part chez l'assistant que vous avez choisi dans Home Assistant. Déverrouiller une porte ou ouvrir le garage demande toujours une confirmation.
+La carte comprend ces phrases toute seule, sans IA et sans rien envoyer. Elle n'agit que si elle a compris chaque mot.
+
+**Avec une IA reliée à Home Assistant**, vous pouvez aussi demander avec vos mots :
+
+- **Une automatisation à plusieurs temps** : « Le soir, si la télé est éteinte, ferme les volets puis éteins le salon cinq minutes après ».
+- **Des idées** : « Quelles automatisations iraient bien chez moi ? »
+- **Une réaction de l'écran** : « Montre l'entrée quand la porte reste ouverte ».
+- **Un changement de la maison** : « Ajoute une salle de bain à côté de la chambre ».
+- **De l'aide** : « Où est-ce que je change la couleur des murs ? »
+
+L'IA propose, rien ne se fait sans votre accord. La carte vérifie que chaque appareil existe et sait faire ce qui est demandé, puis écrit elle-même ce qui va se passer. Répondez **oui**, ou corrigez : « plutôt à 22 h ». L'IA reçoit votre phrase, le nom et l'état de vos pièces et appareils, et le nom de vos automatisations. Créer une automatisation ou une réaction demande un compte administrateur.
+
+Sans IA reliée, ou quand la demande n'est pas pour elle, la phrase part chez l'assistant que vous avez choisi dans Home Assistant. Déverrouiller une porte ou ouvrir le garage demande toujours une confirmation.
 
 Le navigateur ne donne le micro qu'aux pages en https. Sans https, le champ marche au clavier.
 
@@ -243,7 +255,7 @@ Cosy, Cinéma, Lecture, Coucher de soleil : la maison s'éclaire en 3D et vos vr
 
 Vos automatisations deviennent des arcs de lumière, de ce qui les déclenche vers ce qu'elles commandent. Quand l'une d'elles agit, une étincelle parcourt son arc. Touchez un appareil pour voir les siennes, les mettre en pause ou les lancer.
 
-Pour en créer une, reliez deux appareils d'un trait, ou touchez l'un puis l'autre. Le soleil, une heure, les allées et venues et votre téléphone sont en haut de l'écran. La phrase s'écrit : « Quand Porte d'entrée s'ouvre, allumer Applique de la terrasse ». Ajustez-la, choisissez **Essayer** pour voir ce qu'elle fera, puis **Créer**. C'est une vraie automatisation, que vous pouvez ensuite ouvrir dans l'éditeur de Home Assistant. **Idées** propose celles qui manquent, d'après vos appareils. La création demande un compte administrateur.
+Pour en créer une, reliez deux appareils d'un trait, ou touchez l'un puis l'autre. Le soleil, une heure, les allées et venues et votre téléphone sont en haut de l'écran. La phrase s'écrit : « Quand Porte d'entrée s'ouvre, allumer Applique de la terrasse ». Ajustez-la, choisissez **Essayer** pour voir ce qu'elle fera, puis **Créer**. C'est une vraie automatisation, que vous pouvez ensuite ouvrir dans l'éditeur de Home Assistant. **Idées** propose celles qui manquent, d'après vos appareils. **L'écrire** ouvre la conversation : dites quand, puis quoi. La création demande un compte administrateur.
 
 ### Voir l'invisible
 
@@ -498,7 +510,7 @@ Dans **Réglages → Caméra et pastilles** :
 
 Quand il se passe quelque chose chez vous, ou à une heure choisie, la carte montre la pièce ou affiche un message. Une porte s'ouvre : elle montre l'entrée. Il est 22 h : elle revient à toute la maison.
 
-Les réactions ne concernent que ce que la carte affiche. Pour allumer une lampe toute seule, créez une automatisation : **Explorer**, puis **Automatisations**.
+Les réactions ne concernent que ce que la carte affiche. Pour allumer une lampe toute seule, créez une automatisation : **Explorer**, puis **Automatisations**. Avec une IA reliée, **La décrire en une phrase** évite de remplir le formulaire.
 
 ### Partir d'une idée
 
