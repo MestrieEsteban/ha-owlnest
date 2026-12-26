@@ -11,6 +11,8 @@ Claude, ChatGPT ou un agent de Home Assistant dessine la maison en parlant avec 
 >
 > Puis : « la faut tout refaire, réimporter l'image ». Aucun site ne peut déposer une image dans ChatGPT. Le vrai remède est l'IA reliée à Home Assistant : la feuille la propose d'abord (`choose`), garde la photo pendant ce temps et continue toute seule. Pour le copier-coller qui reste : ChatGPT accepte le texte dans son adresse (`?q=`, moins de 6000 caractères), Claude ne le garantit plus, et « Copier la photo » demande une adresse en https. Un agent de conversation ne suffit pas, il faut une entité `ai_task` qui voit les images.
 
+Les logos (`src/ai/brand.ts`) viennent du service d'images de Home Assistant, en version `dark_icon` : les autres sont noirs sur noir. Sans internet, il reste le nom. L'adresse de la maison ne part pas avec la demande (`no-referrer`).
+
 ## Le chemin
 
 Assistant → serveur MCP de Home Assistant (`/api/mcp`) → outils de l'intégration (`llm_api.py`) → proposition (`drafts.py`) → carte ouverte (`ai/drafts.ts`) → « Je la garde ».

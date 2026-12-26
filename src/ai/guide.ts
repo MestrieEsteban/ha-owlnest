@@ -18,6 +18,7 @@ import { copyText } from '../ui/copy-text';
 import type { AssistantLink, Door } from './drafts';
 import { homeAis, type AiHass } from './home-ai';
 import { shot, type Shot } from './shots';
+import { brand } from './brand';
 
 export type Way = 'copy' | 'live' | 'code' | 'key';
 export type Tool = 'claude' | 'codex';
@@ -92,7 +93,7 @@ const CSS = `
   font: 12px/1.5 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
 .owg-in { font-size: 16px; }
 .owg-two { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.owg-two button { flex: 1 1 40%; padding: 7px 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,.1); background: none; color: #cbd5e1; font-size: 13px; text-align: left; cursor: pointer; }
+.owg-two button { display: flex; align-items: center; gap: 10px; flex: 1 1 40%; padding: 7px 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,.1); background: none; color: #cbd5e1; font-size: 13px; text-align: left; cursor: pointer; }
 .owg-two button[aria-pressed=true] { border-color: #0ea5e9; color: #fff; }
 .owg-two small { display: block; font-size: 11.5px; color: #94a3b8; }
 .owg .owg-note { margin-top: 12px; font-size: 12px; }
@@ -203,10 +204,8 @@ export class AiGuide {
   private code() {
     const two = make('div', 'owg-two');
     for (const [id, name] of [['claude', 'Claude Code'], ['codex', 'Codex']] as const) {
-      const b = make('button', '', name);
-      b.type = 'button';
+      const b = this.pick(name, t(id === 'claude' ? 'aiCodeClaude' : 'aiCodeCodex'));
       b.setAttribute('aria-pressed', String(id === this.tool));
-      b.append(make('small', '', t(id === 'claude' ? 'aiCodeClaude' : 'aiCodeCodex')));
       b.addEventListener('click', () => { this.tool = id; this.paint(); });
       two.append(b);
     }
@@ -241,10 +240,8 @@ export class AiGuide {
     const p = PROVIDERS[this.provider];
     const two = make('div', 'owg-two');
     PROVIDERS.forEach((q, i) => {
-      const b = make('button', '', q.name);
-      b.type = 'button';
+      const b = this.pick(q.name, t(q.price));
       b.setAttribute('aria-pressed', String(i === this.provider));
-      b.append(make('small', '', t(q.price)));
       b.addEventListener('click', () => { this.provider = i; this.paint(); });
       two.append(b);
     });
@@ -320,6 +317,15 @@ export class AiGuide {
     this.body.append(how);
   }
 
+  /** Une IA à choisir : son logo, son nom, ce qu'il faut savoir. */
+  private pick(name: string, sub: string) {
+    const b = make('button'), text = make('span', '', name);
+    b.type = 'button';
+    text.append(make('small', '', sub));
+    b.append(brand(name, 22) ?? '', text);
+    return b;
+  }
+
   private button(label: string, name: string | null, run: () => void, main = false) {
     const b = make('button', `owg-b${main ? ' owg-main' : ''}`);
     b.type = 'button';
@@ -343,7 +349,7 @@ export class AiGuide {
     a.href = href;
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
-    a.append(document.createTextNode(label), icon('chevron', 14));
+    a.append(brand(label) ?? '', document.createTextNode(label), icon('chevron', 14));
     return a;
   }
 }

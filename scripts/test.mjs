@@ -147,6 +147,7 @@ const ENTRIES = [
   'src/ai/sample.ts',
   'src/ai/drafts.ts',
   'src/ai/guide.ts',
+  'src/ai/brand.ts',
   'src/ai/shots.ts',
   'src/entities/format.ts',
   'src/ui/drag-scroll.ts',

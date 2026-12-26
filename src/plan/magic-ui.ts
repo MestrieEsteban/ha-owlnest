@@ -30,6 +30,7 @@ import { preparePhoto, imageIn, type Photo } from '../ai/photo';
 import { sampleAnswer, sampleSketch } from '../ai/sample';
 import type { AssistantLink, Proposal } from '../ai/drafts';
 import { AiGuide, PROVIDERS } from '../ai/guide';
+import { brand } from '../ai/brand';
 import { copyText } from '../ui/copy-text';
 import { countHome, planFromBrief, briefFromPlan, type BriefReport } from './brief';
 import { BriefError, readBrief, type HomeBrief } from './brief-read';
@@ -755,6 +756,7 @@ export class Magic {
     const chats = CHATS.map(([n, u]) => {
       // ChatGPT remplit son champ d'après l'adresse, si elle reste courte ; les autres se collent.
       const a = this.link(n, n === 'ChatGPT' && ask.length < 6000 ? `${u}?q=${ask}` : u);
+      a.prepend(brand(n) ?? '');
       a.dataset.magicChat = '';
       a.addEventListener('click', () => void copyText(this.request(words)).then((ok) => { said.textContent = t(ok ? 'magicRelaySaid' : 'magicRelayNoCopy'); }));
       return a;
@@ -814,8 +816,10 @@ export class Magic {
     const grid = el('div', 'display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;');
     PROVIDERS.forEach((q, i) => {
       const on = i === chosen;
-      const b = el('button', `text-align:left;padding:11px 12px;border-radius:13px;border:1.5px solid ${on ? C.sky : C.line};background:${on ? 'rgba(56,189,248,0.12)' : C.field};color:#fff;cursor:pointer;font-family:${FONT};`);
-      b.append(el('div', 'font-size:13.5px;font-weight:700;', q.name), el('div', `font-size:11.5px;color:${C.muted};margin-top:2px;`, t(q.price)));
+      const b = el('button', `display:flex;align-items:center;gap:10px;text-align:left;padding:11px 12px;border-radius:13px;border:1.5px solid ${on ? C.sky : C.line};background:${on ? 'rgba(56,189,248,0.12)' : C.field};color:#fff;cursor:pointer;font-family:${FONT};`);
+      const text = el('div', 'min-width:0;');
+      text.append(el('div', 'font-size:13.5px;font-weight:700;', q.name), el('div', `font-size:11.5px;color:${C.muted};margin-top:2px;`, t(q.price)));
+      b.append(brand(q.name, 22) ?? '', text);
       b.addEventListener('click', () => this.connect(words, i));
       grid.append(b);
     });
